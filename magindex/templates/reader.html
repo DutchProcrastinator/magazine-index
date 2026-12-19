@@ -15,12 +15,12 @@
   <button id="fit" title="Fit height/width (F)">↕</button>
   <button id="zout" title="Zoom out (−)">−</button>
   <button id="zreset" title="Reset zoom (0)">100%</button>
-  <button id="zin" title="Zoom in (+)">+</button>
+  <button id="zin" title="Zoom in (+, mouse wheel)">+</button>
   {% if prev_id %}<a href="/read/{{ prev_id }}" title="Previous issue: {{ prev_title }}">⏮</a>{% endif %}
   {% if next_id %}<a href="/read/{{ next_id }}" title="Next issue: {{ next_title }}">⏭</a>{% endif %}
 </div>
 {% endblock %}
 {% block scripts %}
 <script>window.NEIGHBOURS = {prev: {{ prev_title|tojson }}, next: {{ next_title|tojson }}};</script>
-<script src="/static/reader.js"></script>
+<script src="{{ asset('reader.js') }}"></script>
 {% endblock %}

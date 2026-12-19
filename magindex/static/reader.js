@@ -1,5 +1,5 @@
 // Page reader: single/double page, fit height/width, keyboard + click navigation,
-// zoom (buttons, +/-/0, ctrl+wheel, pinch) with drag-to-pan, preloading,
+// zoom (buttons, +/-/0, wheel/ctrl+wheel, pinch) with drag-to-pan, preloading,
 // browsing into the previous/next issue at either end, progress kept in localStorage ("progress:<id>").
 (() => {
   const stage = document.getElementById('stage');
@@ -123,9 +123,10 @@
     else if (k === 'Escape') { if (edgeDir) hideEdge(); else location.href = `/item/${id}`; }
   });
 
-  // Ctrl+wheel (and trackpad pinch, which browsers report as ctrl+wheel) zooms around the pointer.
+  // The wheel zooms around the pointer in fit-height mode; in fit-width mode it scrolls the page
+  // and ctrl+wheel zooms (trackpad pinch arrives as ctrl+wheel too).
   stage.addEventListener('wheel', e => {
-    if (!e.ctrlKey) return;
+    if (!e.ctrlKey && (fit === 'width' || e.shiftKey)) return;
     e.preventDefault();
     const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? innerHeight : 1);
     zoomTo(zoom * Math.exp(-dy * 0.0025), e.clientX, e.clientY);

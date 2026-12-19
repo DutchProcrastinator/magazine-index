@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}magazine-index{% endblock %}</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="{{ asset('style.css') }}">
 </head>
 <body class="{% block bodyclass %}{% endblock %}">
 {% block header %}
@@ -21,7 +21,7 @@
 </header>
 {% endblock %}
 <main>{% block content %}{% endblock %}</main>
-<script src="/static/gridnav.js"></script>
+<script src="{{ asset('gridnav.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

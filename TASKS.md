@@ -30,9 +30,9 @@
 - [ ] On-demand OCR: select issues → Tesseract → FTS5 search with jump-to-page
 - [ ] OPDS 1.2 + PSE feed
 - [ ] Optional: per-issue LLM summary
-- [ ] Sort/filter issues in the UI by issue number, date, file size, etc.
-- [ ] Title overview shows the cover of the latest issue instead of the first (`app.py` series query, `ORDER BY {ITEM_ORDER} LIMIT 1` → latest)
-- [ ] Favicon for the web app
+- [x] Sort/filter issues on the series page (date, issue, size, pages, added, title; text/year/type filter)
+- [x] Title overview shows the cover of the latest regular issue
+- [x] Favicon for the web app
 - [ ] Scheduled incremental scan (hourly or daily systemd timer on LXC 305) to pick up new, changed, moved and removed files
 
 ## Later

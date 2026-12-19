@@ -73,6 +73,21 @@
   <button name="revert" value="1" onclick="return confirm('Remove all manual edits from the selected issues?')">Revert edits</button>
 </form>
 
+<form class="viewbar" method="get" action="/series/{{ series.id }}">
+  <input type="search" name="q" value="{{ view.q }}" placeholder="Filter issues…">
+  <select name="year"><option value="">All years</option>
+    {% for y in all_years %}<option {% if view.year == y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}
+    <option value="none" {% if view.year == 'none' %}selected{% endif %}>Unknown year</option></select>
+  {% if kinds|length > 1 %}<select name="kind"><option value="">All types</option>
+    {% for k in kinds %}<option {% if view.kind == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select>{% endif %}
+  <label class="muted">Sort <select name="sort">{% for k, v in SORTS.items() %}<option value="{{ k }}" {% if view.sort == k %}selected{% endif %}>{{ v[0] }}</option>{% endfor %}</select></label>
+  <select name="desc"><option value="0">↑ ascending</option><option value="1" {% if view.desc %}selected{% endif %}>↓ descending</option></select>
+  <noscript><button>Apply</button></noscript>
+  {% if view.filtered or view.sort != 'date' or view.desc %}<a class="muted" href="/series/{{ series.id }}">Reset</a>{% endif %}
+  {% if view.filtered %}<span class="muted">{{ shown }} of {{ count }} shown</span>{% endif %}
+</form>
+
+{% if view.sort == 'date' %}
 {% if years|length > 3 %}
 <nav class="years">{% for y in years %}<a href="#y{{ y or 'unknown' }}">{{ y or '?' }}</a>{% endfor %}</nav>
 {% endif %}
@@ -82,10 +97,15 @@
   <div class="grid">{% for it in items %}{% include "_issue_card.html" %}{% endfor %}</div>
 </section>
 {% endfor %}
+{% else %}
+<div class="grid">{% for it in items %}{% include "_issue_card.html" %}{% endfor %}</div>
+{% endif %}
+{% if not items %}<p class="muted">No issues match.</p>{% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="/static/progress.js"></script>
 <script>
+document.querySelectorAll('.viewbar select').forEach(e => e.onchange = () => e.form.submit());
 const bulk = document.getElementById('bulk');
 const sel = new Set();
 let selecting = false;

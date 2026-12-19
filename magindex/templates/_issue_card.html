@@ -1,6 +1,10 @@
 <a class="card" href="/item/{{ it.id }}" data-id="{{ it.id }}">
   <img loading="lazy" src="/cover/{{ it.id }}" alt="">
   <span class="t">{% if it.issue %}#{{ it.issue }}{% elif it.volume %}Vol. {{ it.volume }}{% else %}{{ it.title }}{% endif %}</span>
-  <span class="s">{{ it.date_label or '' }}</span>
+  <span class="s">{% set vs = view.sort if view is defined else '' %}
+    {%- if vs == 'size' %}{{ it.size|size }}{% if it.date_label %} · {{ it.date_label }}{% endif %}
+    {%- elif vs == 'pages' %}{{ it.page_count ~ ' pages' if it.page_count else '? pages' }}{% if it.date_label %} · {{ it.date_label }}{% endif %}
+    {%- elif vs == 'added' %}{{ it.added_at[:10] }}
+    {%- else %}{{ it.date_label or '' }}{% endif %}</span>
   <span class="progress"></span>
 </a>

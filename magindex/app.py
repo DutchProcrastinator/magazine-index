@@ -17,6 +17,21 @@ from . import db, meta, pages, scan, wiki
 HERE = Path(__file__).parent
 MONTH_NAMES = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 ITEM_ORDER = ("year IS NULL, year, month IS NULL, month, volume, CAST(issue AS INTEGER), issue, title")
+# Newest first; undated items last. Regular issues are preferred for the series cover.
+LATEST_ORDER = ("COALESCE(kind, 'regular') != 'regular', year IS NULL, year DESC, month IS NULL, month DESC,"
+                " volume DESC, CAST(issue AS INTEGER) DESC, issue DESC, title DESC")
+# Issue sort options on the series page: key -> (label, ORDER BY ascending, ORDER BY descending).
+SORTS = {
+    "date": ("Date", ITEM_ORDER, "year IS NULL, year DESC, month IS NULL, month DESC, volume DESC,"
+             " CAST(issue AS INTEGER) DESC, issue DESC, title DESC"),
+    "issue": ("Issue number", "issue IS NULL, volume, CAST(issue AS INTEGER), issue, " + ITEM_ORDER,
+              "issue IS NULL, volume DESC, CAST(issue AS INTEGER) DESC, issue DESC, " + ITEM_ORDER),
+    "size": ("File size", "size, " + ITEM_ORDER, "size DESC, " + ITEM_ORDER),
+    "pages": ("Pages", "page_count IS NULL, page_count, " + ITEM_ORDER,
+              "page_count IS NULL, page_count DESC, " + ITEM_ORDER),
+    "added": ("Date added", "added_at, id", "added_at DESC, id DESC"),
+    "title": ("Title", "title COLLATE NOCASE, " + ITEM_ORDER, "title COLLATE NOCASE DESC, " + ITEM_ORDER),
+}
 
 app = FastAPI(title="magazine-index")
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
@@ -24,6 +39,16 @@ templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["month_name"] = lambda m: MONTH_NAMES[m] if m else ""
 templates.env.globals["KINDS"] = meta.KINDS
 templates.env.filters["fromjson"] = lambda s: json.loads(s) if s else None
+
+
+def human_size(n):
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}"
+        n /= 1024
+
+
+templates.env.filters["size"] = human_size
 
 db.init()
 _local = threading.local()
@@ -71,6 +96,11 @@ def render(request, name, **ctx):
 
 # ---------- HTML ----------
 
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(HERE / "static" / "favicon.svg", media_type="image/svg+xml")
+
+
 @app.get("/")
 def index(request: Request, lib: int | None = None):
     libs = libraries()
@@ -79,7 +109,7 @@ def index(request: Request, lib: int | None = None):
     lib_row = next((l for l in libs if l["id"] == lib), libs[0])
     series = con().execute(f"""
         SELECT s.id, s.name, s.language, COUNT(i.id) AS n, MIN(i.year) AS y0, MAX(i.year) AS y1,
-               (SELECT id FROM item WHERE series_id=s.id AND missing=0 ORDER BY {ITEM_ORDER} LIMIT 1) AS cover
+               (SELECT id FROM item WHERE series_id=s.id AND missing=0 ORDER BY {LATEST_ORDER} LIMIT 1) AS cover
         FROM series s JOIN item i ON i.series_id=s.id AND i.missing=0
         WHERE s.library_id=? GROUP BY s.id ORDER BY s.language, s.name COLLATE NOCASE""",
                            (lib_row["id"],)).fetchall()
@@ -90,18 +120,45 @@ def index(request: Request, lib: int | None = None):
 
 
 @app.get("/series/{series_id}")
-def series_page(request: Request, series_id: int):
+def series_page(request: Request, series_id: int, sort: str = "date", desc: int = 0,
+                q: str = "", kind: str = "", year: str = ""):
+    return _series_view(request, series_id, sort, desc, q, kind, year)
+
+
+def _series_view(request, series_id, sort="date", desc=0, q="", kind="", year="", derived=None, form=None):
     s = con().execute("SELECT series.*, library.name AS lib_name FROM series JOIN library"
                       " ON library.id=series.library_id WHERE series.id=?", (series_id,)).fetchone()
     if not s:
         raise HTTPException(404)
-    items = con().execute(f"SELECT * FROM item WHERE series_id=? AND missing=0 ORDER BY {ITEM_ORDER}",
-                          (series_id,)).fetchall()
+    all_items = con().execute(f"SELECT * FROM item WHERE series_id=? AND missing=0 ORDER BY {ITEM_ORDER}",
+                              (series_id,)).fetchall()
+    sort = sort if sort in SORTS else "date"
+    where, args = ["series_id=?", "missing=0"], [series_id]
+    if q.strip():
+        like = f"%{q.strip()}%"
+        where.append("(title LIKE ? OR issue LIKE ? OR relpath LIKE ? OR date_label LIKE ?"
+                     " OR tags LIKE ? OR cover_story LIKE ? OR cover_lines LIKE ? OR notes LIKE ?)")
+        args += [like] * 8
+    if kind:
+        where.append("COALESCE(kind, 'regular')=?")
+        args.append(kind)
+    if year == "none":
+        where.append("year IS NULL")
+    elif year.isdigit():
+        where.append("year=?")
+        args.append(int(year))
+    filtered = bool(q.strip() or kind or year)
+    items = con().execute(f"SELECT * FROM item WHERE {' AND '.join(where)} ORDER BY {SORTS[sort][2 if desc else 1]}",
+                          args).fetchall() if filtered or sort != "date" or desc else all_items
     years = {}
-    for it in items:
-        years.setdefault(it["year"], []).append(it)
-    return render(request, "series.html", series=s, years=years, count=len(items),
-                  gaps=meta.series_gaps(items), derived=None)
+    if sort == "date":  # group by year only when sorted by date
+        for it in items:
+            years.setdefault(it["year"], []).append(it)
+    view = {"sort": sort, "desc": desc, "q": q, "kind": kind, "year": year, "filtered": filtered}
+    return render(request, "series.html", series=s, years=years, items=items, count=len(all_items),
+                  shown=len(items), gaps=meta.series_gaps(all_items), derived=derived, form=form, view=view, SORTS=SORTS,
+                  all_years=sorted({it["year"] for it in all_items if it["year"]}),
+                  kinds=sorted({it["kind"] or "regular" for it in all_items}))
 
 
 @app.get("/item/{item_id}")
@@ -261,13 +318,9 @@ def series_dates(request: Request, series_id: int, anchor_issue: int = Form(...)
             meta.set_fields(con(), it["id"], {"year": y, "month": m}, keep_auto=False)
         con().commit()
         return RedirectResponse(f"/series/{series_id}", status_code=303)
-    years = {}
-    for it in items:
-        years.setdefault(it["year"], []).append(it)
     form = {"anchor_issue": anchor_issue, "anchor_year": anchor_year, "anchor_month": anchor_month,
             "per_year": per_year, "first": first, "last": last, "only_empty": only_empty}
-    return render(request, "series.html", series=s, years=years, count=len(items),
-                  gaps=meta.series_gaps(items), derived=rows, form=form)
+    return _series_view(request, series_id, derived=rows, form=form)
 
 
 @app.get("/gaps")

@@ -11,7 +11,9 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
 - The database stores only paths relative to the library root, plus a partial content hash.
   So after moving the collection to another disk or a cloud mount, you change the root and
   rescan, and moved files keep their identity.
-- Pages: cover grid per series, grouped by year; an issue page; a reader in the browser with
+- Pages: title overview with the latest issue's cover; cover grid per series, grouped by year, with
+  a filter (text, year, type) and sorting by date, issue number, file size, pages, date added or
+  title; an issue page; a reader in the browser with
   single or two-page view, fit to height or width, keyboard, click and swipe navigation, and
   reading progress.
 - Metadata per issue (issue, volume, year, month, type, cover story, cover lines, tags, notes)

@@ -3,7 +3,9 @@
 {% block bodyclass %}reader{% endblock %}
 {% block header %}{% endblock %}
 {% block content %}
-<div id="stage" data-id="{{ item.id }}" data-total="{{ item.page_count }}"></div>
+<div id="stage" data-id="{{ item.id }}" data-total="{{ item.page_count }}"
+     data-prev="{{ prev_id or '' }}" data-next="{{ next_id or '' }}"></div>
+<div id="edge" hidden></div>
 <div id="hud">
   <a href="/item/{{ item.id }}" title="Back (Esc)">✕</a>
   <span class="ttl">{{ item.title }}</span>
@@ -11,7 +13,14 @@
   <span id="pos"></span>
   <button id="mode" title="Single/double page (D)">1|2</button>
   <button id="fit" title="Fit height/width (F)">↕</button>
-  {% if next_id %}<a href="/read/{{ next_id }}" title="Next issue">⏭</a>{% endif %}
+  <button id="zout" title="Zoom out (−)">−</button>
+  <button id="zreset" title="Reset zoom (0)">100%</button>
+  <button id="zin" title="Zoom in (+)">+</button>
+  {% if prev_id %}<a href="/read/{{ prev_id }}" title="Previous issue: {{ prev_title }}">⏮</a>{% endif %}
+  {% if next_id %}<a href="/read/{{ next_id }}" title="Next issue: {{ next_title }}">⏭</a>{% endif %}
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/reader.js"></script>{% endblock %}
+{% block scripts %}
+<script>window.NEIGHBOURS = {prev: {{ prev_title|tojson }}, next: {{ next_title|tojson }}};</script>
+<script src="/static/reader.js"></script>
+{% endblock %}

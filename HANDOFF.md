@@ -1,6 +1,10 @@
 # Handoff
 
 ## Completed (2026-12-19/20)
+- Arrow-key browsing and reader zoom, deployed and checked in the browser: `static/gridnav.js` (cover
+  grids, focus remembered on Back), item page ←/→/Esc/Enter/R, reader goes into the previous/next issue
+  after a second ←/→ at either end (`#p=end`), zoom via buttons, +/−/0, ctrl+wheel, pinch, drag to pan.
+  Pinch on a real touch device not tested.
 - UI quick wins (`magindex/app.py`, `templates/series.html`, `templates/_issue_card.html`, `base.html`,
   `static/style.css`, `static/favicon.svg`): title overview shows the latest regular issue's cover; series
   page has a filter/sort bar (text, year, type; date/issue/size/pages/added/title, asc/desc; flat grid when

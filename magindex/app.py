@@ -185,8 +185,11 @@ def reader(request: Request, item_id: int):
     sib = [r["id"] for r in con().execute(
         f"SELECT id FROM item WHERE series_id=? AND missing=0 ORDER BY {ITEM_ORDER}", (item["series_id"],))]
     i = sib.index(item_id) if item_id in sib else -1
+    prev_id = sib[i - 1] if i > 0 else None
     next_id = sib[i + 1] if 0 <= i < len(sib) - 1 else None
-    return render(request, "reader.html", item=item, next_id=next_id)
+    title = lambda j: j and con().execute("SELECT title FROM item WHERE id=?", (j,)).fetchone()["title"]
+    return render(request, "reader.html", item=item, prev_id=prev_id, next_id=next_id,
+                  prev_title=title(prev_id), next_title=title(next_id))
 
 
 @app.get("/search")

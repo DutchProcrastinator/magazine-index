@@ -42,8 +42,8 @@
 
     <p class="actions">
       <a class="btn" id="read" href="/read/{{ item.id }}">Read</a>
-      {% if prev_id %}<a class="btn ghost" href="/item/{{ prev_id }}">← Previous issue</a>{% endif %}
-      {% if next_id %}<a class="btn ghost" href="/item/{{ next_id }}">Next issue →</a>{% endif %}
+      {% if prev_id %}<a class="btn ghost" href="/item/{{ prev_id }}" title="←">← Previous issue</a>{% endif %}
+      {% if next_id %}<a class="btn ghost" href="/item/{{ next_id }}" title="→">Next issue →</a>{% endif %}
     </p>
 
     <details class="edit" {% if manual %}open{% endif %}>
@@ -91,5 +91,14 @@ if (p && p.page > 0) {
   a.textContent = `Continue (page ${p.page + 1}/${p.total})`;
   a.href = `/read/{{ item.id }}#p=${p.page + 1}`;
 }
+// ← / → previous/next issue, Enter or R reads, Esc back to the series.
+document.addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.target.matches('input, textarea, select, button, summary')) return;
+  const go = {ArrowLeft: {{ ('/item/%d' % prev_id if prev_id else none)|tojson }},
+              ArrowRight: {{ ('/item/%d' % next_id if next_id else none)|tojson }},
+              Escape: "/series/{{ series.id }}"}[e.key];
+  if (go) { e.preventDefault(); location.href = go; }
+  else if ((e.key === 'Enter' && e.target === document.body) || e.key === 'r' || e.key === 'R') location.href = document.getElementById('read').href;
+});
 </script>
 {% endblock %}

@@ -14,8 +14,10 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
 - Pages: title overview with the latest issue's cover; cover grid per series, grouped by year, with
   a filter (text, year, type) and sorting by date, issue number, file size, pages, date added or
   title; an issue page; a reader in the browser with
-  single or two-page view, fit to height or width, keyboard, click and swipe navigation, and
-  reading progress.
+  single or two-page view, fit to height or width, keyboard, click and swipe navigation, zoom
+  (buttons, +/−/0, ctrl+wheel, pinch; drag to pan), browsing on into the previous/next issue,
+  and reading progress. Arrow keys move through cover grids (Enter opens) and between issues on
+  the issue page (Esc back to the series).
 - Metadata per issue (issue, volume, year, month, type, cover story, cover lines, tags, notes)
   and per series (publisher, country, frequency, years, description, link). Manual edits
   override the filename values and survive rescans. Bulk edit from the series page (Select,

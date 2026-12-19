@@ -18,7 +18,7 @@ MONTHS = {
     "december": 12, "dec": 12,
     "spring": 3, "lente": 3, "voorjaar": 3,
     "summer": 6, "zomer": 6,
-    "autumn": 9, "fall": 9, "herfst": 9, "najaar": 9,
+    "autumn": 9, "aut": 9, "fall": 9, "herfst": 9, "najaar": 9,
     "winter": 12, "christmas": 12, "holiday": 12, "xmas": 12, "kerst": 12,
 }
 MONTH_ALT = "|".join(sorted(MONTHS, key=len, reverse=True))
@@ -27,7 +27,13 @@ YEAR_RE = re.compile(r"\b(19[6-9]\d|20[0-4]\d)\b")
 ISSUE_RE = re.compile(r"(?:\bIssue|\bIss\.|\bNo\.?|\bNumber|#)\s*0*(\d+[A-Za-z]?)\b", re.I)
 # "XBox Nation 08 (June 2003)": a bare number right before the date group
 BARE_ISSUE_RE = re.compile(r"\s0*(\d{1,4})\s*\((?=[^()]*\b(?:19|20)\d\d\b)")
+# "PC Gamer 2008-05"
+YM_RE = re.compile(r"\b((?:19|20)\d\d)[-_.](0[1-9]|1[0-2])\b")
+# last resort: any standalone 1-4 digit number ("cgw 167", "Retro Gamer 272", "EDGE-077-AUT-1999", "№44")
+LOOSE_NUM_RE = re.compile(r"(?:^|\bI|[\s\-_.#№û])0*(\d{1,4})(?=$|[\s\-_.,)])")
 VOLUME_RE = re.compile(r"\b(?:Vol\.?|Volume)\s*0*(\d+)\b", re.I)
+MONTH_NAMES = ["", "January", "February", "March", "April", "May", "June", "July", "August",
+               "September", "October", "November", "December"]
 BOOK_EXTS = {".cbz", ".cbr", ".cb7", ".pdf", ".zip", ".rar", ".7z"}
 
 
@@ -94,13 +100,23 @@ def parse_path(relpath: str) -> Parsed:
     issue_m = ISSUE_RE.search(stem) or BARE_ISSUE_RE.search(stem)
     vol_m = VOLUME_RE.search(stem)
     year, month, label = parse_date(stem)
+    ym = YM_RE.search(stem)
+    if ym and month is None:
+        year, month = int(ym.group(1)), int(ym.group(2))
+        label = f"{MONTH_NAMES[month]} {year}"
+    issue = issue_m.group(1) if issue_m else None
+    if issue is None and not ym:
+        for n in LOOSE_NUM_RE.findall(stem):
+            if not (len(n) == 4 and YEAR_RE.fullmatch(n)) and not (vol_m and n == vol_m.group(1)):
+                issue = n
+                break
     if year is None:
         year = folder_year
     return Parsed(
         series=series,
         language=language,
         title=stem,
-        issue=issue_m.group(1) if issue_m else None,
+        issue=issue,
         volume=int(vol_m.group(1)) if vol_m else None,
         year=year,
         month=month,

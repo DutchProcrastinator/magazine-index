@@ -14,6 +14,7 @@ import threading
 import time
 import zipfile
 from collections import defaultdict
+from contextlib import contextmanager
 from pathlib import Path
 
 from .db import CACHE_DIR
@@ -27,6 +28,33 @@ PDF_CACHE_MAX = int(os.environ.get("MAGINDEX_PDF_CACHE_MB", "3000")) * 1024 * 10
 
 _locks = defaultdict(threading.Lock)
 _pdf_lock = threading.Lock()  # pdfium is not thread-safe
+_urgent = 0                   # reader requests waiting for pdfium; covers yield to them
+_urgent_lock = threading.Lock()
+
+
+@contextmanager
+def _pdfium(urgent: bool):
+    """Serialise pdfium use; urgent (reader) callers go before cover rendering."""
+    global _urgent
+    if urgent:
+        with _urgent_lock:
+            _urgent += 1
+        try:
+            _pdf_lock.acquire()
+        finally:
+            with _urgent_lock:
+                _urgent -= 1
+    else:
+        while True:
+            _pdf_lock.acquire()
+            if _urgent == 0:
+                break
+            _pdf_lock.release()
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        _pdf_lock.release()
 
 
 class PageError(Exception):
@@ -80,9 +108,9 @@ def _libarchive_scan(path):
     return sorted(names, key=natural_key), best_data
 
 
-def _pdf_count(path):
+def _pdf_count(path, urgent=True):
     import pypdfium2 as pdfium
-    with _pdf_lock:
+    with _pdfium(urgent):
         doc = pdfium.PdfDocument(path)
         try:
             return len(doc)
@@ -90,7 +118,7 @@ def _pdf_count(path):
             doc.close()
 
 
-def ensure_pages(con, item, path) -> dict:
+def ensure_pages(con, item, path, urgent=True) -> dict:
     """Fill format/pages/page_count for an item row if unknown. Returns updated dict."""
     item = dict(item)
     if item["page_count"] is not None and item["format"]:
@@ -107,7 +135,7 @@ def ensure_pages(con, item, path) -> dict:
             if cover:
                 _write_thumb(item["id"], cover)
         else:
-            count = _pdf_count(path)
+            count = _pdf_count(path, urgent)
     except Exception as e:  # corrupt archive, unsupported RAR5 variant, ...
         raise PageError(f"cannot read {fmt} file: {e}") from e
     con.execute("UPDATE item SET format=?, pages=?, page_count=? WHERE id=?",
@@ -185,14 +213,14 @@ def _archive_page(item, path, pages, n, timeout=180) -> Path:
     return out
 
 
-def _render_pdf(item, path, n, width=PDF_WIDTH) -> Path:
+def _render_pdf(item, path, n, width=PDF_WIDTH, urgent=True) -> Path:
     import pypdfium2 as pdfium
     dest = CACHE_DIR / "pdf" / str(item["id"])
     out = dest / f"{n:05d}-{width}.jpg"
     if out.exists():
         return out
     dest.mkdir(parents=True, exist_ok=True)
-    with _pdf_lock:
+    with _pdfium(urgent):
         doc = pdfium.PdfDocument(path)
         try:
             page = doc[n]
@@ -251,13 +279,13 @@ def get_thumb(con, item, path) -> Path:
     with _locks[("thumb", item["id"])]:
         if out.exists():
             return out
-        item = ensure_pages(con, item, path)
+        item = ensure_pages(con, item, path, urgent=False)
         if out.exists():  # rar/7z scan writes the thumb as a side effect
             return out
         if item["page_count"] == 0:
             raise PageError("no pages")
         if item["format"] == "pdf":
-            data = _render_pdf(item, path, 0, width=THUMB_WIDTH * 2).read_bytes()
+            data = _render_pdf(item, path, 0, width=THUMB_WIDTH * 2, urgent=False).read_bytes()
         else:
             data, _ = get_page(item, path, 0)
             if isinstance(data, Path):

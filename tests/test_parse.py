@@ -35,3 +35,13 @@ def test_year_folder_fallback_and_series_from_filename():
     assert p("Sega XS Issue 19.cbr", "! English/Sega XS/1999").year == 1999
     r = parse_path("Banjo-Kazooie - Prima's Official Strategy Guide (1998).cbz")
     assert r.series == "Banjo-Kazooie - Prima's Official Strategy Guide" and r.language is None
+
+
+def test_loose_names():
+    r = p("PC Gamer 2008-05.cbr", "! English/PC Gamer USA/2008")
+    assert (r.year, r.month, r.issue) == (2008, 5, None)
+    assert p("cgw_167_text.pdf").issue == "167"
+    assert p("Retro Gamer 272.pdf").issue == "272"
+    assert p("Retro Gamer №44_downmagaz.net.pdf").issue == "44"
+    r = p("EDGE-077-AUT-1999.pdf")
+    assert (r.issue, r.year, r.month) == ("77", 1999, 9)

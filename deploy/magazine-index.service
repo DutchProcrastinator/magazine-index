@@ -9,8 +9,9 @@ Group=magindex
 WorkingDirectory=/opt/magazine-index
 Environment=MAGINDEX_DATA=/var/lib/magazine-index
 Environment=MAGINDEX_CACHE=/var/cache/magazine-index
-ExecStart=/opt/magazine-index/.venv/bin/uvicorn magindex.app:app --host 0.0.0.0 --port 8080 --workers 1
+ExecStart=/opt/magazine-index/.venv/bin/uvicorn magindex.app:app --host 0.0.0.0 --port 8080 --workers 1 --timeout-graceful-shutdown 5
 Restart=on-failure
+TimeoutStopSec=15
 StateDirectory=magazine-index
 CacheDirectory=magazine-index
 ProtectSystem=strict

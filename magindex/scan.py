@@ -4,7 +4,7 @@ Items are keyed by (library, relpath). A file whose relpath changed but whose
 partial hash matches a missing item is treated as a move, so its id (and any
 later OCR/metadata) is kept. Files that disappear are flagged missing, never deleted.
 
-Usage: python -m magindex.scan [library-name ...] | --reparse
+Usage: python -m magindex.scan [library-name ...] | --reparse | --thumbs
 """
 import hashlib
 import os
@@ -152,7 +152,31 @@ def reparse_all() -> int:
     return len(rows)
 
 
+def make_thumbs() -> dict:
+    """Pregenerate missing cover thumbnails (also fills page counts)."""
+    from . import pages
+    db.init()
+    con = db.connect()
+    stats = {"done": 0, "failed": 0}
+    rows = con.execute("SELECT item.*, library.root FROM item JOIN library ON library.id=item.library_id"
+                       " WHERE missing=0 ORDER BY item.id").fetchall()
+    for r in rows:
+        if pages.thumb_path(r["id"]).exists():
+            continue
+        try:
+            pages.get_thumb(con, r, os.path.join(r["root"], *r["relpath"].split("/")))
+            stats["done"] += 1
+        except Exception as e:
+            stats["failed"] += 1
+            print(f"thumb failed for {r['relpath']}: {e}", file=sys.stderr)
+    con.close()
+    return stats
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--thumbs"]:
+        print("thumbs", make_thumbs())
+        sys.exit()
     if sys.argv[1:2] == ["--reparse"]:
         print("reparsed", reparse_all())
         sys.exit()

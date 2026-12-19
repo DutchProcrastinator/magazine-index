@@ -4,6 +4,7 @@ import threading
 import time
 from pathlib import Path
 
+import anyio
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -138,25 +139,44 @@ def search(request: Request, q: str = ""):
 IMMUTABLE = {"Cache-Control": "public, max-age=604800"}
 
 
-@app.get("/cover/{item_id}")
-def cover(item_id: int):
+# Covers run on their own small thread limit so a grid full of uncached covers
+# can't take every worker thread away from the reader's page requests.
+_cover_limit = anyio.CapacityLimiter(3)
+_page_limit = anyio.CapacityLimiter(16)
+
+
+def _cover_file(item_id):
     item = item_or_404(item_id)
     thumb = pages.thumb_path(item_id)
+    if thumb.exists():
+        return thumb
+    try:
+        return pages.get_thumb(con(), item, item_path(item))
+    except (pages.PageError, HTTPException):
+        return None
+
+
+@app.get("/cover/{item_id}")
+async def cover(item_id: int):
+    thumb = pages.thumb_path(item_id)
     if not thumb.exists():
-        try:
-            thumb = pages.get_thumb(con(), item, item_path(item))
-        except pages.PageError:
-            return FileResponse(HERE / "static" / "nocover.svg", headers=IMMUTABLE)
+        thumb = await anyio.to_thread.run_sync(_cover_file, item_id, limiter=_cover_limit)
+    if thumb is None:
+        return FileResponse(HERE / "static" / "nocover.svg", headers={"Cache-Control": "no-cache"})
     return FileResponse(thumb, media_type="image/webp", headers=IMMUTABLE)
 
 
-@app.get("/page/{item_id}/{n}")
-def page(item_id: int, n: int):
+def _page_data(item_id, n):
     item, path = page_ready(item_or_404(item_id))
     try:
-        data, mime = pages.get_page(item, path, n)
+        return pages.get_page(item, path, n)
     except pages.PageError as e:
         raise HTTPException(404, str(e))
+
+
+@app.get("/page/{item_id}/{n}")
+async def page(item_id: int, n: int):
+    data, mime = await anyio.to_thread.run_sync(_page_data, item_id, n, limiter=_page_limit)
     if isinstance(data, Path):
         return FileResponse(data, media_type=mime, headers=IMMUTABLE)
     return Response(data, media_type=mime, headers=IMMUTABLE)

@@ -161,15 +161,22 @@ def make_thumbs() -> dict:
     stats = {"done": 0, "failed": 0}
     rows = con.execute("SELECT item.*, library.root FROM item JOIN library ON library.id=item.library_id"
                        " WHERE missing=0 ORDER BY item.id").fetchall()
-    for r in rows:
-        if pages.thumb_path(r["id"]).exists():
-            continue
+    todo = [r for r in rows if not pages.thumb_path(r["id"]).exists()]
+    print(f"{len(rows)} items, {len(rows) - len(todo)} have thumbs, {len(todo)} to do", file=sys.stderr, flush=True)
+    t0 = time.monotonic()
+    for n, r in enumerate(todo, 1):
+        t = time.monotonic()
         try:
             pages.get_thumb(con, r, os.path.join(r["root"], *r["relpath"].split("/")))
             stats["done"] += 1
+            status = "ok"
         except Exception as e:
             stats["failed"] += 1
-            print(f"thumb failed for {r['relpath']}: {e}", file=sys.stderr)
+            status = f"FAILED: {e}"
+        el = time.monotonic() - t0
+        eta = el / n * (len(todo) - n)
+        print(f"[{n}/{len(todo)}] {time.monotonic() - t:5.1f}s {r['size'] / 2**20:6.0f} MB"
+              f" | avg {el / n:4.1f}s, ETA {eta / 3600:.1f}h | {r['relpath']} {status}", file=sys.stderr, flush=True)
     con.close()
     return stats
 

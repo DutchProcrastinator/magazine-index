@@ -21,11 +21,13 @@ Organise and search a personal library of PC/video game magazines (CBZ/CBR/PDF).
 - The DB stores paths relative to library roots that can be changed in settings, so a move to Google Drive or a disk swap means changing the root and rescanning.
 - OCR runs on demand for selected issues only.
 
-## Planned stack
-- Own web app first (browse/read in the browser), OPDS 1.2 + PSE feed later.
-- OCR: Tesseract (on demand) into SQLite FTS5; pages via bsdtar (CBZ/CBR), pypdfium2 (PDF).
-- LLM step: one call per issue on whole OCR text, 2-4 sentence summary + specials; trial on ~20 issues first.
-- New repos: public, GPL-3.0-or-later, lowercase-dash names.
+## Stack & commands
+- Python 3.14 + FastAPI/Jinja + plain JS, SQLite (WAL). Package `magindex/` (parse, scan, pages, app).
+- Service on LXC 305: `magazine-index` (systemd, user `magindex`, port 8080); code `/opt/magazine-index`, DB `/var/lib/magazine-index`, cache `/var/cache/magazine-index`.
+- Deploy: `deploy/deploy.sh`. Tests: `python3 -m pytest -q tests`.
+- Scanner on LXC (as `magindex`, with `MAGINDEX_DATA`/`MAGINDEX_CACHE` set): `.venv/bin/python -m magindex.scan [--reparse|--thumbs]`.
+- pdfium isn't thread-safe: use `pages._pdfium(urgent)`. Reader requests must keep priority over cover rendering.
+- Planned: OCR with Tesseract (on demand) into SQLite FTS5; OPDS 1.2 + PSE; one LLM summary per issue (trial on ~20 first).
 
 ## Cold start
 - At the start of a session, read `HANDOFF.md`, `TASKS.md` and `DECISIONS.md` before exploring the codebase.

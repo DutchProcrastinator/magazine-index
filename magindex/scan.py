@@ -11,7 +11,7 @@ import os
 import sys
 import time
 
-from . import db
+from . import db, meta
 from .parse import BOOK_EXTS, parse_path
 
 CHUNK = 64 * 1024
@@ -101,6 +101,7 @@ def scan_library(con, lib, progress=None) -> dict:
         if moved:
             con.execute("UPDATE item SET series_id=?, relpath=?, title=?, issue=?, volume=?, year=?, month=?,"
                         " date_label=?, size=?, mtime=?, phash=?, missing=0 WHERE id=?", fields + (moved["id"],))
+            meta.apply(con, moved["id"])  # keep manual edits and cover suggestions
             stats["moved"] += 1
         else:
             con.execute("INSERT INTO item (library_id, series_id, relpath, title, issue, volume, year, month,"
@@ -112,7 +113,7 @@ def scan_library(con, lib, progress=None) -> dict:
             con.execute("UPDATE item SET missing=1 WHERE id=?", (r["id"],))
             stats["missing"] += 1
     # Drop series that no longer have any items.
-    con.execute("DELETE FROM series WHERE library_id=? AND id NOT IN (SELECT series_id FROM item)", (lib["id"],))
+    con.execute(db.DROP_EMPTY_SERIES + " AND library_id=?", (lib["id"],))
     con.execute("UPDATE scan_log SET finished_at=datetime('now'), summary=? WHERE id=?", (repr(stats), log_id))
     con.commit()
     return stats
@@ -144,9 +145,9 @@ def reparse_all() -> int:
     for r in rows:
         p = parse_path(r["relpath"])
         sid = series_id(con, caches.setdefault(r["library_id"], {}), r["library_id"], p.series, p.language)
-        con.execute("UPDATE item SET series_id=?, title=?, issue=?, volume=?, year=?, month=?, date_label=?"
-                    " WHERE id=?", (sid, p.title, p.issue, p.volume, p.year, p.month, p.date_label, r["id"]))
-    con.execute("DELETE FROM series WHERE id NOT IN (SELECT series_id FROM item)")
+        con.execute("UPDATE item SET series_id=?, title=? WHERE id=?", (sid, p.title, r["id"]))
+        meta.apply(con, r["id"])
+    con.execute(db.DROP_EMPTY_SERIES)
     con.commit()
     con.close()
     return len(rows)

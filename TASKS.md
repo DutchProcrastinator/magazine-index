@@ -6,7 +6,7 @@
 - [x] File or delete the ~27 leftovers in `! 2 Sort`
 
 ## Backup
-- [x] Daily Google Drive sync on the Proxmox host: `rclone-magazines-backup.timer` (03:00) runs `/usr/local/bin/backup-magazines-gdrive` (source: `scripts/backup-magazines-gdrive`). Syncs `! RPG`, `! Guides`, `! Magazines` to `gdrive:Backups/{RPG,Guides,Magazines}`, deleted/replaced files kept in `<folder>-old`, max 500 GB uploaded per run. Log: `/var/log/rclone-magazines-backup.log`
+- [x] Daily Google Drive sync on the Proxmox host: `rclone-magazines-backup.timer` (03:00) runs `/usr/local/bin/backup-magazines-gdrive` (source: `scripts/backup-magazines-gdrive`). Syncs `! RPG`, `! Guides`, `! Magazines` to `gdrive:Backups/{RPG,Guides,Magazines}`, deleted/replaced files kept in `<folder>-old`, max 500 GB uploaded per run; skips a folder with <5 files and aborts if a sync would delete >500 files. Log: `/var/log/rclone-magazines-backup.log`
 - [ ] Check the first full upload finished (~1.1 TB, about 3 days at 500 GB/day): log ends with `exit 0`
 
 ## Magazine app
@@ -19,10 +19,26 @@
 - [ ] Books libraries (Guides, RPG): per-folder flat grid instead of series/year
 - [ ] Year for series without dates in filenames (CGW, Power Unlimited) via issue → date table
 - [ ] Reserve DHCP lease for 192.168.0.44
+- [x] Metadata layer: manual edits survive rescans, series details, item edit form, bulk edit, dates from issue numbers
+- [x] Collection gaps page (`/gaps`)
+- [x] Wikipedia lookup for series details
+- [x] Cover vision worker (`magazine-vision` on 192.168.0.42, codex) + `/review` for conflicts; started 2026-12-19
+- [ ] Check the cover run: `/review` conflicts, quality of filled years (PU, CGW); tune prompt/filter if needed
+- [ ] Fill series details from Wikipedia for the main series
+- [ ] Derive dates for CGW and Power Unlimited (series page → "Derive dates from issue numbers")
+- [ ] Optional: high-res re-read of cover conflicts (page 0 instead of the 360 px thumb)
 - [ ] On-demand OCR: select issues → Tesseract → FTS5 search with jump-to-page
 - [ ] OPDS 1.2 + PSE feed
 - [ ] Optional: per-issue LLM summary
+- [ ] Sort/filter issues in the UI by issue number, date, file size, etc.
+- [ ] Title overview shows the cover of the latest issue instead of the first (`app.py` series query, `ORDER BY {ITEM_ORDER} LIMIT 1` → latest)
+- [ ] Favicon for the web app
+- [ ] Scheduled incremental scan (hourly or daily systemd timer on LXC 305) to pick up new, changed, moved and removed files
 
 ## Later
+- [ ] Downloader: compare the library against sites like retromags.com, archive.org and the Video Game History Foundation archive (https://archive.gamehistory.org/folder/9a193e8c-67e0-45ff-98d2-a33e85721cc4), Gaming Alexandria magazine sets (https://www.gamingalexandria.com/wp/magazine-sets/) to find missing issues, download them and sort them into the library
+  - More candidates (unverified): archive.org "Game and Gamer Magazines" + computer magazine collections, Amiga Magazine Rack (https://amr.abime.net), 8+bit Magazine Rack directory (https://sites.google.com/view/retromagz/northern), oldgamemags.com, Pix's Origin Adventures PC Zone/PC Review scans (https://www.pixsoriginadventures.co.uk/pc-review-scans), Spectrum Computing / RetroPDF, Atarimania
+  - Private sources (links not for the public repo): see `SOURCES.local.md` (gitignored)
+  - Dutch: no source found yet for Power Unlimited / Computer Idee scans; check VOGONS threads and archive.org
 - [ ] Sort `! Guides/` (strategy guides)
 - [ ] Sort `! RPG/` books

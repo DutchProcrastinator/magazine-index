@@ -1,6 +1,8 @@
 """FastAPI web app: browse libraries, series, issues; read pages."""
+import json
 import os
 import threading
+import urllib.error
 import time
 from pathlib import Path
 
@@ -10,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db, pages, scan
+from . import db, meta, pages, scan, wiki
 
 HERE = Path(__file__).parent
 MONTH_NAMES = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -20,6 +22,8 @@ app = FastAPI(title="magazine-index")
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["month_name"] = lambda m: MONTH_NAMES[m] if m else ""
+templates.env.globals["KINDS"] = meta.KINDS
+templates.env.filters["fromjson"] = lambda s: json.loads(s) if s else None
 
 db.init()
 _local = threading.local()
@@ -96,7 +100,8 @@ def series_page(request: Request, series_id: int):
     years = {}
     for it in items:
         years.setdefault(it["year"], []).append(it)
-    return render(request, "series.html", series=s, years=years, count=len(items))
+    return render(request, "series.html", series=s, years=years, count=len(items),
+                  gaps=meta.series_gaps(items), derived=None)
 
 
 @app.get("/item/{item_id}")
@@ -108,7 +113,12 @@ def item_page(request: Request, item_id: int):
     i = sib.index(item_id) if item_id in sib else -1
     prev_id = sib[i - 1] if i > 0 else None
     next_id = sib[i + 1] if 0 <= i < len(sib) - 1 else None
-    return render(request, "item.html", item=item, series=s, prev_id=prev_id, next_id=next_id)
+    eff, auto, manual = meta.edit_state(con(), item_id)
+    sugg = con().execute("SELECT * FROM suggestion WHERE item_id=? AND source='cover'", (item_id,)).fetchone()
+    return render(request, "item.html", item=item, series=s, prev_id=prev_id, next_id=next_id,
+                  eff=eff, auto=auto, manual=manual, sugg=sugg,
+                  sugg_data=json.loads(sugg["data"]) if sugg else None,
+                  conflict=json.loads(sugg["conflict"]) if sugg and sugg["conflict"] else [])
 
 
 @app.get("/read/{item_id}")
@@ -129,9 +139,202 @@ def search(request: Request, q: str = ""):
         like = "%" + "%".join(q.split()) + "%"
         rows = con().execute(
             f"SELECT item.*, series.name AS series_name FROM item JOIN series ON series.id=item.series_id"
-            f" WHERE item.missing=0 AND (item.title LIKE ? OR series.name LIKE ?)"
-            f" ORDER BY series.name COLLATE NOCASE, {ITEM_ORDER} LIMIT 500", (like, like)).fetchall()
+            f" WHERE item.missing=0 AND (item.title LIKE ? OR series.name LIKE ? OR item.cover_story LIKE ?"
+            f" OR item.cover_lines LIKE ? OR item.tags LIKE ? OR item.notes LIKE ?)"
+            f" ORDER BY series.name COLLATE NOCASE, {ITEM_ORDER} LIMIT 500", (like,) * 6).fetchall()
     return render(request, "search.html", q=q, rows=rows)
+
+
+# ---------- metadata ----------
+
+def back(request, default="/"):
+    return RedirectResponse(request.headers.get("referer") or default, status_code=303)
+
+
+@app.post("/item/{item_id}/edit")
+async def item_edit(request: Request, item_id: int):
+    item_or_404(item_id)
+    form = await request.form()
+    meta.set_fields(con(), item_id, {f: form.get(f, "") for f in meta.EDITABLE if f in form})
+    con().commit()
+    return RedirectResponse(f"/item/{item_id}", status_code=303)
+
+
+@app.post("/item/{item_id}/revert")
+def item_revert(item_id: int):
+    item_or_404(item_id)
+    meta.clear_edits(con(), item_id)
+    con().commit()
+    return RedirectResponse(f"/item/{item_id}", status_code=303)
+
+
+@app.post("/item/{item_id}/suggestion")
+def item_suggestion(request: Request, item_id: int, field: str = Form(...), action: str = Form(...)):
+    item_or_404(item_id)
+    if action == "accept" and field in meta.EDITABLE:
+        meta.accept(con(), item_id, field)
+    elif action == "dismiss":
+        meta.dismiss(con(), item_id, field)
+    con().commit()
+    return back(request, f"/item/{item_id}")
+
+
+@app.post("/items/bulk")
+async def items_bulk(request: Request):
+    form = await request.form()
+    ids = [int(i) for i in form.getlist("id")]
+    for item_id in ids:
+        if form.get("revert"):
+            meta.clear_edits(con(), item_id)
+            continue
+        values = {f: form[f] for f in ("volume", "year", "month", "kind") if form.get(f, "").strip()}
+        if form.get("tags", "").strip():
+            cur = con().execute("SELECT tags FROM item WHERE id=?", (item_id,)).fetchone()["tags"] or ""
+            values["tags"] = cur + "," + form["tags"]
+        if values:
+            meta.set_fields(con(), item_id, values)
+    con().commit()
+    return back(request)
+
+
+@app.post("/series/{series_id}/edit")
+async def series_edit(request: Request, series_id: int):
+    form = await request.form()
+    vals = [form.get(f, "").strip() or None for f in db.SERIES_META]
+    con().execute(f"UPDATE series SET {', '.join(f + '=?' for f in db.SERIES_META)} WHERE id=?",
+                  vals + [series_id])
+    con().commit()
+    return RedirectResponse(f"/series/{series_id}", status_code=303)
+
+
+def _series(series_id):
+    s = con().execute("SELECT series.*, library.name AS lib_name FROM series JOIN library"
+                      " ON library.id=series.library_id WHERE series.id=?", (series_id,)).fetchone()
+    if not s:
+        raise HTTPException(404)
+    return s
+
+
+@app.get("/series/{series_id}/wiki")
+def series_wiki_search(request: Request, series_id: int, q: str = "", lang: str = ""):
+    s = _series(series_id)
+    lang = lang or ("nl" if (s["language"] or "").lower() == "dutch" else "en")
+    q = q or s["name"]
+    try:
+        hits, error = wiki.search(q, lang), None
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        hits, error = [], f"Wikipedia lookup failed: {e}"
+    return render(request, "wiki.html", series=s, hits=hits, q=q, lang=lang, error=error)
+
+
+@app.post("/series/{series_id}/wiki")
+def series_wiki_apply(series_id: int, title: str = Form(...), lang: str = Form("en"),
+                      overwrite: str = Form("")):
+    s = _series(series_id)
+    try:
+        data = wiki.fetch(title, lang)
+    except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+        raise HTTPException(502, f"Wikipedia lookup failed: {e}")
+    sets = {f: v for f, v in data.items() if v and (overwrite or not s[f])}
+    if sets:
+        con().execute(f"UPDATE series SET {', '.join(f + '=?' for f in sets)} WHERE id=?",
+                      list(sets.values()) + [series_id])
+        con().commit()
+    return RedirectResponse(f"/series/{series_id}", status_code=303)
+
+
+@app.post("/series/{series_id}/dates")
+def series_dates(request: Request, series_id: int, anchor_issue: int = Form(...), anchor_year: int = Form(...),
+                 anchor_month: int = Form(...), per_year: float = Form(12), first: str = Form(""),
+                 last: str = Form(""), only_empty: str = Form(""), apply: str = Form("")):
+    s = _series(series_id)
+    items = con().execute(f"SELECT * FROM item WHERE series_id=? AND missing=0 ORDER BY {ITEM_ORDER}",
+                          (series_id,)).fetchall()
+    if not (1 <= anchor_month <= 12 and 1 <= per_year <= 60):
+        raise HTTPException(400, "bad input")
+    rows = meta.derive_dates(items, anchor_issue, anchor_year, anchor_month, per_year,
+                             int(first) if first.strip() else None, int(last) if last.strip() else None)
+    if only_empty:
+        rows = [r for r in rows if not r[0]["year"]]
+    if apply:
+        for it, y, m in rows:
+            meta.set_fields(con(), it["id"], {"year": y, "month": m}, keep_auto=False)
+        con().commit()
+        return RedirectResponse(f"/series/{series_id}", status_code=303)
+    years = {}
+    for it in items:
+        years.setdefault(it["year"], []).append(it)
+    form = {"anchor_issue": anchor_issue, "anchor_year": anchor_year, "anchor_month": anchor_month,
+            "per_year": per_year, "first": first, "last": last, "only_empty": only_empty}
+    return render(request, "series.html", series=s, years=years, count=len(items),
+                  gaps=meta.series_gaps(items), derived=rows, form=form)
+
+
+@app.get("/gaps")
+def gaps(request: Request, lib: int | None = None):
+    libs = libraries()
+    lib_row = next((l for l in libs if l["id"] == lib), libs[0])
+    out = []
+    for s in con().execute("SELECT * FROM series WHERE library_id=? ORDER BY language, name COLLATE NOCASE",
+                           (lib_row["id"],)).fetchall():
+        items = con().execute("SELECT issue, volume, year, kind FROM item WHERE series_id=? AND missing=0",
+                              (s["id"],)).fetchall()
+        if items:
+            out.append((s, len(items), meta.series_gaps(items)))
+    return render(request, "gaps.html", lib=lib_row, rows=out)
+
+
+@app.get("/review")
+def review(request: Request, page: int = 0):
+    per = 60
+    rows = con().execute(
+        "SELECT item.*, series.name AS series_name, suggestion.data AS sdata, suggestion.conflict"
+        " FROM suggestion JOIN item ON item.id=suggestion.item_id JOIN series ON series.id=item.series_id"
+        " WHERE suggestion.source='cover' AND suggestion.conflict IS NOT NULL AND item.missing=0"
+        " ORDER BY series.name COLLATE NOCASE, item.id LIMIT ? OFFSET ?", (per + 1, page * per)).fetchall()
+    stats = con().execute(
+        "SELECT COUNT(*) AS n, SUM(conflict IS NOT NULL) AS c FROM suggestion WHERE source='cover'").fetchone()
+    todo = con().execute(
+        "SELECT COUNT(*) FROM item JOIN library ON library.id=item.library_id WHERE library.kind='magazines'"
+        " AND item.missing=0 AND item.id NOT IN (SELECT item_id FROM suggestion WHERE source='cover')").fetchone()[0]
+    return render(request, "review.html", rows=rows[:per], more=len(rows) > per, page=page, stats=stats,
+                  todo=todo)
+
+
+# ---------- cover vision worker API (LAN only, like the rest) ----------
+
+@app.get("/api/vision/next")
+def vision_next(n: int = 5, order: str = "id", skip: str = ""):
+    """Magazine items that have a cover thumbnail but no cover suggestion yet."""
+    n = max(1, min(n, 20))
+    skipped = {int(x) for x in skip.split(",") if x.strip().isdigit()}
+    rows = con().execute(
+        "SELECT item.id, item.relpath, item.issue, item.year, item.month, series.name AS series"
+        " FROM item JOIN library ON library.id=item.library_id JOIN series ON series.id=item.series_id"
+        " WHERE library.kind='magazines' AND item.missing=0"
+        " AND item.id NOT IN (SELECT item_id FROM suggestion WHERE source='cover')"
+        f" ORDER BY {'random()' if order == 'random' else 'item.id'}").fetchall()
+    out = []
+    for r in rows:
+        if r["id"] not in skipped and pages.thumb_path(r["id"]).exists():
+            out.append(dict(r))
+            if len(out) >= n:
+                break
+    return out
+
+
+@app.post("/api/vision/result")
+async def vision_result(request: Request):
+    body = await request.json()
+    done = 0
+    for r in body.get("results", []):
+        item_id = r.pop("id", None)
+        if not isinstance(item_id, int) or not con().execute("SELECT 1 FROM item WHERE id=?", (item_id,)).fetchone():
+            continue
+        meta.add_suggestion(con(), item_id, "cover", r, body.get("model"))
+        done += 1
+    con().commit()
+    return {"stored": done}
 
 
 # ---------- images ----------

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Wikipedia · {{ series.name }}{% endblock %}
+{% block content %}
+<div class="bar">
+  <a href="/series/{{ series.id }}" class="muted">← {{ series.name }}</a>
+  <h1>Wikipedia lookup</h1>
+</div>
+<form class="scanform" method="get">
+  <input name="q" value="{{ q }}" size="40">
+  <select name="lang">{% for l in ['en', 'nl'] %}<option {% if l == lang %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <button>Search</button>
+</form>
+{% if error %}<p class="warn">{{ error }}</p>{% endif %}
+<p class="muted">Pick the article about this magazine. Its summary and infobox fill the series fields that are still empty{% if true %} (tick “overwrite” to replace filled ones){% endif %}.</p>
+{% for h in hits %}
+<form method="post" class="hit">
+  <input type="hidden" name="title" value="{{ h.title }}"><input type="hidden" name="lang" value="{{ lang }}">
+  <div><b>{{ h.title }}</b> <a class="muted" href="https://{{ lang }}.wikipedia.org/wiki/{{ h.title|replace(' ', '_')|urlencode }}" target="_blank" rel="noopener">↗</a>
+  <br><span class="muted small">{{ h.snippet }}…</span></div>
+  <label class="small"><input type="checkbox" name="overwrite" value="1"> overwrite</label>
+  <button class="btn">Use this</button>
+</form>
+{% else %}{% if not error %}<p>No results.</p>{% endif %}{% endfor %}
+{% endblock %}

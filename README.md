@@ -14,6 +14,18 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
 - Pages: cover grid per series, grouped by year; an issue page; a reader in the browser with
   single or two-page view, fit to height or width, keyboard, click and swipe navigation, and
   reading progress.
+- Metadata per issue (issue, volume, year, month, type, cover story, cover lines, tags, notes)
+  and per series (publisher, country, frequency, years, description, link). Manual edits
+  override the filename values and survive rescans. Bulk edit from the series page (Select,
+  shift-click for ranges).
+- Dates from issue numbers for series without dates in their file names: give one known issue
+  and the issues per year, preview, apply.
+- Collection gaps: missing and duplicate issue numbers per series (`/gaps`).
+- Series details from Wikipedia (English or Dutch): pick the article, empty fields are filled
+  from its summary and infobox.
+- Cover reading by an LLM (`worker/cover_vision.py`): fills cover story, cover lines and
+  missing issue/date values. The filename wins on disagreement; differences are listed under
+  `/review`. Search also covers cover lines, tags and notes.
 - The app never writes to the library. The library can be mounted read-only.
 
 Planned: on-demand OCR (Tesseract) with full-text search in SQLite FTS5, an OPDS 1.2 + PSE
@@ -51,6 +63,14 @@ on a host over SSH.
 Environment variables: `MAGINDEX_DATA` (database dir), `MAGINDEX_CACHE` (thumbnails and page
 cache), `MAGINDEX_RAW_CACHE_MB` (extracted CBR/CB7 pages, default 6000),
 `MAGINDEX_PDF_CACHE_MB` (rendered PDF pages, default 3000).
+
+### Cover reading worker
+`worker/cover_vision.py` (stdlib) pulls covers from the app's `/api/vision/*` endpoints and asks
+an LLM CLI to read them, through the `llm()` helper of
+[homelab-bot](https://github.com/DutchProcrastinator/homelab-bot) (`bin/llm.py`, codex or claude
+with image input). `deploy/deploy-vision.sh` installs it as `magazine-vision.service`. Settings:
+`MAGINDEX_URL`, `LLM_DIR`, `VISION_ORDER` (default `codex`), `VISION_BATCH` (5),
+`VISION_DAILY_MAX` (2000). `--limit N --random` runs a trial.
 
 There is no authentication: run it on a trusted network only.
 

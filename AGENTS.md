@@ -27,6 +27,8 @@ Organise and search a personal library of PC/video game magazines (CBZ/CBR/PDF).
 - Deploy: `deploy/deploy.sh`. Tests: `python3 -m pytest -q tests`.
 - Scanner on LXC (as `magindex`, with `MAGINDEX_DATA`/`MAGINDEX_CACHE` set): `.venv/bin/python -m magindex.scan [--reparse|--thumbs]`.
 - pdfium isn't thread-safe: use `pages._pdfium(urgent)`. Reader requests must keep priority over cover rendering.
+- Metadata layers (`magindex/meta.py`): manual edit (`item_edit`) > filename parse > cover suggestion (`suggestion`, source `cover`). `item` holds effective values; call `meta.apply()` after changing any layer. Series metadata lives on `series` (kept when empty).
+- Cover vision worker: `worker/cover_vision.py` on `root@192.168.0.42` as `magazine-vision.service` (`deploy/deploy-vision.sh`), uses `/opt/homelab-bot/bin/llm.py` (codex). Cover year/month only count if the quoted printed date contains them.
 - Planned: OCR with Tesseract (on demand) into SQLite FTS5; OPDS 1.2 + PSE; one LLM summary per issue (trial on ~20 first).
 
 ## Cold start

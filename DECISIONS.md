@@ -10,4 +10,7 @@
 - 2026-12-19: Stack: Python 3.14, FastAPI with Jinja templates and plain JS, SQLite (WAL). CBZ via zipfile, CBR/CB7 via libarchive-c, PDF via pypdfium2, covers as WebP via Pillow. No JS framework.
 - 2026-12-19: CBR/CB7 pages are extracted progressively into an LRU page cache (default 6 GB), because RAR has no fast random access. PDF pages are rendered at 1800 px wide and cached (3 GB).
 - 2026-12-19: Reading progress lives in browser localStorage for now (single user). Move it to the DB if more devices need it.
+- 2026-12-19: Metadata is layered: manual edit > filename > LLM cover read. The item table keeps effective values (simple queries), recomputed by `meta.apply()`. Setting a field back to its automatic value removes the manual edit.
+- 2026-12-19: Cover reading runs on the small scripts host via homelab-bot's `llm.py` (codex first, image input added there), not on LXC 305: the CLI logins already live there. It uses the 360 px thumbnails, so the slow library disk isn't read twice. Fine print is often unreadable at that size and the model then invents dates, so a cover year/month is only used when its quoted printed date contains it; conflicts with filenames go to `/review`, never overwrite.
+- 2026-12-19: ComicInfo.xml/PDF metadata not read: scene magazine scans rarely carry it, and reading it would add disk reads on the slow disk.
 - 2026-12-19: Items are identified by (library, relpath), with a partial hash (sha1 of size + first/last 64 KiB) to detect moves. Missing files are flagged, never deleted.

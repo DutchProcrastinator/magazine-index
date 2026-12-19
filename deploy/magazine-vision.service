@@ -1,0 +1,19 @@
+[Unit]
+Description=magazine-index cover vision worker (LLM reads covers, posts to the app)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Runs as root on the small scripts host: the codex/claude logins live in /root.
+Environment=HOME=/root
+Environment=PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=MAGINDEX_URL=http://192.168.0.44:8080
+Environment=LLM_DIR=/opt/homelab-bot/bin
+Environment=VISION_ORDER=codex
+ExecStart=/usr/bin/python3 /opt/magazine-vision/cover_vision.py
+Restart=on-failure
+RestartSec=300
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

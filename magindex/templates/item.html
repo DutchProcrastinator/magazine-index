@@ -6,21 +6,80 @@
 </div>
 <div class="item">
   <a href="/read/{{ item.id }}"><img class="bigcover" src="/cover/{{ item.id }}" alt=""></a>
-  <div>
-    <h1>{{ item.title }}</h1>
+  <div class="itemmain">
+    <h1>{{ series.name }}{% if item.issue %} #{{ item.issue }}{% endif %}{% if item.date_label %} <span class="muted">· {{ item.date_label }}</span>{% endif %}</h1>
+    {% if item.cover_story %}<p class="story">{{ item.cover_story }}</p>{% endif %}
+    {% set lines = item.cover_lines|fromjson %}
+    {% if lines %}<ul class="coverlines">{% for l in lines %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
     <table class="meta">
-      {% if item.issue %}<tr><th>Issue</th><td>{{ item.issue }}</td></tr>{% endif %}
       {% if item.volume %}<tr><th>Volume</th><td>{{ item.volume }}</td></tr>{% endif %}
-      {% if item.date_label %}<tr><th>Date</th><td>{{ item.date_label }}</td></tr>{% endif %}
+      {% if item.kind %}<tr><th>Type</th><td>{{ item.kind }}</td></tr>{% endif %}
+      {% if item.tags %}<tr><th>Tags</th><td>{% for t in item.tags.split(', ') %}<a class="tag" href="/search?q={{ t|urlencode }}">{{ t }}</a>{% endfor %}</td></tr>{% endif %}
+      {% if item.notes %}<tr><th>Notes</th><td class="notes">{{ item.notes }}</td></tr>{% endif %}
       {% if item.page_count is not none %}<tr><th>Pages</th><td>{{ item.page_count }}</td></tr>{% endif %}
       <tr><th>Size</th><td>{{ (item.size / 1048576)|round(1) }} MB{% if item.format %} · {{ item.format|upper }}{% endif %}</td></tr>
       <tr><th>File</th><td><code>{{ item.relpath }}</code></td></tr>
     </table>
+
+    {% if conflict %}
+    <div class="conflict">
+      <b>The cover disagrees with the filename:</b>
+      {% for f in conflict %}
+      <form method="post" action="/item/{{ item.id }}/suggestion" class="inline">
+        <input type="hidden" name="field" value="{{ f }}">
+        {% if f == 'magazine' %}
+          cover says <b>{{ sugg_data.magazine }}</b>, filed under <b>{{ series.name }}</b>
+        {% else %}
+          {{ f }}: cover <b>{% if f == 'month' %}{{ month_name(sugg_data.month|int) }}{% else %}{{ sugg_data[f] }}{% endif %}</b>,
+          now <b>{% if f == 'month' %}{{ month_name(eff.month) }}{% else %}{{ eff[f] }}{% endif %}</b>
+          <button name="action" value="accept">Use cover</button>
+        {% endif %}
+        <button name="action" value="dismiss">Keep current</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% endif %}
+
     <p class="actions">
       <a class="btn" id="read" href="/read/{{ item.id }}">Read</a>
       {% if prev_id %}<a class="btn ghost" href="/item/{{ prev_id }}">← Previous issue</a>{% endif %}
       {% if next_id %}<a class="btn ghost" href="/item/{{ next_id }}">Next issue →</a>{% endif %}
     </p>
+
+    <details class="edit" {% if manual %}open{% endif %}>
+      <summary>Edit metadata{% if manual %} <span class="muted">({{ manual|length }} manual field{{ 's' if manual|length != 1 }})</span>{% endif %}</summary>
+      <form method="post" action="/item/{{ item.id }}/edit" class="editform">
+        {% macro field(name, label, type='text') %}
+        <label {% if name in manual %}class="manual" title="Edited by hand"{% endif %}>{{ label }}
+          <input name="{{ name }}" type="{{ type }}" value="{{ '' if eff[name] is none else eff[name] }}"
+                 placeholder="{{ '' if auto[name] is none else auto[name] }}">
+          <small class="muted">auto: {{ '—' if auto[name] is none else auto[name] }}</small>
+        </label>
+        {% endmacro %}
+        {{ field('issue', 'Issue') }}
+        {{ field('volume', 'Volume', 'number') }}
+        {{ field('year', 'Year', 'number') }}
+        <label {% if 'month' in manual %}class="manual"{% endif %}>Month
+          <select name="month"><option value="">—</option>{% for m in range(1, 13) %}<option value="{{ m }}" {% if eff.month == m %}selected{% endif %}>{{ month_name(m) }}</option>{% endfor %}</select>
+          <small class="muted">auto: {{ month_name(auto.month) or '—' }}</small>
+        </label>
+        <label {% if 'kind' in manual %}class="manual"{% endif %}>Type
+          <select name="kind"><option value="">—</option>{% for k in KINDS %}<option {% if eff.kind == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select>
+        </label>
+        <label class="wide {% if 'cover_story' in manual %}manual{% endif %}">Cover story
+          <input name="cover_story" value="{{ eff.cover_story or '' }}"></label>
+        <label class="wide {% if 'cover_lines' in manual %}manual{% endif %}">Cover lines (one per line)
+          <textarea name="cover_lines" rows="4">{{ (eff.cover_lines|fromjson or [])|join('\n') }}</textarea></label>
+        <label class="wide {% if 'tags' in manual %}manual{% endif %}">Tags (comma-separated)
+          <input name="tags" value="{{ eff.tags or '' }}"></label>
+        <label class="wide {% if 'notes' in manual %}manual{% endif %}">Notes
+          <textarea name="notes" rows="2">{{ eff.notes or '' }}</textarea></label>
+        <p class="wide"><button class="btn">Save</button>
+          <span class="muted">A field set to its auto value goes back to automatic.</span></p>
+      </form>
+      {% if manual %}<form method="post" action="/item/{{ item.id }}/revert"><button>Revert all manual edits</button></form>{% endif %}
+      {% if sugg %}<p class="muted small">Cover read by {{ sugg.model or 'LLM' }} on {{ sugg.created_at }}{% if sugg_data.cover_date %}, printed date “{{ sugg_data.cover_date }}”{% endif %}.</p>{% endif %}
+    </details>
   </div>
 </div>
 {% endblock %}

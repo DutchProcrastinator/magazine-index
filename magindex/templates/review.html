@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Review · magazine-index{% endblock %}
+{% block content %}
+<div class="bar">
+  <h1>Cover review</h1>
+  <span class="muted">{{ stats.n or 0 }} covers read · {{ stats.c or 0 }} disagree with the filename · {{ todo }} still to read</span>
+</div>
+<p class="muted small">The filename wins by default. “Use cover” stores the cover's value as a manual edit; “Keep” hides the difference.</p>
+<div class="review">
+{% for it in rows %}
+  {% set d = it.sdata|fromjson %}
+  <div class="rv">
+    <a href="/item/{{ it.id }}"><img loading="lazy" src="/cover/{{ it.id }}" alt=""></a>
+    <div>
+      <a href="/item/{{ it.id }}"><b>{{ it.series_name }}{% if it.issue %} #{{ it.issue }}{% endif %}</b></a>
+      <div class="muted small"><code>{{ it.relpath }}</code></div>
+      {% for f in it.conflict|fromjson %}
+      <form method="post" action="/item/{{ it.id }}/suggestion" class="inline">
+        <input type="hidden" name="field" value="{{ f }}">
+        {% if f == 'magazine' %}
+          cover: <b>{{ d.magazine }}</b>
+        {% else %}
+          {{ f }}: cover <b>{% if f == 'month' %}{{ month_name(d.month|int) }}{% else %}{{ d[f] }}{% endif %}</b>{% if d.cover_date %} <span class="muted">(“{{ d.cover_date }}”)</span>{% endif %},
+          now <b>{% if f == 'month' %}{{ month_name(it.month) }}{% else %}{{ it[f] }}{% endif %}</b>
+          <button name="action" value="accept">Use cover</button>
+        {% endif %}
+        <button name="action" value="dismiss">Keep</button>
+      </form>
+      {% endfor %}
+    </div>
+  </div>
+{% else %}
+  <p>Nothing to review.</p>
+{% endfor %}
+</div>
+<p>{% if page %}<a class="btn ghost" href="?page={{ page - 1 }}">← Previous</a>{% endif %}
+{% if more %}<a class="btn ghost" href="?page={{ page + 1 }}">Next →</a>{% endif %}</p>
+{% endblock %}

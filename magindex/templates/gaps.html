@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Gaps · {{ lib.name }}{% endblock %}
+{% block content %}
+<div class="bar">
+  <h1>Collection gaps · {{ lib.name }}</h1>
+  <span class="muted">{{ rows|length }} series</span>
+  <label class="muted small"><input type="checkbox" id="onlygaps"> only series with gaps</label>
+</div>
+<p class="muted small">Numbered regular issues only (specials, annuals and supplements are skipped). “Missing” is every number between the lowest and highest issue you have.</p>
+<table class="gaps">
+<tr><th>Series</th><th>Files</th><th>Range</th><th>Missing</th><th>Dupes</th><th>No number</th><th>No year</th></tr>
+{% for s, n, g in rows %}
+<tr data-gaps="{{ 1 if g.missing or g.dupes or g.unknown_year else 0 }}">
+  <td><a href="/series/{{ s.id }}">{{ s.name }}</a>{% if s.language %} <span class="muted small">{{ s.language }}</span>{% endif %}</td>
+  <td>{{ n }}</td>
+  <td>{% if g.have %}{{ g.first }}–{{ g.last }}{% endif %}</td>
+  <td>{% if g.missing %}<span class="warn">{{ g.missing|length }}</span> <span class="muted small">{{ g.missing_text|truncate(120) }}</span>{% elif g.have %}✓{% endif %}</td>
+  <td>{{ g.dupes|join(', ') }}</td>
+  <td>{{ g.no_issue or '' }}</td>
+  <td>{{ g.unknown_year or '' }}</td>
+</tr>
+{% endfor %}
+</table>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('onlygaps').onchange = e =>
+  document.querySelectorAll('tr[data-gaps="0"]').forEach(r => r.hidden = e.target.checked);
+</script>
+{% endblock %}

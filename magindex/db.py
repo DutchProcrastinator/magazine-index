@@ -44,6 +44,26 @@ CREATE TABLE IF NOT EXISTS item (
 );
 CREATE INDEX IF NOT EXISTS item_series ON item(series_id);
 CREATE INDEX IF NOT EXISTS item_phash ON item(phash);
+-- Manual edits. A row overrides the parsed/suggested value of one item field
+-- (value NULL = explicitly empty). Survives rescans, reparses and moves.
+CREATE TABLE IF NOT EXISTS item_edit (
+    item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+    field TEXT NOT NULL,
+    value TEXT,
+    edited_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (item_id, field)
+);
+-- Machine suggestions per item and source (e.g. 'cover' = LLM read of the cover).
+CREATE TABLE IF NOT EXISTS suggestion (
+    item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    data TEXT NOT NULL,             -- JSON
+    model TEXT,
+    conflict TEXT,                  -- JSON list of fields that disagree with the item
+    dismissed TEXT,                 -- JSON list of conflict fields the user dismissed
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (item_id, source)
+);
 CREATE TABLE IF NOT EXISTS scan_log (
     id INTEGER PRIMARY KEY,
     library_id INTEGER,
@@ -69,9 +89,32 @@ def connect() -> sqlite3.Connection:
     return con
 
 
+# Columns added after the first release: (table, column, type).
+COLUMNS = [
+    ("item", "kind", "TEXT"),          # regular | special | annual | supplement
+    ("item", "cover_story", "TEXT"),
+    ("item", "cover_lines", "TEXT"),   # JSON list
+    ("item", "tags", "TEXT"),          # comma-separated
+    ("item", "notes", "TEXT"),
+    ("series", "publisher", "TEXT"),
+    ("series", "country", "TEXT"),
+    ("series", "frequency", "TEXT"),
+    ("series", "description", "TEXT"),
+    ("series", "url", "TEXT"),
+    ("series", "run", "TEXT"),          # years published, e.g. "July 1993 – "
+]
+SERIES_META = ("publisher", "country", "frequency", "run", "description", "url")
+# Series rows without items are dropped after scans, unless they carry metadata.
+DROP_EMPTY_SERIES = ("DELETE FROM series WHERE id NOT IN (SELECT series_id FROM item)"
+                     " AND COALESCE(" + ", ".join(SERIES_META) + ") IS NULL")
+
+
 def init() -> None:
     con = connect()
     con.executescript(SCHEMA)
+    for table, col, typ in COLUMNS:
+        if col not in {r[1] for r in con.execute(f"PRAGMA table_info({table})")}:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     if not con.execute("SELECT 1 FROM library").fetchone():
         con.executemany("INSERT INTO library (name, root, kind) VALUES (?,?,?)", DEFAULT_LIBRARIES)
     con.commit()

@@ -1,38 +1,27 @@
 # Handoff
 
-## Completed (2026-12-19)
-- Sorting finished earlier the same day (see git history and `sort-moves.tsv` / `sort-deletes.tsv`).
-- Repo created: github.com/DutchProcrastinator/magazine-index (public, GPL-3.0-or-later).
-- App built and running on LXC 305 at http://192.168.0.44:8080. It's a systemd service
-  `magazine-index`, with code in `/opt/magazine-index`, the DB in `/var/lib/magazine-index`
-  and the cache in `/var/cache/magazine-index`. It runs as user `magindex`.
-  - `magindex/parse.py`: parses series, issue, volume, year and month from paths.
-    Tests are in `tests/`.
-  - `magindex/scan.py`: incremental scan and move detection by partial hash.
-    `--reparse` re-runs the parser, `--thumbs` pregenerates covers.
-  - `magindex/pages.py`: CBZ via zipfile. CBR/CB7 via libarchive, extracted progressively
-    into the cache. PDF via pypdfium2 (reader requests go ahead of cover renders).
-  - `magindex/app.py`: FastAPI and Jinja, with library → series → year grid → issue →
-    reader (1/2 pages, fit, keys/click/swipe, progress kept in localStorage). Also title
-    search, and Settings for library roots and scans.
-- First scan took 67 min: 6104 magazines (265 series), 3027 guides, 194 RPG books.
-- Deploy with `deploy/deploy.sh` (rsync, then venv/pip, then systemd).
+## Completed (2026-12-19, evening)
+- Metadata layers in `magindex/meta.py`: manual edit (`item_edit`) > filename > LLM cover read
+  (`suggestion`). Columns are added by `db.init()`, and `scan.py` reapplies the layers on moves and `--reparse`.
+- UI (`app.py`, templates): item edit form + conflict box, series details, bulk edit (Select),
+  "Derive dates from issue numbers", `/gaps`, `/review`, Wikipedia lookup (`magindex/wiki.py`),
+  search over cover lines/tags/notes. Tests: `tests/test_meta.py` (13 pass). Deployed to LXC 305.
+- Cover vision: `worker/cover_vision.py` runs as `magazine-vision.service` on 192.168.0.42
+  (`deploy/deploy-vision.sh`), using codex through `/opt/homelab-bot/bin/llm.py` (`images=` added, pushed
+  in homelab-bot). It reads 5 covers per call at ~2.5 s/cover, max 2000/day. A cover year/month is used
+  only when the printed date it quotes contains it, since tiny print at 360 px gets invented.
+- Also committed: backup script safety guards (`MIN_FILES`, `--max-delete`) and new TASKS entries,
+  both made outside this session.
 
 ## Current State
-- **The library disk is very slow: ~6 MB/s raw reads and ~70% IO pressure in the LXC.**
-  Covers take ~10 s each and PDF pages several seconds. The cause is unknown: it could be
-  contention on the Proxmox host (gdrive backup?) or the untrusted disk degrading. Checking
-  needs the Proxmox host (ask first).
-- Cover pregeneration (`scan --thumbs`) was started in the background on the LXC
-  (log: `/tmp/thumbs.log`). At the current speed it needs about a day for ~9300 items.
-- Guides/RPG: series = first folder, so Guides has only 5 "series". A per-book view for
-  `books` libraries is still to do.
-- Magazine parse coverage: 177 items have neither issue nor month (mostly specials).
-  CGW and Power Unlimited have no year in their filenames, so they show under "Unknown year".
-- No auth (LAN only). The LXC IP comes from DHCP and isn't reserved.
+- All changes are committed. The thumbnails job (`scan --thumbs`, log `/tmp/thumbs.log`) is still running
+  on LXC 305 and sets the cover worker's pace: when it catches up, it waits 15 min.
+- The library disk is still slow (~6 MB/s). The cause hasn't been checked (needs the Proxmox host, ask first).
+- No auth (LAN only); `/api/vision/result` accepts writes from anyone on the LAN.
 
 ## Next Step
-1. Find out why disk reads are slow (Proxmox host: `iostat -x`, rclone/backup processes,
-   SMART).
-2. Books libraries: a flat cover grid per folder instead of series/year.
-3. On-demand OCR → FTS5 search.
+1. Check the cover run: open `/review`, spot-check Power Unlimited, and run
+   `journalctl -u magazine-vision` on 192.168.0.42. Tune `PROMPT` in `worker/cover_vision.py`
+   or `cover_values()` in `magindex/meta.py` if needed.
+2. Derive dates for CGW and Power Unlimited on their series pages, and fill Wikipedia details for the main series.
+3. After that: books libraries (flat grid per folder, `magindex/app.py`) or on-demand OCR → FTS5.

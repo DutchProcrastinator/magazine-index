@@ -5,7 +5,74 @@
   <a href="/?lib={{ series.library_id }}" class="muted">{{ series.lib_name }}{% if series.language %} · {{ series.language }}{% endif %}</a>
   <h1>{{ series.name }}</h1>
   <span class="muted">{{ count }} issues</span>
+  <span class="tools">
+    <button type="button" id="selmode">Select</button>
+  </span>
 </div>
+
+<div class="seriesinfo">
+  {% if series.publisher or series.country or series.frequency or series.run %}
+  <p class="muted">
+    {{ [series.publisher, series.country, series.frequency, series.run]|select|join(' · ') }}
+  </p>
+  {% endif %}
+  {% if series.description %}<p class="desc">{{ series.description }}{% if series.url %} <a href="{{ series.url }}" target="_blank" rel="noopener" class="muted">Wikipedia ↗</a>{% endif %}</p>{% endif %}
+  {% if gaps.have %}
+  <p class="muted">Issues {{ gaps.first }}–{{ gaps.last }}: {{ gaps.have }} present
+    {%- if gaps.missing %}, <span class="warn">{{ gaps.missing|length }} missing ({{ gaps.missing_text }})</span>{% else %}, complete{% endif %}
+    {%- if gaps.dupes %}, duplicates: {{ gaps.dupes|join(', ') }}{% endif %}
+    {%- if gaps.no_issue %}, {{ gaps.no_issue }} without number{% endif %}
+    {%- if gaps.unknown_year %}, {{ gaps.unknown_year }} without year{% endif %}.
+    <span class="small">(specials, annuals and supplements not counted)</span></p>
+  {% endif %}
+
+  <details class="edit">
+    <summary>Edit series details</summary>
+    <form method="post" action="/series/{{ series.id }}/edit" class="editform">
+      {% for f, label in [('publisher','Publisher'),('country','Country'),('frequency','Frequency'),('run','Published')] %}
+      <label>{{ label }}<input name="{{ f }}" value="{{ series[f] or '' }}"></label>
+      {% endfor %}
+      <label class="wide">Description<textarea name="description" rows="4">{{ series.description or '' }}</textarea></label>
+      <label class="wide">Link<input name="url" value="{{ series.url or '' }}"></label>
+      <p class="wide"><button class="btn">Save</button> <a class="btn ghost" href="/series/{{ series.id }}/wiki">Look up on Wikipedia…</a></p>
+    </form>
+  </details>
+
+  <details class="edit" {% if derived is not none %}open{% endif %}>
+    <summary>Derive dates from issue numbers</summary>
+    <p class="muted small">For series without dates in their filenames. Give one issue whose date you know (from its cover) and how many issues appeared per year; the rest are spread from there. Use first/last to cover one stretch at a time if the frequency changed.</p>
+    {% set fm = form or {} %}
+    <form method="post" action="/series/{{ series.id }}/dates" class="editform">
+      <label>Known issue<input name="anchor_issue" type="number" required value="{{ fm.anchor_issue or '' }}"></label>
+      <label>Its year<input name="anchor_year" type="number" required value="{{ fm.anchor_year or '' }}"></label>
+      <label>Its month<select name="anchor_month">{% for m in range(1, 13) %}<option value="{{ m }}" {% if fm.anchor_month == m %}selected{% endif %}>{{ month_name(m) }}</option>{% endfor %}</select></label>
+      <label>Issues per year<input name="per_year" type="number" step="0.5" value="{{ fm.per_year or 12 }}"></label>
+      <label>From issue<input name="first" type="number" value="{{ fm.first or '' }}"></label>
+      <label>To issue<input name="last" type="number" value="{{ fm.last or '' }}"></label>
+      <label><span><input type="checkbox" name="only_empty" value="1" {% if fm.only_empty or not fm %}checked{% endif %}> only issues without a year</span></label>
+      <p class="wide"><button class="btn ghost">Preview</button>
+        {% if derived %}<button class="btn" name="apply" value="1">Apply to {{ derived|length }} issues</button>{% endif %}</p>
+    </form>
+    {% if derived is not none %}
+      {% if derived %}
+      <table class="log">{% for it, y, m in derived %}<tr><td>#{{ it.issue }}</td><td>{{ month_name(m) }} {{ y }}</td><td class="muted">now: {{ it.date_label or '—' }}</td></tr>{% endfor %}</table>
+      {% else %}<p class="muted">No numbered issues match.</p>{% endif %}
+    {% endif %}
+  </details>
+</div>
+
+<form method="post" action="/items/bulk" id="bulk" class="bulk" hidden>
+  <b><span id="selcount">0</span> selected</b>
+  <button type="button" id="selall">All</button>
+  <input name="year" type="number" placeholder="Year" style="width:6em">
+  <select name="month"><option value="">Month</option>{% for m in range(1, 13) %}<option value="{{ m }}">{{ month_name(m) }}</option>{% endfor %}</select>
+  <input name="volume" type="number" placeholder="Volume" style="width:6em">
+  <select name="kind"><option value="">Type</option>{% for k in KINDS %}<option>{{ k }}</option>{% endfor %}</select>
+  <input name="tags" placeholder="Add tags">
+  <button class="btn">Apply</button>
+  <button name="revert" value="1" onclick="return confirm('Remove all manual edits from the selected issues?')">Revert edits</button>
+</form>
+
 {% if years|length > 3 %}
 <nav class="years">{% for y in years %}<a href="#y{{ y or 'unknown' }}">{{ y or '?' }}</a>{% endfor %}</nav>
 {% endif %}
@@ -16,4 +83,44 @@
 </section>
 {% endfor %}
 {% endblock %}
-{% block scripts %}<script src="/static/progress.js"></script>{% endblock %}
+{% block scripts %}
+<script src="/static/progress.js"></script>
+<script>
+const bulk = document.getElementById('bulk');
+const sel = new Set();
+let selecting = false;
+function refresh() {
+  document.getElementById('selcount').textContent = sel.size;
+  bulk.querySelectorAll('input[name=id]').forEach(e => e.remove());
+  sel.forEach(id => { const i = document.createElement('input'); i.type = 'hidden'; i.name = 'id'; i.value = id; bulk.append(i); });
+  document.querySelectorAll('.card[data-id]').forEach(c => c.classList.toggle('sel', sel.has(c.dataset.id)));
+}
+document.getElementById('selmode').onclick = e => {
+  selecting = !selecting;
+  bulk.hidden = !selecting;
+  document.body.classList.toggle('selecting', selecting);
+  e.target.textContent = selecting ? 'Done' : 'Select';
+  if (!selecting) { sel.clear(); refresh(); }
+};
+document.getElementById('selall').onclick = () => {
+  const cards = [...document.querySelectorAll('.card[data-id]')];
+  const all = cards.every(c => sel.has(c.dataset.id));
+  cards.forEach(c => all ? sel.delete(c.dataset.id) : sel.add(c.dataset.id));
+  refresh();
+};
+let last = null;
+document.addEventListener('click', e => {
+  const c = e.target.closest('.card[data-id]');
+  if (!selecting || !c) return;
+  e.preventDefault();
+  const cards = [...document.querySelectorAll('.card[data-id]')];
+  if (e.shiftKey && last) {  // shift-click selects a range
+    const [a, b] = [cards.indexOf(last), cards.indexOf(c)].sort((x, y) => x - y);
+    cards.slice(a, b + 1).forEach(x => sel.add(x.dataset.id));
+  } else if (sel.has(c.dataset.id)) sel.delete(c.dataset.id); else sel.add(c.dataset.id);
+  last = c;
+  refresh();
+});
+bulk.addEventListener('submit', e => { if (!sel.size) e.preventDefault(); });
+</script>
+{% endblock %}

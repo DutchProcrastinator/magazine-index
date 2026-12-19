@@ -3,12 +3,17 @@
 # Installed on the Proxmox host as /usr/local/bin/backup-magazines-gdrive,
 # run by rclone-magazines-backup.timer (03:00). Log: /var/log/rclone-magazines-backup.log
 # --track-renames: moved/renamed files are moved on Drive, not re-uploaded.
-# --backup-dir: files deleted or replaced locally are kept in <folder>-old on Drive.
+# Sync, not copy: local deletes carry over, but --backup-dir keeps deleted or replaced
+#   files in <folder>-old on Drive.
 # BUDGET: total upload per run across all folders, leaving room in Drive's ~750 GB/day
 #   limit for other backups. When it runs out, the next day's run continues.
 ROOT=/media/External-6TB
 LOG=/var/log/rclone-magazines-backup.log
 BUDGET=$((500 * 1000**3))   # 500 GB
+# Safety: skip a folder with fewer than MIN_FILES files (unmounted/emptied), and abort a
+# sync that would delete more than MAX_DELETE files. Deletes go to <folder>-old anyway.
+MIN_FILES=5
+MAX_DELETE=500
 JOBS=(  # "local folder|Drive folder" (small ones first)
   "! RPG|gdrive:Backups/RPG"
   "! Guides|gdrive:Backups/Guides"
@@ -42,9 +47,12 @@ for job in "${JOBS[@]}"; do
   src="$ROOT/${job%%|*}"; dst="${job#*|}"
   left=$((BUDGET - used))
   if [ "$left" -le $((1000**3)) ]; then log "budget used up, skipping $src until next run"; continue; fi
+  # Guard against a missing/emptied folder wiping the backup.
+  n=$(find "$src" -type f 2>/dev/null | head -n "$MIN_FILES" | wc -l)
+  if [ "$n" -lt "$MIN_FILES" ]; then rc=1; log "FAILED: $src has fewer than $MIN_FILES files, skipping (safety)"; continue; fi
   log "sync $src -> $dst (budget left $((left / 1000**3)) GB)"
   tmp=$(mktemp)
-  rclone sync "$src" "$dst" --track-renames --backup-dir "$dst-old" \
+  rclone sync "$src" "$dst" --track-renames --backup-dir "$dst-old" --max-delete "$MAX_DELETE" \
     --max-transfer "$left" --cutoff-mode soft --drive-stop-on-upload-limit \
     --transfers 4 --checkers 8 --log-level INFO --stats 10m \
     --use-json-log --log-file "$tmp"

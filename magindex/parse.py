@@ -1,0 +1,112 @@
+"""Filename/path parsing: series, issue, volume, year, month."""
+import os
+import re
+from dataclasses import dataclass
+
+MONTHS = {
+    "january": 1, "jan": 1, "januari": 1,
+    "february": 2, "feb": 2, "februari": 2,
+    "march": 3, "mar": 3, "maart": 3,
+    "april": 4, "apr": 4,
+    "may": 5, "mai": 5, "mei": 5,
+    "june": 6, "jun": 6, "juni": 6,
+    "july": 7, "jul": 7, "juli": 7,
+    "august": 8, "aug": 8, "augustus": 8,
+    "september": 9, "sep": 9, "sept": 9,
+    "october": 10, "oct": 10, "oktober": 10, "okt": 10,
+    "november": 11, "nov": 11,
+    "december": 12, "dec": 12,
+    "spring": 3, "lente": 3, "voorjaar": 3,
+    "summer": 6, "zomer": 6,
+    "autumn": 9, "fall": 9, "herfst": 9, "najaar": 9,
+    "winter": 12, "christmas": 12, "holiday": 12, "xmas": 12, "kerst": 12,
+}
+MONTH_ALT = "|".join(sorted(MONTHS, key=len, reverse=True))
+MONTH_RE = re.compile(r"\b(" + MONTH_ALT + r")\b", re.I)
+YEAR_RE = re.compile(r"\b(19[6-9]\d|20[0-4]\d)\b")
+ISSUE_RE = re.compile(r"(?:\bIssue|\bIss\.|\bNo\.?|\bNumber|#)\s*0*(\d+[A-Za-z]?)\b", re.I)
+# "XBox Nation 08 (June 2003)": a bare number right before the date group
+BARE_ISSUE_RE = re.compile(r"\s0*(\d{1,4})\s*\((?=[^()]*\b(?:19|20)\d\d\b)")
+VOLUME_RE = re.compile(r"\b(?:Vol\.?|Volume)\s*0*(\d+)\b", re.I)
+BOOK_EXTS = {".cbz", ".cbr", ".cb7", ".pdf", ".zip", ".rar", ".7z"}
+
+
+@dataclass
+class Parsed:
+    series: str
+    language: str | None
+    title: str
+    issue: str | None
+    volume: int | None
+    year: int | None
+    month: int | None
+    date_label: str | None
+
+
+def clean_dir(name: str) -> str:
+    return name.lstrip("!").strip()
+
+
+def title_from_filename(stem: str) -> str:
+    """Series-ish title from a filename: text before Issue/Vol/No/(."""
+    t = re.split(
+        r"\s+[-–]?\s*(?:Issue|Iss\.|Vol\.?|Volume|No\.?|Number|#)\s*\d|\s+\(|\s+Issue\b|\s+\d+\s*(?:\(|$)",
+        stem, maxsplit=1)[0]
+    return t.strip(" -_") or stem
+
+
+def parse_date(text: str):
+    """Find (year, month, label) in a filename stem. Prefers the last (...) group with a year."""
+    groups = [g for g in re.findall(r"\(([^()]*)\)", text) if YEAR_RE.search(g)]
+    label = groups[-1].strip() if groups else None
+    hay = label or text
+    years = YEAR_RE.findall(hay)
+    year = int(years[0]) if years else None
+    m = MONTH_RE.search(hay)
+    month = MONTHS[m.group(1).lower()] if m else None
+    if label is None and year:
+        # e.g. "Total Gamer (Canada) April 2002": label = "<Month> <Year>" if adjacent
+        mm = re.search(r"(?:\b(" + MONTH_ALT + r")\b[\s,-]*)?\b" + str(year) + r"\b", text, re.I)
+        label = mm.group(0).strip() if mm else str(year)
+    return year, month, label
+
+
+def parse_path(relpath: str) -> Parsed:
+    """relpath is relative to a library root, '/'-separated."""
+    parts = relpath.split("/")
+    fname = parts[-1]
+    stem = os.path.splitext(fname)[0].replace("_", " ")
+    dirs = parts[:-1]
+    language = None
+    if dirs and dirs[0].startswith("!"):
+        language = clean_dir(dirs[0])
+        dirs = dirs[1:]
+    # Drop year subfolders ("1999") when choosing the series folder.
+    folder_year = None
+    named = []
+    for d in dirs:
+        if re.fullmatch(r"(19|20)\d\d", d.strip()):
+            folder_year = int(d)
+        else:
+            named.append(clean_dir(d))
+    series = named[0] if named else title_from_filename(stem)
+
+    issue_m = ISSUE_RE.search(stem) or BARE_ISSUE_RE.search(stem)
+    vol_m = VOLUME_RE.search(stem)
+    year, month, label = parse_date(stem)
+    if year is None:
+        year = folder_year
+    return Parsed(
+        series=series,
+        language=language,
+        title=stem,
+        issue=issue_m.group(1) if issue_m else None,
+        volume=int(vol_m.group(1)) if vol_m else None,
+        year=year,
+        month=month,
+        date_label=label,
+    )
+
+
+def natural_key(s: str):
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", s)]

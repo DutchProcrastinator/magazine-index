@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Settings · magazine-index{% endblock %}
+{% block content %}
+<div class="bar"><h1>Settings</h1></div>
+<h2>Libraries</h2>
+<p class="muted">Paths in the database are relative to these roots. After moving the collection (other disk, Google Drive mount), change the root and rescan: issues are matched by path, or by content hash if they moved.</p>
+{% for l in libraries %}<form method="post" action="/settings/library" id="lib{{ l.id }}"><input type="hidden" name="id" value="{{ l.id }}"></form>{% endfor %}
+<form method="post" action="/settings/library" id="libnew"></form>
+<table class="libs">
+<tr><th>Name</th><th>Root</th><th>Kind</th><th></th></tr>
+{% for l in libraries %}
+<tr>
+  <td><input form="lib{{ l.id }}" name="name" value="{{ l.name }}"></td>
+  <td><input form="lib{{ l.id }}" name="root" value="{{ l.root }}" size="50"></td>
+  <td><select form="lib{{ l.id }}" name="kind">{% for k in ['magazines','books'] %}<option {% if l.kind == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></td>
+  <td><button form="lib{{ l.id }}">Save</button></td>
+</tr>
+{% endfor %}
+<tr>
+  <td><input form="libnew" name="name" placeholder="New library"></td>
+  <td><input form="libnew" name="root" placeholder="/srv/storage/…" size="50"></td>
+  <td><select form="libnew" name="kind"><option>magazines</option><option>books</option></select></td>
+  <td><button form="libnew">Add</button></td>
+</tr>
+</table>
+
+<h2>Scan</h2>
+<form method="post" action="/scan" class="scanform">
+  <select name="library"><option value="">All libraries</option>{% for l in libraries %}<option>{{ l.name }}</option>{% endfor %}</select>
+  <button {% if scan.running %}disabled{% endif %}>Scan now</button>
+</form>
+<pre id="scanstatus">{% if scan.running %}Scanning since {{ scan.started }}… {{ scan.progress or '' }}{% elif scan.result %}Finished {{ scan.finished }}: {{ scan.result }}{% endif %}</pre>
+<h3>Recent scans</h3>
+<table class="log">
+{% for r in last %}<tr><td>{{ r.started_at }}</td><td>{{ r.name }}</td><td>{{ r.summary or 'running/aborted' }}</td></tr>{% endfor %}
+</table>
+{% endblock %}
+{% block scripts %}
+<script>
+{% if scan.running %}
+setInterval(async () => {
+  const s = await (await fetch('/api/scan')).json();
+  if (!s.running) location.reload();
+  document.getElementById('scanstatus').textContent = `Scanning since ${s.started}… ${JSON.stringify(s.progress || '')}`;
+}, 2000);
+{% endif %}
+</script>
+{% endblock %}

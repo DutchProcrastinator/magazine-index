@@ -1,0 +1,59 @@
+#!/bin/bash
+# Daily sync of the 6TB drive's RPG, Guides and Magazines folders to Google Drive.
+# Installed on the Proxmox host as /usr/local/bin/backup-magazines-gdrive,
+# run by rclone-magazines-backup.timer (03:00). Log: /var/log/rclone-magazines-backup.log
+# --track-renames: moved/renamed files are moved on Drive, not re-uploaded.
+# --backup-dir: files deleted or replaced locally are kept in <folder>-old on Drive.
+# BUDGET: total upload per run across all folders, leaving room in Drive's ~750 GB/day
+#   limit for other backups. When it runs out, the next day's run continues.
+ROOT=/media/External-6TB
+LOG=/var/log/rclone-magazines-backup.log
+BUDGET=$((500 * 1000**3))   # 500 GB
+JOBS=(  # "local folder|Drive folder" (small ones first)
+  "! RPG|gdrive:Backups/RPG"
+  "! Guides|gdrive:Backups/Guides"
+  "! Magazines|gdrive:Backups/Magazines"
+)
+mountpoint -q "$ROOT" || { echo "6TB drive not mounted" >&2; exit 1; }
+log() { echo "$(date '+%F %T') $*" >>"$LOG"; }
+
+# Append rclone's JSON log to $LOG as text; print the uploaded byte count.
+convert_log() {
+  python3 -I -c '
+import json, sys
+b = 0
+with open(sys.argv[1]) as f, open(sys.argv[2], "a") as out:
+    for line in f:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            out.write(line)
+            continue
+        if "stats" in d:
+            b = d["stats"].get("bytes", b)
+        out.write("%s %s %s\n" % (d.get("time", "")[:19].replace("T", " "),
+                                  d.get("level", "").upper(), d.get("msg", "").strip()))
+print(b)
+' "$1" "$LOG"
+}
+
+used=0; rc=0
+for job in "${JOBS[@]}"; do
+  src="$ROOT/${job%%|*}"; dst="${job#*|}"
+  left=$((BUDGET - used))
+  if [ "$left" -le $((1000**3)) ]; then log "budget used up, skipping $src until next run"; continue; fi
+  log "sync $src -> $dst (budget left $((left / 1000**3)) GB)"
+  tmp=$(mktemp)
+  rclone sync "$src" "$dst" --track-renames --backup-dir "$dst-old" \
+    --max-transfer "$left" --cutoff-mode soft --drive-stop-on-upload-limit \
+    --transfers 4 --checkers 8 --log-level INFO --stats 10m \
+    --use-json-log --log-file "$tmp"
+  r=$?
+  bytes=$(convert_log "$tmp")
+  rm -f "$tmp"
+  used=$((used + ${bytes:-0}))
+  if [ "$r" = 8 ]; then log "budget reached during $src"
+  elif [ "$r" != 0 ]; then rc=$r; log "FAILED ($r): $src"; fi
+done
+log "uploaded $((used / 1000**3)) GB this run, exit $rc"
+exit $rc

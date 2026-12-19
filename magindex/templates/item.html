@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ item.title }} · magazine-index{% endblock %}
+{% block content %}
+<div class="bar">
+  <a href="/series/{{ series.id }}" class="muted">← {{ series.name }}</a>
+</div>
+<div class="item">
+  <a href="/read/{{ item.id }}"><img class="bigcover" src="/cover/{{ item.id }}" alt=""></a>
+  <div>
+    <h1>{{ item.title }}</h1>
+    <table class="meta">
+      {% if item.issue %}<tr><th>Issue</th><td>{{ item.issue }}</td></tr>{% endif %}
+      {% if item.volume %}<tr><th>Volume</th><td>{{ item.volume }}</td></tr>{% endif %}
+      {% if item.date_label %}<tr><th>Date</th><td>{{ item.date_label }}</td></tr>{% endif %}
+      {% if item.page_count is not none %}<tr><th>Pages</th><td>{{ item.page_count }}</td></tr>{% endif %}
+      <tr><th>Size</th><td>{{ (item.size / 1048576)|round(1) }} MB{% if item.format %} · {{ item.format|upper }}{% endif %}</td></tr>
+      <tr><th>File</th><td><code>{{ item.relpath }}</code></td></tr>
+    </table>
+    <p class="actions">
+      <a class="btn" id="read" href="/read/{{ item.id }}">Read</a>
+      {% if prev_id %}<a class="btn ghost" href="/item/{{ prev_id }}">← Previous issue</a>{% endif %}
+      {% if next_id %}<a class="btn ghost" href="/item/{{ next_id }}">Next issue →</a>{% endif %}
+    </p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const p = JSON.parse(localStorage.getItem('progress:{{ item.id }}') || 'null');
+if (p && p.page > 0) {
+  const a = document.getElementById('read');
+  a.textContent = `Continue (page ${p.page + 1}/${p.total})`;
+  a.href = `/read/{{ item.id }}#p=${p.page + 1}`;
+}
+</script>
+{% endblock %}

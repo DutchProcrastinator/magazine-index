@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ lib.name }} · magazine-index{% endblock %}
+{% block content %}
+<div class="bar">
+  <h1>{{ lib.name }}</h1>
+  <span class="muted">{{ groups.values()|map('length')|sum }} series · {{ total }} issues</span>
+  <input id="filter" placeholder="Filter series…" autofocus>
+</div>
+{% if not groups %}
+<p class="muted">Nothing scanned yet for this library. Root: <code>{{ lib.root }}</code>. <a href="/settings">Scan in settings</a>.</p>
+{% endif %}
+{% for lang, series in groups.items() %}
+<section class="lang">
+  {% if lang %}<h2>{{ lang }}</h2>{% endif %}
+  <div class="grid">
+  {% for s in series %}
+    <a class="card" href="/series/{{ s.id }}" data-name="{{ s.name|lower }}">
+      <img loading="lazy" src="/cover/{{ s.cover }}" alt="">
+      <span class="t">{{ s.name }}</span>
+      <span class="s">{{ s.n }} issue{{ 's' if s.n != 1 }}{% if s.y0 %} · {{ s.y0 }}{% if s.y1 != s.y0 %}–{{ s.y1 }}{% endif %}{% endif %}</span>
+    </a>
+  {% endfor %}
+  </div>
+</section>
+{% endfor %}
+{% endblock %}
+{% block scripts %}
+<script>
+const f = document.getElementById('filter');
+f.addEventListener('input', () => {
+  const q = f.value.toLowerCase().trim();
+  document.querySelectorAll('.card').forEach(c => c.hidden = q && !c.dataset.name.includes(q));
+  document.querySelectorAll('section.lang').forEach(s => s.hidden = !s.querySelector('.card:not([hidden])'));
+});
+</script>
+{% endblock %}

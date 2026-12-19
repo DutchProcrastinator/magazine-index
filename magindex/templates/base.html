@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}magazine-index{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="{% block bodyclass %}{% endblock %}">
+{% block header %}
+<header class="top">
+  <a class="brand" href="/">magazine-index</a>
+  <nav>
+    {% for l in libraries %}<a href="/?lib={{ l.id }}" {% if lib is defined and lib.id == l.id %}class="on"{% endif %}>{{ l.name }}</a>{% endfor %}
+  </nav>
+  <form class="search" action="/search"><input name="q" placeholder="Search titles…" value="{{ q or '' }}"></form>
+  <a href="/settings" title="Settings">⚙</a>
+</header>
+{% endblock %}
+<main>{% block content %}{% endblock %}</main>
+{% block scripts %}{% endblock %}
+</body>
+</html>

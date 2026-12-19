@@ -1,0 +1,37 @@
+from magindex.parse import parse_path
+
+
+def p(name, folder="! English/X"):
+    return parse_path(f"{folder}/{name}")
+
+
+def test_standard():
+    r = p("EDGE Issue 042 (February 1997).cbz", "! English/EDGE/1997")
+    assert (r.series, r.language, r.issue, r.year, r.month) == ("EDGE", "English", "42", 1997, 2)
+
+
+def test_volume_number():
+    r = p("Compute! Issue 076 Vol. 8 No. 9 (September 1986).cbz")
+    assert (r.issue, r.volume, r.year, r.month) == ("76", 8, 1986, 9)
+
+
+def test_range_and_typo_month():
+    assert p("@Gamer Issue 06 (January-February 2011).cbz").month == 1
+    assert p("@Gamer Issue 19 (Mai 2012).cbz").month == 5
+
+
+def test_season_spanning_years():
+    r = p("PC Gaming Expert (Winter 1998-1999).cbz")
+    assert (r.year, r.month) == (1998, 12)
+
+
+def test_bare_issue_and_unparenthesised_date():
+    assert p("XBox Nation 08 (June-July 2003).cbr").issue == "8"
+    r = p("Total Gamer (Canada) April 2002.cbz")
+    assert (r.year, r.month, r.date_label) == (2002, 4, "April 2002")
+
+
+def test_year_folder_fallback_and_series_from_filename():
+    assert p("Sega XS Issue 19.cbr", "! English/Sega XS/1999").year == 1999
+    r = parse_path("Banjo-Kazooie - Prima's Official Strategy Guide (1998).cbz")
+    assert r.series == "Banjo-Kazooie - Prima's Official Strategy Guide" and r.language is None

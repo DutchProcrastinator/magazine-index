@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ series.name }} · magazine-index{% endblock %}
+{% block content %}
+<div class="bar">
+  <a href="/?lib={{ series.library_id }}" class="muted">{{ series.lib_name }}{% if series.language %} · {{ series.language }}{% endif %}</a>
+  <h1>{{ series.name }}</h1>
+  <span class="muted">{{ count }} issues</span>
+</div>
+{% if years|length > 3 %}
+<nav class="years">{% for y in years %}<a href="#y{{ y or 'unknown' }}">{{ y or '?' }}</a>{% endfor %}</nav>
+{% endif %}
+{% for y, items in years.items() %}
+<section id="y{{ y or 'unknown' }}">
+  <h2>{{ y or 'Unknown year' }}</h2>
+  <div class="grid">{% for it in items %}{% include "_issue_card.html" %}{% endfor %}</div>
+</section>
+{% endfor %}
+{% endblock %}
+{% block scripts %}<script src="/static/progress.js"></script>{% endblock %}

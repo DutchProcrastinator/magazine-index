@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ item.title }} · reader{% endblock %}
+{% block bodyclass %}reader{% endblock %}
+{% block header %}{% endblock %}
+{% block content %}
+<div id="stage" data-id="{{ item.id }}" data-total="{{ item.page_count }}"></div>
+<div id="hud">
+  <a href="/item/{{ item.id }}" title="Back (Esc)">✕</a>
+  <span class="ttl">{{ item.title }}</span>
+  <input id="slider" type="range" min="1" max="{{ item.page_count }}" value="1">
+  <span id="pos"></span>
+  <button id="mode" title="Single/double page (D)">1|2</button>
+  <button id="fit" title="Fit height/width (F)">↕</button>
+  {% if next_id %}<a href="/read/{{ next_id }}" title="Next issue">⏭</a>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/reader.js"></script>{% endblock %}

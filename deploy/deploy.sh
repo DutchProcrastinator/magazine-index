@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Deploy to the app LXC: rsync code, install deps, (re)start the service.
+set -euo pipefail
+HOST=${HOST:-root@192.168.0.44}
+cd "$(dirname "$0")/.."
+rsync -a --delete --exclude .git --exclude .venv --exclude __pycache__ --exclude 'scripts/' \
+  ./ "$HOST:/opt/magazine-index/"
+ssh "$HOST" bash -s <<'REMOTE'
+set -euo pipefail
+id magindex >/dev/null 2>&1 || useradd --system --home /var/lib/magazine-index --shell /usr/sbin/nologin magindex
+cd /opt/magazine-index
+[ -d .venv ] || python3 -m venv .venv
+.venv/bin/pip install -q -r requirements.txt
+install -m644 deploy/magazine-index.service /etc/systemd/system/magazine-index.service
+systemctl daemon-reload
+systemctl enable -q magazine-index
+systemctl restart magazine-index
+sleep 2
+systemctl is-active magazine-index
+REMOTE

@@ -1,0 +1,266 @@
+"""Page access for CBZ/CBR/CB7/PDF: page lists, page images, cover thumbnails.
+
+- zip: entries read directly with zipfile.
+- rar/7z: libarchive; reading a page extracts the whole archive once into the
+  page cache (RAR is sequential, so random access per page would be slow).
+- pdf: pages rendered with pypdfium2 to JPEG and cached.
+"""
+import io
+import json
+import mimetypes
+import os
+import shutil
+import threading
+import time
+import zipfile
+from collections import defaultdict
+from pathlib import Path
+
+from .db import CACHE_DIR
+from .parse import natural_key
+
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".avif", ".jxl"}
+THUMB_WIDTH = 360
+PDF_WIDTH = 1800
+RAW_CACHE_MAX = int(os.environ.get("MAGINDEX_RAW_CACHE_MB", "6000")) * 1024 * 1024
+PDF_CACHE_MAX = int(os.environ.get("MAGINDEX_PDF_CACHE_MB", "3000")) * 1024 * 1024
+
+_locks = defaultdict(threading.Lock)
+_pdf_lock = threading.Lock()  # pdfium is not thread-safe
+
+
+class PageError(Exception):
+    pass
+
+
+def sniff(path: str) -> str:
+    with open(path, "rb") as f:
+        head = f.read(8)
+    if head.startswith(b"PK"):
+        return "zip"
+    if head.startswith(b"Rar!"):
+        return "rar"
+    if head.startswith(b"7z\xbc\xaf"):
+        return "7z"
+    if head.startswith(b"%PDF"):
+        return "pdf"
+    ext = os.path.splitext(path)[1].lower()
+    return {".cbz": "zip", ".zip": "zip", ".cbr": "rar", ".rar": "rar", ".cb7": "7z", ".pdf": "pdf"}.get(ext, "zip")
+
+
+def is_page(name: str) -> bool:
+    base = name.rsplit("/", 1)[-1]
+    return (os.path.splitext(name)[1].lower() in IMAGE_EXTS and not base.startswith(".")
+            and "__MACOSX" not in name)
+
+
+def _mime(name: str) -> str:
+    return mimetypes.guess_type(name)[0] or "image/jpeg"
+
+
+# ---------- page lists ----------
+
+def _zip_pages(path):
+    with zipfile.ZipFile(path) as z:
+        return sorted((n for n in z.namelist() if is_page(n)), key=natural_key)
+
+
+def _libarchive_scan(path):
+    """One streaming pass: all page names + bytes of the naturally-first page."""
+    import libarchive
+    names, best, best_data = [], None, None
+    with libarchive.file_reader(path) as arc:
+        for entry in arc:
+            name = entry.pathname
+            if not entry.isfile or not is_page(name):
+                continue
+            names.append(name)
+            if best is None or natural_key(name) < natural_key(best):
+                best, best_data = name, b"".join(entry.get_blocks())
+    return sorted(names, key=natural_key), best_data
+
+
+def _pdf_count(path):
+    import pypdfium2 as pdfium
+    with _pdf_lock:
+        doc = pdfium.PdfDocument(path)
+        try:
+            return len(doc)
+        finally:
+            doc.close()
+
+
+def ensure_pages(con, item, path) -> dict:
+    """Fill format/pages/page_count for an item row if unknown. Returns updated dict."""
+    item = dict(item)
+    if item["page_count"] is not None and item["format"]:
+        return item
+    fmt = sniff(path)
+    pages = None
+    try:
+        if fmt == "zip":
+            pages = _zip_pages(path)
+            count = len(pages)
+        elif fmt in ("rar", "7z"):
+            pages, cover = _libarchive_scan(path)
+            count = len(pages)
+            if cover:
+                _write_thumb(item["id"], cover)
+        else:
+            count = _pdf_count(path)
+    except Exception as e:  # corrupt archive, unsupported RAR5 variant, ...
+        raise PageError(f"cannot read {fmt} file: {e}") from e
+    con.execute("UPDATE item SET format=?, pages=?, page_count=? WHERE id=?",
+                (fmt, json.dumps(pages) if pages is not None else None, count, item["id"]))
+    con.commit()
+    item.update(format=fmt, pages=json.dumps(pages) if pages is not None else None, page_count=count)
+    return item
+
+
+# ---------- single pages ----------
+
+def _prune(dirpath: Path, max_bytes: int, keep: Path):
+    """Drop least-recently-used item dirs under dirpath until under max_bytes."""
+    if not dirpath.exists():
+        return
+    entries = []
+    total = 0
+    for d in dirpath.iterdir():
+        size = sum(f.stat().st_size for f in d.iterdir()) if d.is_dir() else 0
+        entries.append((d.stat().st_mtime, size, d))
+        total += size
+    for _, size, d in sorted(entries):
+        if total <= max_bytes:
+            break
+        if d != keep and d.name not in {str(k) for k in _extractions}:
+            shutil.rmtree(d, ignore_errors=True)
+            total -= size
+
+
+_extractions: dict[int, threading.Thread] = {}
+
+
+def _extract_worker(item_id, path, pages, dest: Path):
+    import libarchive
+    tmp = dest / ".partial"
+    try:
+        index = {n: i for i, n in enumerate(pages)}
+        with libarchive.file_reader(path) as arc:
+            for entry in arc:
+                i = index.get(entry.pathname)
+                if i is None or not entry.isfile:
+                    continue
+                ext = os.path.splitext(entry.pathname)[1].lower()
+                with open(tmp, "wb") as f:
+                    for block in entry.get_blocks():
+                        f.write(block)
+                tmp.rename(dest / f"{i:05d}{ext}")  # appear atomically
+        (dest / ".complete").touch()
+    except Exception as e:
+        (dest / ".failed").write_text(repr(e))
+    finally:
+        _extractions.pop(item_id, None)
+    _prune(CACHE_DIR / "raw", RAW_CACHE_MAX, dest)
+
+
+def _archive_page(item, path, pages, n, timeout=180) -> Path:
+    """Page n of a rar/7z, extracting the archive in the background (in archive order)."""
+    dest = CACHE_DIR / "raw" / str(item["id"])
+    out = dest / f"{n:05d}{os.path.splitext(pages[n])[1].lower()}"
+    if out.exists():
+        os.utime(dest)
+        return out
+    with _locks[("raw", item["id"])]:
+        if not (dest / ".complete").exists() and item["id"] not in _extractions:
+            shutil.rmtree(dest, ignore_errors=True)
+            dest.mkdir(parents=True)
+            t = threading.Thread(target=_extract_worker, args=(item["id"], path, pages, dest), daemon=True)
+            _extractions[item["id"]] = t
+            t.start()
+    deadline = time.time() + timeout
+    while not out.exists():
+        if (dest / ".complete").exists() or (dest / ".failed").exists() or time.time() > deadline:
+            raise PageError(f"page {n + 1} not available")
+        time.sleep(0.1)
+    return out
+
+
+def _render_pdf(item, path, n, width=PDF_WIDTH) -> Path:
+    import pypdfium2 as pdfium
+    dest = CACHE_DIR / "pdf" / str(item["id"])
+    out = dest / f"{n:05d}-{width}.jpg"
+    if out.exists():
+        return out
+    dest.mkdir(parents=True, exist_ok=True)
+    with _pdf_lock:
+        doc = pdfium.PdfDocument(path)
+        try:
+            page = doc[n]
+            w = page.get_width()
+            img = page.render(scale=width / w if w else 2).to_pil()
+            page.close()
+        finally:
+            doc.close()
+    tmp = out.with_suffix(".tmp")
+    img.convert("RGB").save(tmp, "JPEG", quality=85)
+    tmp.rename(out)
+    if width == PDF_WIDTH:
+        _prune(CACHE_DIR / "pdf", PDF_CACHE_MAX, dest)
+    return out
+
+
+def get_page(item, path, n):
+    """Return (bytes_or_Path, mimetype) for 0-based page n."""
+    if n < 0 or n >= (item["page_count"] or 0):
+        raise PageError("page out of range")
+    fmt = item["format"]
+    if fmt == "pdf":
+        return _render_pdf(item, path, n), "image/jpeg"
+    pages = json.loads(item["pages"])
+    name = pages[n]
+    if fmt == "zip":
+        with zipfile.ZipFile(path) as z:
+            return z.read(name), _mime(name)
+    return _archive_page(item, path, pages, n), _mime(name)
+
+
+# ---------- thumbnails ----------
+
+def thumb_path(item_id) -> Path:
+    return CACHE_DIR / "thumbs" / f"{item_id}.webp"
+
+
+def _write_thumb(item_id, data: bytes):
+    from PIL import Image
+    img = Image.open(io.BytesIO(data))
+    img.draft("RGB", (THUMB_WIDTH * 2, THUMB_WIDTH * 3))
+    img = img.convert("RGB")
+    if img.width > THUMB_WIDTH:
+        img = img.resize((THUMB_WIDTH, round(img.height * THUMB_WIDTH / img.width)), Image.LANCZOS)
+    out = thumb_path(item_id)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp")
+    img.save(tmp, "WEBP", quality=80)
+    tmp.rename(out)
+
+
+def get_thumb(con, item, path) -> Path:
+    out = thumb_path(item["id"])
+    if out.exists():
+        return out
+    with _locks[("thumb", item["id"])]:
+        if out.exists():
+            return out
+        item = ensure_pages(con, item, path)
+        if out.exists():  # rar/7z scan writes the thumb as a side effect
+            return out
+        if item["page_count"] == 0:
+            raise PageError("no pages")
+        if item["format"] == "pdf":
+            data = _render_pdf(item, path, 0, width=THUMB_WIDTH * 2).read_bytes()
+        else:
+            data, _ = get_page(item, path, 0)
+            if isinstance(data, Path):
+                data = data.read_bytes()
+        _write_thumb(item["id"], data)
+    return out

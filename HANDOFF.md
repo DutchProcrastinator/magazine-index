@@ -14,8 +14,11 @@
   both made outside this session.
 
 ## Current State
-- All changes are committed. The thumbnails job (`scan --thumbs`, log `/tmp/thumbs.log`) is still running
-  on LXC 305 and sets the cover worker's pace: when it catches up, it waits 15 min.
+- Thumbnails job (`scan --thumbs`) PAUSED on 2026-12-20 at the user's request: the Google Drive backup has priority
+  on the slow disk. 822 of 9,325 thumbs done. Don't restart it until the user says so; it resumes where it left off
+  (skips existing thumbs) and logs per item with an ETA. The cover worker idles without new thumbs.
+- IO pressure on LXC 305 stayed at ~65% after the job was stopped, so something outside the LXC (probably the
+  first full backup upload) is loading the disk.
 - The library disk is still slow (~6 MB/s). The cause hasn't been checked (needs the Proxmox host, ask first).
 - No auth (LAN only); `/api/vision/result` accepts writes from anyone on the LAN.
 

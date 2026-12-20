@@ -27,11 +27,19 @@ def partial_hash(path: str, size: int) -> str:
     return h.hexdigest()
 
 
+# GameFAQs guides are plain-text archives, not page images: never index them.
+SKIP_WORDS = ("gamefaqs",)
+
+
+def skipped(name: str) -> bool:
+    return name.startswith(".") or any(w in name.lower() for w in SKIP_WORDS)
+
+
 def walk(root: str):
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        dirnames[:] = [d for d in dirnames if not skipped(d)]
         for fn in filenames:
-            if fn.startswith(".") or os.path.splitext(fn)[1].lower() not in BOOK_EXTS:
+            if skipped(fn) or os.path.splitext(fn)[1].lower() not in BOOK_EXTS:
                 continue
             full = os.path.join(dirpath, fn)
             yield full, os.path.relpath(full, root).replace(os.sep, "/")

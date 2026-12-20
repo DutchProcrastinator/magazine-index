@@ -20,7 +20,9 @@ from pathlib import Path
 from .db import CACHE_DIR
 from .parse import natural_key
 
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".avif", ".jxl"}
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".avif", ".jxl", ".jp2", ".j2k"}
+# Browsers can't show these: converted to JPEG when served.
+CONVERT_EXTS = {".jp2", ".j2k"}
 THUMB_WIDTH = 360
 PDF_WIDTH = 1800
 RAW_CACHE_MAX = int(os.environ.get("MAGINDEX_RAW_CACHE_MB", "6000")) * 1024 * 1024
@@ -248,8 +250,66 @@ def get_page(item, path, n):
     name = pages[n]
     if fmt == "zip":
         with zipfile.ZipFile(path) as z:
-            return z.read(name), _mime(name)
-    return _archive_page(item, path, pages, n), _mime(name)
+            data = z.read(name)
+    else:
+        data = _archive_page(item, path, pages, n)
+    if os.path.splitext(name)[1].lower() in CONVERT_EXTS:
+        return _to_jpeg(data), "image/jpeg"
+    return data, _mime(name)
+
+
+def _to_jpeg(data) -> bytes:
+    from PIL import Image
+    if isinstance(data, Path):
+        data = data.read_bytes()
+    buf = io.BytesIO()
+    Image.open(io.BytesIO(data)).convert("RGB").save(buf, "JPEG", quality=90)
+    return buf.getvalue()
+
+
+def cover_image(con, item, path, width=1400) -> bytes:
+    """Page 0 as a JPEG about `width` px wide, for high-res cover reads. Not cached; low priority.
+    rar/7z: streams only up to the first page instead of extracting the archive."""
+    from PIL import Image
+    item = ensure_pages(con, item, path, urgent=False)
+    if not item["page_count"]:
+        raise PageError("no pages")
+    if item["format"] == "pdf":
+        import pypdfium2 as pdfium
+        with _pdfium(False):
+            doc = pdfium.PdfDocument(path)
+            try:
+                page = doc[0]
+                w = page.get_width()
+                img = page.render(scale=width / w if w else 2).to_pil()
+                page.close()
+            finally:
+                doc.close()
+    else:
+        first = json.loads(item["pages"])[0]
+        data = None
+        if item["format"] == "zip":
+            with zipfile.ZipFile(path) as z:
+                data = z.read(first)
+        else:
+            cached = list((CACHE_DIR / "raw" / str(item["id"])).glob("00000.*"))
+            if cached:
+                data = cached[0].read_bytes()
+            else:
+                import libarchive
+                with libarchive.file_reader(path) as arc:
+                    for entry in arc:
+                        if entry.pathname == first:
+                            data = b"".join(entry.get_blocks())
+                            break
+        if data is None:
+            raise PageError("first page not found")
+        img = Image.open(io.BytesIO(data))
+        if img.width > width:
+            img = img.resize((width, round(img.height * width / img.width)), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, "JPEG", quality=88)
+    return buf.getvalue()
 
 
 # ---------- thumbnails ----------

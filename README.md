@@ -35,15 +35,21 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
 - Cover reading by an LLM (`worker/cover_vision.py`): fills cover story, cover lines and
   missing issue/date values. The filename wins on disagreement; differences are listed under
   `/review`. Search also covers cover lines, tags and notes.
-- On-demand OCR: "OCR this issue" on the issue page (or `python -m magindex.ocr ID ...`) runs
+- On-demand OCR: "OCR this issue" on the issue page, or Select → OCR on a series page (or
+  `python -m magindex.ocr ID ...`), queues OCR jobs that run one at a time (`/jobs`). OCR runs
   Tesseract on every page (English, or Dutch+English for Dutch series) into SQLite with an FTS5
   index. Search lists matching pages with a snippet and opens the reader on that page; the issue
   page links to the full text.
 - Issue summaries from the OCR text by an LLM (`worker/summarize.py`): a short overview plus a
-  contents list (reviews with scores, previews, features) linking to their pages.
+  contents list (reviews with scores, previews, features) linking to their pages. Queue them
+  with "OCR + summary" or "Summarize"; the worker picks them up once OCR is done.
+- Books libraries (guides, RPG books) are browsed by folder, with a flat cover grid per folder.
+- Series genres (platform and type): filter chips and sort on the title overview, bulk add/remove.
+- The reader prepares the whole issue in the background (PDF pages pre-rendered, archives
+  extracted) and prefetches the next pages.
+- OPDS 1.2 catalog with page streaming (PSE) at `/opds` for reader apps (Panels, Chunky, Mihon…);
+  originals download from `/file/<id>`.
 - The app never writes to the library. The library can be mounted read-only.
-
-Planned: an OPDS 1.2 + PSE feed for reader apps.
 
 ## Layout the scanner expects
 ```
@@ -72,7 +78,7 @@ Default library roots are set in `magindex/db.py` on first start; change them un
 After changing the filename parser, run `python -m magindex.scan --reparse`.
 
 `deploy/deploy.sh` installs the app as a systemd service (`deploy/magazine-index.service`)
-on a host over SSH, plus `magazine-scan.timer`, a daily incremental scan with thumbnails for
+on a host over SSH, plus `magazine-scan.timer`, an hourly incremental scan with thumbnails for
 new items. A scan that would mark more than 200 items and 20% of a library missing marks none
 (protects against an empty mount).
 
@@ -94,7 +100,9 @@ High-res re-reads: `cover_vision.py --hires --ids 12,34` (or `--ids-file FILE`) 
 months and settles Power Unlimited dates from those reads.
 
 ### Summaries
-`worker/summarize.py ID [ID ...] [--force]` (stdlib, same host and `llm.py` as the cover worker)
+`worker/summarize.py --queue` runs as `magazine-summary.service` (installed by
+`deploy/deploy-vision.sh`) and claims summary jobs from `/api/jobs/summary/next`, polling every
+`SUMMARY_POLL` (60) s. `worker/summarize.py ID [ID ...] [--force]` (stdlib, same host and `llm.py` as the cover worker)
 fetches an issue's OCR text from `/api/text/<id>` and posts the LLM's JSON summary to
 `/api/summary/<id>`. Settings: `MAGINDEX_URL`, `LLM_DIR`, `SUMMARY_ORDER` (default `codex`),
 `SUMMARY_TIMEOUT` (900 s). OCR runs `MAGINDEX_OCR_WORKERS` (3) single-threaded Tesseract

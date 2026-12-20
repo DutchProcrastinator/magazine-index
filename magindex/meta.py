@@ -137,7 +137,9 @@ def apply(con, item_id) -> dict:
     if sugg:
         data = json.loads(con.execute("SELECT data FROM suggestion WHERE item_id=? AND source='cover'",
                                       (item_id,)).fetchone()["data"])
-        c = conflicts(eff, sugg, dismissed, item["series_name"], data.get("magazine"))
+        # Specials, annuals and supplements carry their own titles: no title conflict for them.
+        mag = data.get("magazine") if eff["kind"] in (None, "regular") else None
+        c = conflicts(eff, sugg, dismissed, item["series_name"], mag)
         con.execute("UPDATE suggestion SET conflict=? WHERE item_id=? AND source='cover'",
                     (json.dumps(c) if c else None, item_id))
     return eff

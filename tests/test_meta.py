@@ -68,6 +68,9 @@ def test_series_mismatch(con):
     from magindex import meta
     meta.add_suggestion(con, 1, "cover", {"magazine": "PC Zone", "issue": 42, "year": 1997, "month": 2})
     assert json.loads(con.execute("SELECT conflict FROM suggestion WHERE item_id=1").fetchone()[0]) == ["magazine"]
+    # a special carries its own title: no title conflict
+    meta.set_fields(con, 1, {"kind": "special"})
+    assert con.execute("SELECT conflict FROM suggestion WHERE item_id=1").fetchone()[0] is None
 
 
 def test_gaps_and_dates():

@@ -381,14 +381,35 @@ def vision_next(n: int = 5, order: str = "id", skip: str = ""):
     return out
 
 
+@app.get("/api/vision/hires/{item_id}")
+async def vision_hires(item_id: int, width: int = 1400):
+    """Page 0 at high resolution for re-reading fine print (worker --hires)."""
+    def work():
+        item = item_or_404(item_id)
+        try:
+            return pages.cover_image(con(), item, item_path(item), max(600, min(width, 2400)))
+        except pages.PageError as e:
+            raise HTTPException(404, str(e))
+    data = await anyio.to_thread.run_sync(work, limiter=_cover_limit)
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/vision/result")
 async def vision_result(request: Request):
+    """Store cover reads. A high-res read ("hires": true) replaces the earlier thumbnail read
+    and clears its dismissed date/issue conflicts, since those were about the old values."""
     body = await request.json()
+    hires = bool(body.get("hires"))
     done = 0
     for r in body.get("results", []):
         item_id = r.pop("id", None)
         if not isinstance(item_id, int) or not con().execute("SELECT 1 FROM item WHERE id=?", (item_id,)).fetchone():
             continue
+        if hires:
+            r["hires"] = True
+            # Keep a dismissed title conflict: resolution doesn't change the title.
+            con().execute("UPDATE suggestion SET dismissed=CASE WHEN dismissed LIKE '%\"magazine\"%'"
+                          " THEN '[\"magazine\"]' END WHERE item_id=? AND source='cover'", (item_id,))
         meta.add_suggestion(con(), item_id, "cover", r, body.get("model"))
         done += 1
     con().commit()

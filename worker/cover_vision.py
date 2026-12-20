@@ -7,6 +7,8 @@ from the app, sends a few covers per call, and posts the answers back. The app k
 filename values and lists disagreements under /review.
 
 Usage: cover_vision.py [--limit N] [--random] [--once]
+       cover_vision.py --hires --ids 12,34,... | --ids-file FILE   (re-read chosen items from page 0
+       at ~1400 px; replaces their earlier thumbnail read; batch VISION_HIRES_BATCH, default 3)
 Env: MAGINDEX_URL (http://192.168.0.44:8080), LLM_DIR (/opt/homelab-bot/bin),
      VISION_ORDER (codex), VISION_BATCH (5), VISION_DAILY_MAX (2000), VISION_PAUSE (3 s)
 Stdlib only.
@@ -40,6 +42,13 @@ For each image output exactly one JSON object on its own line, nothing else:
 "cover_lines": ["<other headlines, short, as printed>"], "language": "en" | "nl" | "other"}}
 Only use what is printed on the cover; use null when it is not visible or not readable. Do not guess
 dates from the games shown. For seasonal dates (e.g. "Summer 1995") give the first month of the season."""
+
+HIRES_EXTRA = """
+These are high-resolution scans: read the fine print (date line, issue number, "Nummer", "Jaargang",
+volume) carefully. "issue" is only the running number of the whole magazine. When the printed number
+counts within a volume or year (e.g. "Nummer 08 · Jaargang 13", "Vol. 3 No. 5"), put it in
+"issue_in_volume" and set "issue" to null, unless a separate running number is printed too.
+Also add "barcode_addon": "<the small 2 or 5 digit number printed beside the barcode, or null>"."""
 
 
 def http(path, body=None):
@@ -80,12 +89,67 @@ def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
 
 
+def hires(ids):
+    """Re-read the given items from a high-res render of page 0 and post the results."""
+    batch = int(os.environ.get("VISION_HIRES_BATCH", "3"))
+    done = 0
+    todo = list(ids)
+    misses = {}
+    while todo:
+        chunk, todo = todo[:batch], todo[batch:]
+        with tempfile.TemporaryDirectory() as tmp:
+            paths, got_ids = [], []
+            for i in chunk:
+                try:
+                    data = http(f"/api/vision/hires/{i}")
+                except OSError as e:
+                    log(f"{i}: no image ({e})")
+                    continue
+                p = os.path.join(tmp, f"{i}.jpg")
+                with open(p, "wb") as f:
+                    f.write(data)
+                paths.append(p)
+                got_ids.append(i)
+            if not got_ids:
+                continue
+            t = time.time()
+            answer = llm(PROMPT.format(ids=", ".join(map(str, got_ids))) + HIRES_EXTRA, "", timeout=300,
+                         order=ORDER, images=paths)
+        if not answer:
+            log(f"no answer from {ORDER}, retrying in 120s")
+            todo = chunk + todo
+            time.sleep(120)
+            continue
+        got = parse_answer(answer, set(got_ids))
+        for i in got_ids:
+            if i not in got:
+                misses[i] = misses.get(i, 0) + 1
+                if misses[i] < 2:
+                    todo.append(i)
+        if got:
+            http("/api/vision/result", {"model": ORDER + "-hires", "hires": True, "results": list(got.values())})
+        done += len(got)
+        log(f"{len(got)}/{len(got_ids)} read in {time.time() - t:.0f}s (total {done}, left {len(todo)}): "
+            + "; ".join(f"{i}: {got[i].get('cover_date')!r} #{got[i].get('issue')}" for i in got))
+        time.sleep(PAUSE)
+    log(f"done: {done} high-res covers")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=0, help="stop after N covers (trial)")
     ap.add_argument("--random", action="store_true", help="random items instead of by id")
     ap.add_argument("--once", action="store_true", help="exit when the queue is empty")
+    ap.add_argument("--hires", action="store_true", help="re-read --ids/--ids-file from high-res page 0")
+    ap.add_argument("--ids", default="", help="comma-separated item ids (with --hires)")
+    ap.add_argument("--ids-file", help="file with item ids, whitespace/comma separated (with --hires)")
     args = ap.parse_args()
+    if args.hires:
+        raw = args.ids + " " + (open(args.ids_file).read() if args.ids_file else "")
+        ids = list(dict.fromkeys(int(x) for x in re.split(r"[\s,]+", raw) if x.isdigit()))
+        if not ids:
+            sys.exit("--hires needs --ids or --ids-file")
+        return hires(ids)
 
     st = load_state()
     misses = {}      # id -> failed attempts this run

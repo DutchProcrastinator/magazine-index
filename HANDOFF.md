@@ -7,15 +7,18 @@
 - PC Zone (two-digit years in filenames), SCROLL, Nintendo Power 260, NMS 1; auto type for specials/annuals/supplements.
 - 306 now-settled cover conflicts dismissed; 541 conflicts left in `/review` (44 PU month ones on purpose).
 
-## In progress: high-res cover reads (user said "run it", 2026-12-20)
-- Test: PU #140 and #326 rendered at 1400 px wide read perfectly ("Augustus 2005 · Nummer 08 · Jaargang 13",
-  "Juni 2021"); the 360 px thumbs gave wrong dates. The barcode add-on (00805, 02106) also encodes the date.
-- Plan: add a high-res mode. App: an endpoint that renders page 0 at ~1400 px (via `pages._pdfium`, low
-  priority) and a queue of chosen item ids that ignores existing suggestions. Worker (`worker/cover_vision.py`,
-  on .42, `deploy/deploy-vision.sh`): `--hires --ids ...` fetches that image, batch ~2–3 per call, posts the
-  results (replace the cover suggestion, or store as source `cover_hi`; then `meta.apply`).
-- Targets (~100): PU jaargang 1 and 29–32 (no month), the 44 PU month conflicts, Total 64 (5), other
-  no-year regulars, a PU sample to check the position-based months. Then apply the months, check `/review`.
+## Completed (2026-12-20, high-res cover reads + Nintendo Power)
+- `/api/vision/hires/<id>` renders page 0 at 1400 px (`pages.cover_image`; rar streams to the first
+  page only); `cover_vision.py --hires --ids/--ids-file` re-reads chosen items (batch 3, ~12 s per call)
+  and replaces their cover suggestion (`"hires": true`, model `codex-hires`).
+- Ran on 237 items (no year/issue + PU month gaps/conflicts); 235 read, 2 are missing files (410).
+  No-issue 162 → 131, PU no-month 31 → 2, PU month conflicts 44 → 0 (high-res confirmed the position
+  months; #35/#36 and #58/#59 are swapped, set from the covers by `scripts/apply_hires.py --apply`).
+  No-year barely moved (62 → 60): specials and Total 64 just don't print dates.
+- Title ("magazine") conflicts no longer apply to specials/annuals/supplements; `/review` 541 → 555
+  (new date conflicts from the reads, e.g. Q64 "Display until" dates, PCXL #73).
+- Nintendo Power: Flash, Advance, Gaming Super Stars, Gear and Stuff marked special (manual edits), so
+  #1–9 aren't dupes any more. 53 real pairs remain (#71, #89–168: .cbr + .cbz, different scans).
 
 ## Completed (2026-12-20)
 - Arrow-key browsing: `static/gridnav.js` (cover grids; Enter opens; focus restored on Back; ↓ from the
@@ -41,6 +44,8 @@
 - Open question for the user: whole-library OCR vs. on demand; suggested a 20-issue OCR trial first.
 
 ## Next Step
+0. Ask the user which Nintendo Power copy to keep for the 53 .cbr/.cbz pairs (the .cbz is usually
+   bigger; some .cbr are incomplete, e.g. #135 69 vs 158 pages). Quarantine, don't delete.
 1. **User's plan for next session (2026-12-20):** restart the thumbnails job on LXC 305 (user already
    OK'd it; the drive is now on `ntfs3`, see DECISIONS.md, so it should be faster). Note the starting
    rate from `/tmp/thumbs.log` (items/min, ETA), then check every 30 minutes whether the speed holds.

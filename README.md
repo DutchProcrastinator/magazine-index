@@ -81,6 +81,11 @@ with image input). `deploy/deploy-vision.sh` installs it as `magazine-vision.ser
 `MAGINDEX_URL`, `LLM_DIR`, `VISION_ORDER` (default `codex`), `VISION_BATCH` (5),
 `VISION_DAILY_MAX` (2000). `--limit N --random` runs a trial.
 
+High-res re-reads: `cover_vision.py --hires --ids 12,34` (or `--ids-file FILE`) fetches page 0 at
+1400 px from `/api/vision/hires/<id>` and replaces the item's thumbnail read; fine print (dates,
+"Nummer/Jaargang") is far more reliable this way. `scripts/apply_hires.py [--apply]` then fills
+months and settles Power Unlimited dates from those reads.
+
 There is no authentication: run it on a trusted network only.
 
 ## License

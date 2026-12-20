@@ -92,3 +92,17 @@ def test_cover_date_must_back_up_year():
     assert (v["year"], v["month"]) == (1993, None)  # winter -> 12, not 11
     v = meta.cover_values({"year": 1995, "month": 6, "cover_date": "Zomer 1995"})
     assert (v["year"], v["month"]) == (1995, 6)
+
+
+def test_identical_removed_files_all_flagged_missing(con, tmp_path):
+    from magindex import scan
+    for name in ("A (1).zip", "A (2).zip", "B.cbz"):
+        (tmp_path / name).write_bytes(b"same")
+    lib = {"id": 1, "root": str(tmp_path)}
+    scan.scan_library(con, lib)
+    (tmp_path / "A (1).zip").unlink()
+    (tmp_path / "A (2).zip").unlink()
+    stats = scan.scan_library(con, lib)
+    assert stats["missing"] == 2 and stats["moved"] == 0
+    (tmp_path / "C.cbz").write_bytes(b"same")  # same content as a missing one: a move
+    assert scan.scan_library(con, lib)["moved"] == 1

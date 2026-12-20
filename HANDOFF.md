@@ -30,6 +30,15 @@
 - Versioned static URLs (`asset()` global in `app.py`) so browsers don't run stale JS after a deploy.
 - All deployed to LXC 305 and checked in the browser; README/TASKS updated.
 
+## Session 2 (2026-12-20)
+- Thumbnails done for all libraries (9,208 items; 3 unreadable, see TASKS). Filler first pages
+  (RetroMags credit pages, PC Gamer Digital Storm ad) are skipped via dHash (`pages.FILLER_HASHES`).
+- Scanner skips GameFAQs archives; JPEG 2000 pages are read and served as JPEG; fixed: identical
+  removed files were not all flagged missing.
+- Calibre guides unpacked to PDF on the Proxmox host (`scripts/unzip-calibre-guides.py`), zips deleted
+  (logged in sort-deletes.tsv); 53 Nintendo Power duplicates deleted (kept .cbz, 130 HQ, 156 May 2002).
+- Google Drive backup last run ended with exit 130 (interrupted) at 10:31.
+
 ## Current State
 - All committed and pushed; 13 tests pass (no tests for the JS features).
 - Pinch-zoom not tested on a real touch device.

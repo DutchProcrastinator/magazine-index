@@ -100,12 +100,16 @@ def scan_library(con, lib, progress=None) -> dict:
             progress(stats)
 
     # Items no longer on disk -> candidates for move detection.
-    gone = {r["phash"]: r for rel, r in existing.items() if rel not in seen}
+    # Keyed by partial hash; a list, since identical copies share one hash.
+    gone = {}
+    for rel, r in existing.items():
+        if rel not in seen:
+            gone.setdefault(r["phash"], []).append(r)
     for rel, st, ph in new_files:
         p = parse_path(rel)
         sid = series_id(con, cache, lib["id"], p.series, p.language)
         fields = (sid, rel, p.title, p.issue, p.volume, p.year, p.month, p.date_label, st.st_size, st.st_mtime, ph)
-        moved = gone.pop(ph, None)
+        moved = gone[ph].pop() if gone.get(ph) else None
         if moved:
             con.execute("UPDATE item SET series_id=?, relpath=?, title=?, issue=?, volume=?, year=?, month=?,"
                         " date_label=?, size=?, mtime=?, phash=?, missing=0 WHERE id=?", fields + (moved["id"],))
@@ -116,7 +120,7 @@ def scan_library(con, lib, progress=None) -> dict:
                         " date_label, size, mtime, phash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                         (lib["id"],) + fields)
             stats["new"] += 1
-    for r in gone.values():
+    for r in (r for rows in gone.values() for r in rows):
         if not r["missing"]:
             con.execute("UPDATE item SET missing=1 WHERE id=?", (r["id"],))
             stats["missing"] += 1

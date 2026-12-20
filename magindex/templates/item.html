@@ -42,6 +42,7 @@
 
     <p class="actions">
       <a class="btn" id="read" href="/read/{{ item.id }}">Read</a>
+      <a class="btn ghost" href="/file/{{ item.id }}" title="Download the original file">Download</a>
       {% if prev_id %}<a class="btn ghost" href="/item/{{ prev_id }}" title="←">← Previous{{ " issue" if folder is none }}</a>{% endif %}
       {% if next_id %}<a class="btn ghost" href="/item/{{ next_id }}" title="→">Next{{ " issue" if folder is none }} →</a>{% endif %}
     </p>

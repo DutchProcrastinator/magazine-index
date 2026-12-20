@@ -755,3 +755,8 @@ def start_scan(library: str = Form("")):
 @app.get("/api/scan")
 def scan_status():
     return JSONResponse(_scan)
+
+
+# OPDS catalog (imports this module, so registered last)
+from . import opds  # noqa: E402
+app.include_router(opds.router)

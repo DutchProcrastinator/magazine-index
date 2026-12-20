@@ -24,6 +24,9 @@
 </tr>
 </table>
 
+<h2>Reader apps (OPDS)</h2>
+<p>Add <code>{{ request.base_url }}opds</code> as an OPDS catalog in a reader app (Panels, Chunky, KyBook, Librera, Mihon…).
+Apps with page streaming (OPDS-PSE) read page by page without downloading the whole file.</p>
 <h2>Scan</h2>
 <form method="post" action="/scan" class="scanform">
   <select name="library"><option value="">All libraries</option>{% for l in libraries %}<option>{{ l.name }}</option>{% endfor %}</select>

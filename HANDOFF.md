@@ -7,8 +7,9 @@
 - Deleted 184 worse scans of the same issue (31 GB): kept the copy with the highest page resolution among
   those with ≥93% of the max page count, then more pages; 13 unclear groups left (TASKS).
 - All logged in `! Magazines/sort-deletes.tsv`; DB rescanned (items flagged missing). Scripts: `scripts/dedupe_*.py`.
-- The Guides folder lost 656 files: the backup's `MAX_DELETE=500` will stop the Guides sync's deletes
-  until it is raised once.
+- The Guides folder lost 656 files (over the backup's `MAX_DELETE=500`): the backup script now reads a
+  one-run override from `/etc/backup-magazines-gdrive.max-delete-once` (set to 1000), removed after a
+  run where every folder synced fully. Old script: `/root/backup-magazines-gdrive.bak-20261220-maxdel`.
 
 ## Completed (2026-12-20, later session: metadata)
 - PU: all 351 issues have a year (jaargang → year), months by position; volume from `jaargangen/<n>`.

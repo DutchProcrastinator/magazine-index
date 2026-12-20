@@ -6,7 +6,7 @@
 - [x] File or delete the ~27 leftovers in `! 2 Sort`
 
 ## Backup
-- [x] Daily Google Drive sync on the Proxmox host: `rclone-magazines-backup.timer` (03:00) runs `/usr/local/bin/backup-magazines-gdrive` (source: `scripts/backup-magazines-gdrive`). Syncs `! RPG`, `! Guides`, `! Magazines` to `gdrive:Backups/{RPG,Guides,Magazines}`, deleted/replaced files kept in `<folder>-old`, max 500 GB uploaded per run; skips a folder with <5 files and aborts if a sync would delete >500 files. Log: `/var/log/rclone-magazines-backup.log`
+- [x] Daily Google Drive sync on the Proxmox host: `rclone-magazines-backup.timer` (03:00) runs `/usr/local/bin/backup-magazines-gdrive` (source: `scripts/backup-magazines-gdrive`). Syncs `! RPG`, `! Guides`, `! Magazines` to `gdrive:Backups/{RPG,Guides,Magazines}`, deleted/replaced files kept in `<folder>-old`, max 500 GB uploaded per run; skips a folder with <5 files and aborts if a sync would delete >500 files (one-run override: a number in `/etc/backup-magazines-gdrive.max-delete-once`). Log: `/var/log/rclone-magazines-backup.log`
 - [ ] Check the first full upload finished (~1.1 TB, about 3 days at 500 GB/day): log ends with `exit 0`
 
 ## Magazine app

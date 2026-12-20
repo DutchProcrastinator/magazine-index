@@ -38,6 +38,7 @@
 - [x] Arrow keys to browse magazines: previous/next issue on the issue page and across issue boundaries in the reader, arrow-key navigation in cover grids
 - [x] Zoom in the reader (buttons, +/- keys, ctrl+wheel, pinch on touch; pan when zoomed)
 - [ ] Reader buffering: when an issue is opened, fetch/extract/render the whole issue ahead in the background (server-side cache + client prefetch of upcoming pages), at lower priority than the page being viewed
+- [ ] Genres: assign genres/categories to series (e.g. platform: PC, Nintendo, PlayStation, Sega, Xbox, multi-format, retro/8-bit, Amiga/C64; type: news/reviews, tips & cheats, official console mag, trade/industry), editable in series details and bulk edit; filter and sort by genre on the title overview and search
 
 ## Later
 - [ ] Downloader: compare the library against sites like retromags.com, archive.org and the Video Game History Foundation archive (https://archive.gamehistory.org/folder/9a193e8c-67e0-45ff-98d2-a33e85721cc4), Gaming Alexandria magazine sets (https://www.gamingalexandria.com/wp/magazine-sets/) to find missing issues, download them and sort them into the library

@@ -52,8 +52,9 @@ for job in "${JOBS[@]}"; do
   if [ "$n" -lt "$MIN_FILES" ]; then rc=1; log "FAILED: $src has fewer than $MIN_FILES files, skipping (safety)"; continue; fi
   log "sync $src -> $dst (budget left $((left / 1000**3)) GB)"
   tmp=$(mktemp)
+  # "B" suffix matters: rclone reads a bare number for a size flag as KiB.
   rclone sync "$src" "$dst" --track-renames --backup-dir "$dst-old" --max-delete "$MAX_DELETE" \
-    --max-transfer "$left" --cutoff-mode soft --drive-stop-on-upload-limit \
+    --max-transfer "${left}B" --cutoff-mode soft --drive-stop-on-upload-limit \
     --transfers 2 --checkers 4 --log-level INFO --stats 10m \
     --use-json-log --log-file "$tmp"
   r=$?

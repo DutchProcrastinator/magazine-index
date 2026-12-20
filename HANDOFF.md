@@ -16,6 +16,10 @@
 - Thumbnails job still PAUSED for the Google Drive backup (822 of 9,325 thumbs). User OK'd restarting it next
   session (see Next Step):
   `cd /opt/magazine-index && nohup runuser -u magindex -- env PYTHONUNBUFFERED=1 MAGINDEX_DATA=/var/lib/magazine-index MAGINDEX_CACHE=/var/cache/magazine-index .venv/bin/python -m magindex.scan --thumbs >/tmp/thumbs.log 2>&1 &`
+- Google Drive backup: user had the 2026-12-20 run stopped at 10:31 (512 GB uploaded, ~414 GB of
+  `! Magazines` left); it resumes with the 03:00 timer run on 2026-12-21. Its 500 GB budget never worked
+  (rclone read the bare `--max-transfer` number as KiB); fixed with a `B` suffix, tested on temp
+  folders and installed on the host (old copy: `/root/backup-magazines-gdrive.bak-20261220`).
 - A stopped leftover shell (PID 3826, old disk test) on LXC 305; harmless, user not asked yet.
 - Open question for the user: whole-library OCR vs. on demand; suggested a 20-issue OCR trial first.
 

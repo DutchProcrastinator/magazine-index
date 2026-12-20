@@ -34,7 +34,7 @@
 - [ ] `PC Gamer UK/2011/PC Gamer 2011-03.pdf` prints "Issue 211" (US numbering): probably a misfiled US issue; check and move
 - [ ] Power Unlimited jaargang 32 is numbered 500–502: check what these are (gaps page now reports 349–499 missing)
 - [x] Nintendo Power Flash/Advance/Gaming Super Stars and Gear and Stuff marked special (their #1–9 no longer count as dupes)
-- [ ] Nintendo Power: 53 issues (#71, #89–168) exist twice as different scans (.cbr + .cbz, usually the .cbz is larger and some .cbr are incomplete): user to decide which to keep
+- [x] Nintendo Power: 53 issues (#71, #89–168) existed twice as different scans; the smaller copy of each was deleted (2026-12-20, logged in `sort-deletes.tsv`)
 - [ ] PC Gamer USA has two copies of many months (`PC Gamer YYYY-MM` and `PC Gamer Issue NNN (...)`): check for duplicates
 - [ ] Remaining no-year regulars: Total 64 (5), Sega XS 19, Team Sega Newsletter 6, a few one-offs; Total Gamer (Canada) has no issue numbers
 - [x] Derive dates for CGW and Power Unlimited (scripts `fix_dates.py`, `derive_pu_dates.py`, 2026-12-20)

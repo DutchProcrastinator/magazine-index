@@ -18,7 +18,9 @@
 - Title ("magazine") conflicts no longer apply to specials/annuals/supplements; `/review` 541 → 555
   (new date conflicts from the reads, e.g. Q64 "Display until" dates, PCXL #73).
 - Nintendo Power: Flash, Advance, Gaming Super Stars, Gear and Stuff marked special (manual edits), so
-  #1–9 aren't dupes any more. 53 real pairs remain (#71, #89–168: .cbr + .cbz, different scans).
+  #1–9 aren't dupes any more. The 53 real pairs (#71, #89–168) were deleted outside this session, keeping the
+  bigger copy (except #121, #156: near-equal); I logged them in `sort-deletes.tsv`. The Dragon Warrior guide
+  moved to `! Guides/Strategy Guides (from Magazines)/`.
 
 ## Completed (2026-12-20)
 - Arrow-key browsing: `static/gridnav.js` (cover grids; Enter opens; focus restored on Back; ↓ from the
@@ -53,8 +55,6 @@
 - Open question for the user: whole-library OCR vs. on demand; suggested a 20-issue OCR trial first.
 
 ## Next Step
-0. Ask the user which Nintendo Power copy to keep for the 53 .cbr/.cbz pairs (the .cbz is usually
-   bigger; some .cbr are incomplete, e.g. #135 69 vs 158 pages). Quarantine, don't delete.
 1. **User's plan for next session (2026-12-20):** restart the thumbnails job on LXC 305 (user already
    OK'd it; the drive is now on `ntfs3`, see DECISIONS.md, so it should be faster). Note the starting
    rate from `/tmp/thumbs.log` (items/min, ETA), then check every 30 minutes whether the speed holds.

@@ -1,0 +1,21 @@
+[Unit]
+Description=magazine-index incremental scan and thumbnails for new items
+After=magazine-index.service
+
+[Service]
+Type=oneshot
+User=magindex
+Group=magindex
+WorkingDirectory=/opt/magazine-index
+Environment=MAGINDEX_DATA=/var/lib/magazine-index
+Environment=MAGINDEX_CACHE=/var/cache/magazine-index
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/magazine-index/.venv/bin/python -m magindex.scan
+ExecStart=/opt/magazine-index/.venv/bin/python -m magindex.scan --thumbs
+Nice=10
+IOSchedulingClass=idle
+ProtectSystem=strict
+ReadWritePaths=/var/lib/magazine-index /var/cache/magazine-index
+ProtectHome=true
+NoNewPrivileges=true
+PrivateTmp=true

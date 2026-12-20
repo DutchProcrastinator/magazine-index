@@ -1,5 +1,15 @@
 {% extends "base.html" %}
 {% block title %}{{ series.name }} · magazine-index{% endblock %}
+{% macro grouped(items) %}
+{# Regular issues first, then specials/annuals/supplements in their own group. #}
+{% set regular = items|rejectattr('kind', 'in', EXTRA_KINDS)|list %}
+{% set extra = items|selectattr('kind', 'in', EXTRA_KINDS)|list %}
+{% if regular %}<div class="grid">{% for it in regular %}{% include "_issue_card.html" %}{% endfor %}</div>{% endif %}
+{% if extra %}
+<h3 class="extras">{% for k in extra|map(attribute='kind')|unique|sort %}{{ k|capitalize }}s{{ ', ' if not loop.last }}{% endfor %}</h3>
+<div class="grid">{% for it in extra %}{% include "_issue_card.html" %}{% endfor %}</div>
+{% endif %}
+{% endmacro %}
 {% block content %}
 <div class="bar">
   <a href="/?lib={{ series.library_id }}" class="muted">{{ series.lib_name }}{% if series.language %} · {{ series.language }}{% endif %}</a>
@@ -94,11 +104,11 @@
 {% for y, items in years.items() %}
 <section id="y{{ y or 'unknown' }}">
   <h2>{{ y or 'Unknown year' }}</h2>
-  <div class="grid">{% for it in items %}{% include "_issue_card.html" %}{% endfor %}</div>
+  {{ grouped(items) }}
 </section>
 {% endfor %}
 {% else %}
-<div class="grid">{% for it in items %}{% include "_issue_card.html" %}{% endfor %}</div>
+{{ grouped(items) }}
 {% endif %}
 {% if not items %}<p class="muted">No issues match.</p>{% endif %}
 {% endblock %}

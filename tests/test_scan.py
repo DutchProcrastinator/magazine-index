@@ -25,3 +25,43 @@ def test_jp2_page_served_as_jpeg(tmp_path):
     assert names == ["book_jp2/0001.jp2"]
     data, mime = pages.get_page({"format": "zip", "page_count": 1, "pages": json.dumps(names)}, str(z), 0)
     assert mime == "image/jpeg" and data[:2] == b"\xff\xd8"
+
+
+def _scan_db(tmp_path, monkeypatch):
+    import importlib
+    from magindex import db, scan
+    monkeypatch.setenv("MAGINDEX_DATA", str(tmp_path))
+    importlib.reload(db)
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.sqlite")
+    db.init()
+    con = db.connect()
+    root = tmp_path / "lib"
+    (root / "! English" / "EDGE").mkdir(parents=True)
+    con.execute("DELETE FROM library")
+    con.execute("INSERT INTO library (id, name, root) VALUES (1, 'Magazines', ?)", (str(root),))
+    con.commit()
+    lib = con.execute("SELECT * FROM library WHERE id=1").fetchone()
+    return con, scan, lib, root
+
+
+def test_empty_root_does_not_flag_everything_missing(tmp_path, monkeypatch):
+    con, scan, lib, root = _scan_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(scan, "MAX_MISSING", 3)
+    for n in range(1, 11):
+        (root / "! English" / "EDGE" / f"EDGE Issue {n:03d}.cbz").write_bytes(b"x" * n)
+    assert scan.scan_library(con, lib)["new"] == 10
+    for f in (root / "! English" / "EDGE").iterdir():
+        f.unlink()
+    stats = scan.scan_library(con, lib)
+    assert stats["missing"] == 0 and stats["missing_skipped"] == 10
+    assert con.execute("SELECT count(*) FROM item WHERE missing=1").fetchone()[0] == 0
+
+
+def test_few_deletes_are_flagged_missing(tmp_path, monkeypatch):
+    con, scan, lib, root = _scan_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(scan, "MAX_MISSING", 3)
+    for n in range(1, 11):
+        (root / "! English" / "EDGE" / f"EDGE Issue {n:03d}.cbz").write_bytes(b"x" * n)
+    scan.scan_library(con, lib)
+    (root / "! English" / "EDGE" / "EDGE Issue 001.cbz").unlink()
+    assert scan.scan_library(con, lib)["missing"] == 1

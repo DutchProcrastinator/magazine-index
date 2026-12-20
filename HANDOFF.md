@@ -17,13 +17,18 @@
 - Limit: PU and GMR print review scores as graphics, so their summaries have no scores (EDGE's are
   text). PU #58's Batman & Robin preview was listed as a review.
 
+## Completed (2026-12-20, small-task batch)
+- EDGE 066 cbz moved to `EDGE/1998` (Christmas 1998); PC Gamer UK 2011-03 was a 41-page partial of US #211, moved to PC Gamer USA. Both logged in `sort-moves.tsv`.
+- PU #500–502 were already marked special (the PU specials folder); gaps page clean.
+- `magazine-scan.timer` (daily 13:00) + empty-mount guard in `scan_library`; series page groups specials/annuals/supplements.
+- GamePro 073 zip unpacked to two .cbz; UGP 98 solid RAR repacked as .cbz; both have thumbs. Prima Guides 2009.zip is just index lists.
+- Waiting on user OK to delete: GamePro 073 .zip, UGP 98 .cbr, PC Gamer #211 (partial).pdf.
+
 ## Current State
-- 23 tests pass; all committed and pushed.
-- 3 unreadable items still without thumbs (GamePro 073 zip, Ultra Game Players 98 cbr, Prima Guides 2009 zip).
+- 25 tests pass; all committed and pushed.
 - Google Drive backup resumes with the 03:00 timer run; don't run disk-heavy jobs while it uploads.
-- A stopped leftover shell (PID 3826, old disk test) on LXC 305; harmless.
 
 ## Next Step
 1. OCR queue / multi-select so only one OCR runs at a time — `magindex/ocr.py`, `magindex/app.py`.
 2. Review scores (graphics): vision read of the review pages the summary lists, or accept without.
-3. Disk-free work: scheduled incremental scan timer, metadata follow-ups in TASKS.md.
+3. Metadata follow-ups in TASKS.md; check the first `magazine-scan` timer run (`journalctl -u magazine-scan`).

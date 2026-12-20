@@ -60,6 +60,12 @@ def series_id(con, cache, library_id, name, language):
     return cache[key]
 
 
+# A scan that would flag more than this many items AND this share of a library as missing
+# is treated as a mount problem and flags nothing.
+MAX_MISSING = 200
+MAX_MISSING_SHARE = 0.2
+
+
 def scan_library(con, lib, progress=None) -> dict:
     root = lib["root"]
     stats = {"seen": 0, "new": 0, "updated": 0, "moved": 0, "missing": 0, "errors": 0}
@@ -120,10 +126,14 @@ def scan_library(con, lib, progress=None) -> dict:
                         " date_label, size, mtime, phash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                         (lib["id"],) + fields)
             stats["new"] += 1
-    for r in (r for rows in gone.values() for r in rows):
-        if not r["missing"]:
-            con.execute("UPDATE item SET missing=1 WHERE id=?", (r["id"],))
-            stats["missing"] += 1
+    lost = [r for rows in gone.values() for r in rows if not r["missing"]]
+    if len(lost) > MAX_MISSING and len(lost) > len(existing) * MAX_MISSING_SHARE:
+        # Probably an empty or half-mounted root, not real deletes: leave the items alone.
+        stats["missing_skipped"] = len(lost)
+        lost = []
+    for r in lost:
+        con.execute("UPDATE item SET missing=1 WHERE id=?", (r["id"],))
+        stats["missing"] += 1
     # Drop series that no longer have any items.
     con.execute(db.DROP_EMPTY_SERIES + " AND library_id=?", (lib["id"],))
     con.execute("UPDATE scan_log SET finished_at=datetime('now'), summary=? WHERE id=?", (repr(stats), log_id))

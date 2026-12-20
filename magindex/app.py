@@ -38,6 +38,7 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["month_name"] = lambda m: MONTH_NAMES[m] if m else ""
 templates.env.globals["KINDS"] = meta.KINDS
+templates.env.globals["EXTRA_KINDS"] = meta.KINDS[1:]
 # Versioned static URLs, so browsers pick up new JS/CSS after a deploy instead of a cached copy.
 templates.env.globals["asset"] = lambda f: f"/static/{f}?v={int((HERE / 'static' / f).stat().st_mtime)}"
 

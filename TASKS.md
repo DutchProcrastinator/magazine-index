@@ -15,7 +15,7 @@
 - [x] Multiple libraries (Magazines, Guides, RPG books), each with a root you can change in settings; DB stores paths relative to the root, so a move (Google Drive via rclone) or a dead disk only means changing the root and rescanning, without losing metadata/OCR
 - [x] Scanner: filenames → SQLite (series, issue, year, month, path)
 - [x] Web UI: titles → years → cover grid → issue → page reader (CBZ/CBR/PDF)
-- [ ] Restart `scan --thumbs` on LXC 305 once the user OKs it (paused 2026-12-20 for the backup; 822/9325 done)
+- [ ] Restart `scan --thumbs` on LXC 305 next session (OK'd 2026-12-20; 822/9325 done), check speed every 30 min, notify the user if it gets slow again
 - [ ] Investigate slow library disk reads (~6 MB/s, high IO pressure) on the Proxmox host
 - [ ] Books libraries (Guides, RPG): per-folder flat grid instead of series/year
 - [ ] Year for series without dates in filenames (CGW, Power Unlimited) via issue → date table
@@ -37,6 +37,7 @@
 - [ ] Scheduled incremental scan (hourly or daily systemd timer on LXC 305) to pick up new, changed, moved and removed files
 - [x] Arrow keys to browse magazines: previous/next issue on the issue page and across issue boundaries in the reader, arrow-key navigation in cover grids
 - [x] Zoom in the reader (buttons, +/- keys, ctrl+wheel, pinch on touch; pan when zoomed)
+- [ ] Reader buffering: when an issue is opened, fetch/extract/render the whole issue ahead in the background (server-side cache + client prefetch of upcoming pages), at lower priority than the page being viewed
 
 ## Later
 - [ ] Downloader: compare the library against sites like retromags.com, archive.org and the Video Game History Foundation archive (https://archive.gamehistory.org/folder/9a193e8c-67e0-45ff-98d2-a33e85721cc4), Gaming Alexandria magazine sets (https://www.gamingalexandria.com/wp/magazine-sets/) to find missing issues, download them and sort them into the library

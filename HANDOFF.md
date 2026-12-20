@@ -13,14 +13,18 @@
 ## Current State
 - All committed and pushed; 13 tests pass (no tests for the JS features).
 - Pinch-zoom not tested on a real touch device.
-- Thumbnails job still PAUSED for the Google Drive backup (822 of 9,325 thumbs). Restart only when the
-  user says so:
+- Thumbnails job still PAUSED for the Google Drive backup (822 of 9,325 thumbs). User OK'd restarting it next
+  session (see Next Step):
   `cd /opt/magazine-index && nohup runuser -u magindex -- env PYTHONUNBUFFERED=1 MAGINDEX_DATA=/var/lib/magazine-index MAGINDEX_CACHE=/var/cache/magazine-index .venv/bin/python -m magindex.scan --thumbs >/tmp/thumbs.log 2>&1 &`
 - A stopped leftover shell (PID 3826, old disk test) on LXC 305; harmless, user not asked yet.
 - Open question for the user: whole-library OCR vs. on demand; suggested a 20-issue OCR trial first.
 
 ## Next Step
-1. Disk-free work while paused: derive dates for CGW and Power Unlimited, Wikipedia details for main
-   series, or books libraries (flat grid per folder) — `magindex/app.py`, `templates/index.html`.
-2. When the backup is done (`/var/log/rclone-magazines-backup.log` ends with `exit 0`) and the user OKs
-   it, restart thumbs, then the OCR trial on ~20 issues.
+1. **User's plan for next session (2026-12-20):** restart the thumbnails job on LXC 305 (user already
+   OK'd it; the drive is now on `ntfs3`, see DECISIONS.md, so it should be faster). Note the starting
+   rate from `/tmp/thumbs.log` (items/min, ETA), then check every 30 minutes whether the speed holds.
+   If it drops back to slow (like the old ~6 MB/s / few thumbs per minute), notify the user
+   (pc-bot / Telegram) instead of just logging it.
+2. After thumbs: the OCR trial on ~20 issues.
+3. Disk-free work meanwhile: dates for CGW and Power Unlimited, Wikipedia details for main series,
+   books libraries (flat grid per folder) — `magindex/app.py`, `templates/index.html`.

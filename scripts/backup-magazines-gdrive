@@ -54,7 +54,7 @@ for job in "${JOBS[@]}"; do
   tmp=$(mktemp)
   rclone sync "$src" "$dst" --track-renames --backup-dir "$dst-old" --max-delete "$MAX_DELETE" \
     --max-transfer "$left" --cutoff-mode soft --drive-stop-on-upload-limit \
-    --transfers 4 --checkers 8 --log-level INFO --stats 10m \
+    --transfers 2 --checkers 4 --log-level INFO --stats 10m \
     --use-json-log --log-file "$tmp"
   r=$?
   bytes=$(convert_log "$tmp")

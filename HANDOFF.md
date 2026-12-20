@@ -7,6 +7,16 @@
 - PC Zone (two-digit years in filenames), SCROLL, Nintendo Power 260, NMS 1; auto type for specials/annuals/supplements.
 - 306 now-settled cover conflicts dismissed; 541 conflicts left in `/review` (44 PU month ones on purpose).
 
+## In progress: high-res cover reads (user said "run it", 2026-12-20)
+- Test: PU #140 and #326 rendered at 1400 px wide read perfectly ("Augustus 2005 · Nummer 08 · Jaargang 13",
+  "Juni 2021"); the 360 px thumbs gave wrong dates. The barcode add-on (00805, 02106) also encodes the date.
+- Plan: add a high-res mode. App: an endpoint that renders page 0 at ~1400 px (via `pages._pdfium`, low
+  priority) and a queue of chosen item ids that ignores existing suggestions. Worker (`worker/cover_vision.py`,
+  on .42, `deploy/deploy-vision.sh`): `--hires --ids ...` fetches that image, batch ~2–3 per call, posts the
+  results (replace the cover suggestion, or store as source `cover_hi`; then `meta.apply`).
+- Targets (~100): PU jaargang 1 and 29–32 (no month), the 44 PU month conflicts, Total 64 (5), other
+  no-year regulars, a PU sample to check the position-based months. Then apply the months, check `/review`.
+
 ## Completed (2026-12-20)
 - Arrow-key browsing: `static/gridnav.js` (cover grids; Enter opens; focus restored on Back; ↓ from the
   filter box), issue page ←/→/Esc/Enter/R (`templates/item.html`), reader continues into the

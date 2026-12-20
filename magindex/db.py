@@ -64,6 +64,41 @@ CREATE TABLE IF NOT EXISTS suggestion (
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (item_id, source)
 );
+-- On-demand OCR (magindex/ocr.py): one row per page, page 0-based.
+CREATE TABLE IF NOT EXISTS page_text (
+    id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+    page INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    UNIQUE (item_id, page)
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS page_fts USING fts5(
+    text, content='page_text', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+CREATE TRIGGER IF NOT EXISTS page_text_ai AFTER INSERT ON page_text BEGIN
+    INSERT INTO page_fts(rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS page_text_ad AFTER DELETE ON page_text BEGIN
+    INSERT INTO page_fts(page_fts, rowid, text) VALUES ('delete', old.id, old.text);
+END;
+CREATE TABLE IF NOT EXISTS item_ocr (
+    item_id INTEGER PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,
+    status TEXT NOT NULL,           -- running | done | error
+    lang TEXT,
+    pages_done INTEGER NOT NULL DEFAULT 0,
+    page_count INTEGER,
+    chars INTEGER,
+    seconds INTEGER,
+    error TEXT,
+    started_at TEXT,
+    finished_at TEXT
+);
+-- LLM summary of an issue's OCR text (worker/summarize.py). data = JSON {summary, contents: [...]}.
+CREATE TABLE IF NOT EXISTS item_summary (
+    item_id INTEGER PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    model TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS scan_log (
     id INTEGER PRIMARY KEY,
     library_id INTEGER,

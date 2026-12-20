@@ -100,3 +100,18 @@ table.gaps td, table.gaps th { padding:.25rem .6rem; border-bottom:1px solid #2a
 .review { display:flex; flex-direction:column; gap:.8rem; max-width:1000px; }
 .rv { display:flex; gap:1rem; background:var(--panel); padding:.5rem; border-radius:4px; }
 .rv img { width:110px; border-radius:3px; }
+/* OCR text and summaries */
+.summary { margin:1rem 0; }
+.summary h2 { font-size:1.1rem; margin:0 0 .3rem; }
+table.contents { border-collapse:collapse; margin:.5rem 0; }
+table.contents td { padding:.15rem .6rem .15rem 0; vertical-align:top; }
+table.contents td.pg { white-space:nowrap; }
+table.contents td.kind { color:var(--muted); font-size:.85rem; white-space:nowrap; }
+.score { background:var(--accent); color:#000; border-radius:3px; padding:0 .3rem; font-size:.85rem; }
+.ocrtext section { margin:0 0 1.2rem; }
+.ocrtext h3 { font-size:.95rem; margin:0 0 .2rem; }
+.ocrtext pre { white-space:pre-wrap; font-family:inherit; margin:0; max-width:50rem; line-height:1.4; }
+ul.texthits { list-style:none; padding:0; }
+ul.texthits li { margin:0 0 .7rem; }
+.snip { color:var(--muted); font-size:.9rem; }
+.snip mark { background:var(--accent); color:#000; }

@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Issue summaries: sends an issue's OCR text to an LLM and posts the summary back to the app.
+
+Runs on the small scripts host (192.168.0.42) next to cover_vision.py, using homelab-bot's bin/llm.py.
+Usage: summarize.py ITEM_ID [ITEM_ID ...] [--force]
+Env: MAGINDEX_URL (http://192.168.0.44:8080), LLM_DIR (/opt/homelab-bot/bin), SUMMARY_ORDER (codex),
+     SUMMARY_TIMEOUT (900 s). Stdlib only.
+"""
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+URL = os.environ.get("MAGINDEX_URL", "http://192.168.0.44:8080").rstrip("/")
+sys.path.insert(0, os.environ.get("LLM_DIR", "/opt/homelab-bot/bin"))
+from llm import llm  # noqa: E402
+
+ORDER = os.environ.get("SUMMARY_ORDER", "codex")
+TIMEOUT = int(os.environ.get("SUMMARY_TIMEOUT", "900"))
+
+PROMPT = """The input (stdin) is the OCR text of one issue of a video game / computer magazine: {title}.
+Pages are marked "=== Page N ===" (N = page number in the scan). OCR errors and ad copy are expected.
+Answer with exactly one JSON object and nothing else:
+{{"summary": "<4-6 sentences in English: what this issue covers, its main stories and its era/context>",
+"cover_story": "<the main feature, or null>",
+"contents": [{{"page": <N of the first page of the article>, "kind": "feature|review|preview|news|interview|tips|letters|column|other",
+  "title": "<game or article title>", "score": "<review score as printed, or null>", "note": "<one short line>"}}]}}
+List every review and preview and the main features, news stories and interviews, in page order.
+Skip adverts, the contents page, subscription offers and small news items. Only use what is in the text."""
+
+
+def http(path, body=None):
+    req = urllib.request.Request(URL + path, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json"} if body is not None else {})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read()
+
+
+def parse(text):
+    text = re.sub(r"```(?:json)?", "", text)
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end < start:
+        return None
+    try:
+        obj = json.loads(text[start:end + 1])
+    except ValueError:
+        return None
+    return obj if isinstance(obj, dict) and obj.get("summary") else None
+
+
+def summarize(item_id, force=False):
+    info = json.loads(http(f"/api/text/{item_id}?info=1"))
+    if info["has_summary"] and not force:
+        print(f"{item_id}: already summarised (use --force)")
+        return
+    if not info["pages"]:
+        print(f"{item_id}: no OCR text yet")
+        return
+    text = http(f"/api/text/{item_id}").decode()
+    t0 = time.time()
+    answer = llm(PROMPT.format(title=info["title"]), text, timeout=TIMEOUT, order=ORDER)
+    data = parse(answer)
+    if not data:
+        print(f"{item_id}: no usable answer after {time.time() - t0:.0f} s: {answer[:300]!r}")
+        return
+    http(f"/api/summary/{item_id}", {"data": data, "model": ORDER.split(",")[0]})
+    print(f"{item_id}: {len(text)} chars in, {len(data.get('contents') or [])} contents entries, {time.time() - t0:.0f} s")
+
+
+def main(argv):
+    force = "--force" in argv
+    ids = [int(a) for a in argv if a.isdigit()]
+    if not ids:
+        sys.exit(__doc__)
+    for i in ids:
+        try:
+            summarize(i, force)
+        except urllib.error.URLError as e:
+            print(f"{i}: {e}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -46,6 +46,35 @@
       {% if next_id %}<a class="btn ghost" href="/item/{{ next_id }}" title="→">Next issue →</a>{% endif %}
     </p>
 
+    {% if summary %}
+    <section class="summary">
+      <h2>Summary</h2>
+      <p>{{ summary.summary }}</p>
+      {% if summary.contents %}
+      <table class="contents">
+        {% for c in summary.contents %}
+        <tr><td class="pg">{% if c.page %}<a href="/read/{{ item.id }}#p={{ c.page }}">p. {{ c.page }}</a>{% endif %}</td>
+          <td class="kind">{{ c.kind }}</td>
+          <td><b>{{ c.title }}</b>{% if c.score %} <span class="score">{{ c.score }}</span>{% endif %}
+            {% if c.note %}<span class="muted">· {{ c.note }}</span>{% endif %}</td></tr>
+        {% endfor %}
+      </table>
+      {% endif %}
+      <p class="muted small">Summary by {{ summary_row.model or 'LLM' }} from the OCR text, {{ summary_row.created_at }}.</p>
+    </section>
+    {% endif %}
+
+    <p class="ocr" id="ocr">
+      {% if ocr and ocr.status == 'running' %}
+        OCR running: <span id="ocrprog">{{ ocr.pages_done }}/{{ ocr.page_count or '?' }}</span> pages…
+      {% elif ocr and ocr.status == 'done' %}
+        <a href="/item/{{ item.id }}/text">Full text</a> <span class="muted">(OCR, {{ ocr.page_count }} pages, {{ '{:,}'.format(ocr.chars or 0) }} characters, {{ ocr.lang }})</span>
+      {% else %}
+        <form method="post" action="/item/{{ item.id }}/ocr" class="inline"><button>OCR this issue</button></form>
+        {% if ocr and ocr.status == 'error' %}<span class="muted">Last OCR failed: {{ ocr.error }}</span>{% endif %}
+      {% endif %}
+    </p>
+
     <details class="edit" {% if manual %}open{% endif %}>
       <summary>Edit metadata{% if manual %} <span class="muted">({{ manual|length }} manual field{{ 's' if manual|length != 1 }})</span>{% endif %}</summary>
       <form method="post" action="/item/{{ item.id }}/edit" class="editform">
@@ -85,6 +114,13 @@
 {% endblock %}
 {% block scripts %}
 <script>
+{% if ocr and ocr.status == 'running' %}
+setInterval(async () => {
+  const s = await (await fetch('/api/ocr/{{ item.id }}')).json();
+  if (s.status !== 'running') location.reload();
+  else document.getElementById('ocrprog').textContent = `${s.pages_done}/${s.page_count || '?'}`;
+}, 3000);
+{% endif %}
 const p = JSON.parse(localStorage.getItem('progress:{{ item.id }}') || 'null');
 if (p && p.page > 0) {
   const a = document.getElementById('read');

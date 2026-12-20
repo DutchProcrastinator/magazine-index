@@ -35,10 +35,15 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
 - Cover reading by an LLM (`worker/cover_vision.py`): fills cover story, cover lines and
   missing issue/date values. The filename wins on disagreement; differences are listed under
   `/review`. Search also covers cover lines, tags and notes.
+- On-demand OCR: "OCR this issue" on the issue page (or `python -m magindex.ocr ID ...`) runs
+  Tesseract on every page (English, or Dutch+English for Dutch series) into SQLite with an FTS5
+  index. Search lists matching pages with a snippet and opens the reader on that page; the issue
+  page links to the full text.
+- Issue summaries from the OCR text by an LLM (`worker/summarize.py`): a short overview plus a
+  contents list (reviews with scores, previews, features) linking to their pages.
 - The app never writes to the library. The library can be mounted read-only.
 
-Planned: on-demand OCR (Tesseract) with full-text search in SQLite FTS5, an OPDS 1.2 + PSE
-feed for reader apps, and optional per-issue summaries.
+Planned: an OPDS 1.2 + PSE feed for reader apps.
 
 ## Layout the scanner expects
 ```
@@ -85,6 +90,13 @@ High-res re-reads: `cover_vision.py --hires --ids 12,34` (or `--ids-file FILE`) 
 1400 px from `/api/vision/hires/<id>` and replaces the item's thumbnail read; fine print (dates,
 "Nummer/Jaargang") is far more reliable this way. `scripts/apply_hires.py [--apply]` then fills
 months and settles Power Unlimited dates from those reads.
+
+### Summaries
+`worker/summarize.py ID [ID ...] [--force]` (stdlib, same host and `llm.py` as the cover worker)
+fetches an issue's OCR text from `/api/text/<id>` and posts the LLM's JSON summary to
+`/api/summary/<id>`. Settings: `MAGINDEX_URL`, `LLM_DIR`, `SUMMARY_ORDER` (default `codex`),
+`SUMMARY_TIMEOUT` (900 s). OCR runs `MAGINDEX_OCR_WORKERS` (3) single-threaded Tesseract
+processes at a time.
 
 There is no authentication: run it on a trusted network only.
 

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Text · {{ item.title }} · magazine-index{% endblock %}
+{% block content %}
+<div class="bar">
+  <a href="/item/{{ item.id }}" class="muted">← {{ series.name }}{% if item.issue %} #{{ item.issue }}{% endif %}</a>
+  <span class="muted">OCR text, {{ rows|length }} pages</span>
+</div>
+<div class="ocrtext">
+{% for r in rows %}
+  <section id="p{{ r.page + 1 }}">
+    <h3><a href="/read/{{ item.id }}#p={{ r.page + 1 }}">Page {{ r.page + 1 }}</a></h3>
+    <pre>{{ r.text or '(no text)' }}</pre>
+  </section>
+{% endfor %}
+</div>
+{% endblock %}

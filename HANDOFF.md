@@ -1,5 +1,15 @@
 # Handoff
 
+## Completed (2026-12-20, OCR + summary trial)
+- `magindex/ocr.py`: Tesseract per page (eng, `nld+eng` for Dutch series; 3 single-threaded workers)
+  into `page_text` + FTS5 `page_fts`; status in `item_ocr`. "OCR this issue" button on the issue
+  page, full text at `/item/<id>/text`, search shows text hits with snippets and opens the reader on the page.
+- `worker/summarize.py` on 192.168.0.42 (`/opt/magazine-vision/`): OCR text → codex → `item_summary`
+  (overview + contents list with kind/page/score), shown on the issue page.
+- Trial: EDGE #6 (id 1601, scanned PDF, 100 pages): OCR 52 s, 258k chars, clean text; summary in
+  ~30 s with 28 entries (reviews with scores, some missing or OCR-garbled like "-ive/10"). Button tested
+  on EDGE 008 supplement (id 1603, 16 pages).
+
 ## Completed (2026-12-20, dedupe)
 - Deleted 863 byte-identical copies (69 GB; sampled 16 chunks per pair before deleting): PC Gamer USA/UK
   `YYYY-MM` names (kept `Issue NNN`), Prima Guides Gathering Project 2009 (kept Calibre copies), EGM

@@ -8,11 +8,11 @@ from pathlib import Path
 
 import anyio
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db, meta, pages, scan, wiki
+from . import db, meta, ocr, pages, scan, wiki
 
 HERE = Path(__file__).parent
 MONTH_NAMES = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -174,8 +174,10 @@ def item_page(request: Request, item_id: int):
     next_id = sib[i + 1] if 0 <= i < len(sib) - 1 else None
     eff, auto, manual = meta.edit_state(con(), item_id)
     sugg = con().execute("SELECT * FROM suggestion WHERE item_id=? AND source='cover'", (item_id,)).fetchone()
+    summ = con().execute("SELECT * FROM item_summary WHERE item_id=?", (item_id,)).fetchone()
     return render(request, "item.html", item=item, series=s, prev_id=prev_id, next_id=next_id,
-                  eff=eff, auto=auto, manual=manual, sugg=sugg,
+                  eff=eff, auto=auto, manual=manual, sugg=sugg, ocr=ocr.status(con(), item_id),
+                  summary=json.loads(summ["data"]) if summ else None, summary_row=summ,
                   sugg_data=json.loads(sugg["data"]) if sugg else None,
                   conflict=json.loads(sugg["conflict"]) if sugg and sugg["conflict"] else [])
 
@@ -204,7 +206,14 @@ def search(request: Request, q: str = ""):
             f" WHERE item.missing=0 AND (item.title LIKE ? OR series.name LIKE ? OR item.cover_story LIKE ?"
             f" OR item.cover_lines LIKE ? OR item.tags LIKE ? OR item.notes LIKE ?)"
             f" ORDER BY series.name COLLATE NOCASE, {ITEM_ORDER} LIMIT 500", (like,) * 6).fetchall()
-    return render(request, "search.html", q=q, rows=rows)
+    hits = []
+    if q.strip():
+        for h in ocr.search(con(), q.strip()):
+            it = con().execute("SELECT item.id, item.issue, item.title, item.date_label, series.name AS series_name"
+                               " FROM item JOIN series ON series.id=item.series_id WHERE item.id=?",
+                               (h["item_id"],)).fetchone()
+            hits.append({"item": it, "page": h["page"], "snip": h["snip"]})
+    return render(request, "search.html", q=q, rows=rows, hits=hits)
 
 
 # ---------- metadata ----------
@@ -414,6 +423,55 @@ async def vision_result(request: Request):
         done += 1
     con().commit()
     return {"stored": done}
+
+
+# ---------- OCR & summaries ----------
+
+@app.post("/item/{item_id}/ocr")
+def item_ocr(request: Request, item_id: int, force: int = Form(0)):
+    item_path(item_or_404(item_id))  # 404/410 before starting
+    ocr.start(item_id, bool(force))
+    return back(request, f"/item/{item_id}")
+
+
+@app.get("/api/ocr/{item_id}")
+def ocr_status(item_id: int):
+    return ocr.status(con(), item_id) or {}
+
+
+@app.get("/item/{item_id}/text")
+def item_text(request: Request, item_id: int):
+    item = item_or_404(item_id)
+    s = con().execute("SELECT * FROM series WHERE id=?", (item["series_id"],)).fetchone()
+    rows = con().execute("SELECT page, text FROM page_text WHERE item_id=? ORDER BY page", (item_id,)).fetchall()
+    return render(request, "text.html", item=item, series=s, rows=rows)
+
+
+@app.get("/api/text/{item_id}")
+def api_text(item_id: int, info: int = 0):
+    """Full OCR text with page markers (for worker/summarize.py); ?info=1 for a JSON overview."""
+    item = item_or_404(item_id)
+    if info:
+        s = con().execute("SELECT name FROM series WHERE id=?", (item["series_id"],)).fetchone()
+        label = " ".join(str(x) for x in (s["name"], f"#{item['issue']}" if item["issue"] else "",
+                                         item["date_label"] or "") if x)
+        return {"title": label or item["title"],
+                "pages": con().execute("SELECT COUNT(*) FROM page_text WHERE item_id=?", (item_id,)).fetchone()[0],
+                "has_summary": bool(con().execute("SELECT 1 FROM item_summary WHERE item_id=?", (item_id,)).fetchone())}
+    return PlainTextResponse(ocr.full_text(con(), item_id))
+
+
+@app.post("/api/summary/{item_id}")
+async def api_summary(request: Request, item_id: int):
+    body = await request.json()
+    item_or_404(item_id)
+    if not isinstance(body.get("data"), dict) or not body["data"].get("summary"):
+        raise HTTPException(400, "data.summary missing")
+    con().execute("INSERT INTO item_summary (item_id, data, model) VALUES (?,?,?) ON CONFLICT(item_id) DO UPDATE"
+                  " SET data=excluded.data, model=excluded.model, created_at=datetime('now')",
+                  (item_id, json.dumps(body["data"], ensure_ascii=False), body.get("model")))
+    con().commit()
+    return {"stored": 1}
 
 
 # ---------- images ----------

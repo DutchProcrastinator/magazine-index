@@ -14,7 +14,7 @@
   <nav>
     {% for l in libraries %}<a href="/?lib={{ l.id }}" {% if lib is defined and lib.id == l.id %}class="on"{% endif %}>{{ l.name }}</a>{% endfor %}
   </nav>
-  <form class="search" action="/search"><input name="q" placeholder="Search titles, covers, tags…" value="{{ q or '' }}"></form>
+  <form class="search" action="/search"><input name="q" placeholder="Search titles, covers, text…" value="{{ q or '' }}"></form>
   <a href="/gaps{% if lib is defined %}?lib={{ lib.id }}{% endif %}" title="Collection gaps">Gaps</a>
   <a href="/review" title="Cover suggestions that disagree with filenames">Review</a>
   <a href="/settings" title="Settings">⚙</a>

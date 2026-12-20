@@ -12,5 +12,15 @@
   </a>
 {% endfor %}
 </div>
+{% if hits %}
+<h2>In the text <span class="muted">({{ hits|length }}{% if hits|length == 200 %}+{% endif %} pages)</span></h2>
+<ul class="texthits">
+{% for h in hits %}
+  <li><a href="/read/{{ h.item.id }}#p={{ h.page + 1 }}"><b>{{ h.item.series_name }}{% if h.item.issue %} #{{ h.item.issue }}{% endif %}</b>
+    <span class="muted">{{ h.item.date_label or '' }} · p. {{ h.page + 1 }}</span></a>
+    <div class="snip">{{ h.snip|e|replace('[', '<mark>')|replace(']', '</mark>')|safe }}</div></li>
+{% endfor %}
+</ul>
+{% endif %}
 {% endblock %}
 {% block scripts %}<script src="{{ asset('progress.js') }}"></script>{% endblock %}

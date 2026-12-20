@@ -40,9 +40,12 @@
 - [x] Derive dates for CGW and Power Unlimited (scripts `fix_dates.py`, `derive_pu_dates.py`, 2026-12-20)
 - [x] High-res re-read (page 0 at 1400 px, `--hires`) of items without year/issue and PU month gaps/conflicts (237 items, 2026-12-20)
 - [ ] Optional: high-res re-read of the remaining `/review` conflicts
-- [ ] On-demand OCR: select issues → Tesseract → FTS5 search with jump-to-page
+- [x] On-demand OCR: "OCR this issue" button / `python -m magindex.ocr` → Tesseract → FTS5 search with jump-to-page (trial: EDGE #6, 2026-12-20)
+- [ ] OCR several issues at once (multi-select / bulk edit) and a queue, so only one OCR runs at a time
+- [ ] Trial OCR + summary on a Dutch issue (Power Unlimited, `nld+eng`) and a CBR issue
 - [ ] OPDS 1.2 + PSE feed
-- [ ] Optional: per-issue LLM summary
+- [x] Per-issue LLM summary from the OCR text (`worker/summarize.py`, trial on EDGE #6)
+- [ ] Summaries: trigger from the app (button / queue picked up by the worker) instead of running the worker by hand
 - [x] Sort/filter issues on the series page (date, issue, size, pages, added, title; text/year/type filter)
 - [x] Title overview shows the cover of the latest regular issue
 - [x] Favicon for the web app

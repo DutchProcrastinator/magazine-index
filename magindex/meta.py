@@ -97,6 +97,8 @@ def compute(parsed, manual, sugg):
         auto["month"] = None
     for f in EXTRA:
         auto[f] = sugg.get(f)
+    if parsed.kind:  # filename/folder says special/annual/supplement
+        auto["kind"] = parsed.kind
     eff = {f: (manual[f] if f in manual else auto[f]) for f in EDITABLE}
     if (eff["year"], eff["month"]) == (norm("year", parsed.year), norm("month", parsed.month)):
         eff["date_label"] = parsed.date_label

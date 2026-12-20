@@ -18,7 +18,7 @@
 - [ ] Restart `scan --thumbs` on LXC 305 next session (OK'd 2026-12-20; 822/9325 done), check speed every 30 min, notify the user if it gets slow again
 - [ ] Investigate slow library disk reads (~6 MB/s, high IO pressure) on the Proxmox host
 - [ ] Books libraries (Guides, RPG): per-folder flat grid instead of series/year
-- [ ] Year for series without dates in filenames (CGW, Power Unlimited) via issue → date table
+- [x] Year for series without dates in filenames (CGW, Power Unlimited) via issue → date table
 - [ ] Reserve DHCP lease for 192.168.0.44
 - [x] Metadata layer: manual edits survive rescans, series details, item edit form, bulk edit, dates from issue numbers
 - [x] Collection gaps page (`/gaps`)
@@ -26,7 +26,13 @@
 - [x] Cover vision worker (`magazine-vision` on 192.168.0.42, codex) + `/review` for conflicts; started 2026-12-19
 - [ ] Check the cover run: `/review` conflicts, quality of filled years (PU, CGW); tune prompt/filter if needed
 - [ ] Fill series details from Wikipedia for the main series
-- [ ] Derive dates for CGW and Power Unlimited (series page → "Derive dates from issue numbers")
+- [x] Metadata pass 2026-12-20: PU years from jaargang, CGW #1–268 dates, PC Gamer UK/USA issue numbers, PC Zone/SCROLL/NP/NMS dates, auto type (special/annual/supplement) from names
+- [ ] Power Unlimited months for jaargang 1 and 29–32 (10 or fewer issues, no month known); 44 PU month conflicts left in `/review`
+- [ ] `PC Gamer UK/2011/PC Gamer 2011-03.pdf` prints "Issue 211" (US numbering): probably a misfiled US issue; check and move
+- [ ] Power Unlimited jaargang 32 is numbered 500–502: check what these are (gaps page now reports 349–499 missing)
+- [ ] PC Gamer USA has two copies of many months (`PC Gamer YYYY-MM` and `PC Gamer Issue NNN (...)`): check for duplicates
+- [ ] Remaining no-year regulars: Total 64 (5), Sega XS 19, Team Sega Newsletter 6, a few one-offs; Total Gamer (Canada) has no issue numbers
+- [x] Derive dates for CGW and Power Unlimited (scripts `fix_dates.py`, `derive_pu_dates.py`, 2026-12-20)
 - [ ] Optional: high-res re-read of cover conflicts (page 0 instead of the 360 px thumb)
 - [ ] On-demand OCR: select issues → Tesseract → FTS5 search with jump-to-page
 - [ ] OPDS 1.2 + PSE feed

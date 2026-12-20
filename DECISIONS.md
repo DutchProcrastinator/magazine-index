@@ -15,3 +15,6 @@
 - 2026-12-19: ComicInfo.xml/PDF metadata not read: scene magazine scans rarely carry it, and reading it would add disk reads on the slow disk.
 - 2026-12-19: Items are identified by (library, relpath), with a partial hash (sha1 of size + first/last 64 KiB) to detect moves. Missing files are flagged, never deleted.
 - 2026-12-20: The 6TB drive is mounted on the Proxmox host with the kernel `ntfs3` driver instead of `ntfs-3g` (`/etc/fstab`, backup in `/etc/fstab.bak-ntfs3-20261220`). Backup upload went from ~6 to ~21 MB/s. To revert, restore that line, stop LXC 101 and 305, remount.
+- 2026-12-20: Power Unlimited's jaargang N is year 1992 + N; months follow the issue's position in the jaargang (11 issues: no August). Cover-read dates for PU proved unreliable (e.g. #140 read as January 2006, its editorial is about summer heat), so they don't override this.
+- 2026-12-20: Printed dates/issue numbers from PDF text layers beat 360 px cover reads. Bulk fixes are stored as manual edits through `meta.set_fields` and done by scripts in `scripts/`, so they survive rescans and can be reverted per item.
+- 2026-12-20: Item type (special/annual/supplement) is guessed from folder and file names, for the magazine layout only. Title words count only for files without an issue number, since some magazines carry "Guide" or "Codebook" in their name.

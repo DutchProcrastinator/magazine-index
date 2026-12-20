@@ -45,3 +45,30 @@ def test_loose_names():
     assert p("Retro Gamer №44_downmagaz.net.pdf").issue == "44"
     r = p("EDGE-077-AUT-1999.pdf")
     assert (r.issue, r.year, r.month) == ("77", 1999, 9)
+
+
+def test_two_digit_year_with_apostrophe():
+    r = p("PCZONE - 052 (July '97) Page 001 converted.pdf", "! English/PC Zone")
+    assert (r.issue, r.year, r.month) == ("52", 1997, 7)
+    assert p("PCZONE - 24 (Mar '95) text.pdf").year == 1995
+
+
+def test_jaargang_folders_and_volume_dot_number():
+    r = parse_path("! Dutch/Power Unlimited/jaargangen/12/124.PDF")
+    assert (r.series, r.volume, r.issue) == ("Power Unlimited", 12, "124")
+    r = p("cgw_2.3.pdf", "! English/Computer Gaming World")
+    assert (r.volume, r.issue) == (2, "3")
+    assert p("cgw_101_text.pdf").issue == "101"
+
+
+def test_kind_from_names():
+    assert p("EGM 1997 E3 Supplement.cbr", "! English/Electronic Gaming Monthly/EGM Supplements").kind == "supplement"
+    assert p("Team EGM (1994).cbz", "! English/Electronic Gaming Monthly/EGM Specials").kind == "special"
+    assert p("PC Gamer Annual 2019 (Volume 2).pdf", "! English/PC Gamer USA/2019").kind == "annual"
+    assert p("The Nes Book 2ed. 2019.pdf", "! English/Retro Gamer/Specials").kind == "special"
+    assert p("Retro Gamer -The N64 Book.pdf", "! English/Retro Gamer").kind == "special"
+    assert p("GamePro Hot Tips Vol. 7.pdf", "! English/GamePro Specials").kind == "special"
+    # title words in numbered issues don't make a special
+    assert p("Game Players Nintendo Guide Issue 15 (June-July 1990).cbz", "! English/Game Players").kind is None
+    assert p("Arcade - The Videogame Magazine 04 (Mar 1999) Football Special.pdf", "! English/Arcade").kind is None
+    assert p("EDGE Issue 042 (February 1997).cbz", "! English/EDGE/1997").kind is None

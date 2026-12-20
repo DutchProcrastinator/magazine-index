@@ -24,6 +24,7 @@ MONTHS = {
 MONTH_ALT = "|".join(sorted(MONTHS, key=len, reverse=True))
 MONTH_RE = re.compile(r"\b(" + MONTH_ALT + r")\b", re.I)
 YEAR_RE = re.compile(r"\b(19[6-9]\d|20[0-4]\d)\b")
+SHORT_YEAR_RE = re.compile(r"['’‘`](\d\d)\b")
 ISSUE_RE = re.compile(r"(?:\bIssue|\bIss\.|\bNo\.?|\bNumber|#)\s*0*(\d+[A-Za-z]?)\b", re.I)
 # "XBox Nation 08 (June 2003)": a bare number right before the date group
 BARE_ISSUE_RE = re.compile(r"\s0*(\d{1,4})\s*\((?=[^()]*\b(?:19|20)\d\d\b)")
@@ -32,6 +33,11 @@ YM_RE = re.compile(r"\b((?:19|20)\d\d)[-_.](0[1-9]|1[0-2])\b")
 # last resort: any standalone 1-4 digit number ("cgw 167", "Retro Gamer 272", "EDGE-077-AUT-1999", "№44")
 LOOSE_NUM_RE = re.compile(r"(?:^|\bI|[\s\-_.#№û])0*(\d{1,4})(?=$|[\s\-_.,)])")
 VOLUME_RE = re.compile(r"\b(?:Vol\.?|Volume)\s*0*(\d+)\b", re.I)
+SUPPLEMENT_RE = re.compile(r"\bsupplement", re.I)
+ANNUAL_RE = re.compile(r"\bannual\b|\byearbook\b|\bjaarboek\b", re.I)
+SPECIAL_DIR_RE = re.compile(r"\bspecials?\b|\bguides?\b", re.I)
+SPECIAL_RE = re.compile(r"\bspecials?\b|\bguides?\b|\bhandbook\b|\bcode\s?book\b|\bbook\b|\bcollection\b"
+                        r"|\bpresents\b|\bmanual\b|\bdirectory\b|\bindex\b|\bed\s?\d+\b|\bedition\b|\bcatalog", re.I)
 MONTH_NAMES = ["", "January", "February", "March", "April", "May", "June", "July", "August",
                "September", "October", "November", "December"]
 BOOK_EXTS = {".cbz", ".cbr", ".cb7", ".pdf", ".zip", ".rar", ".7z"}
@@ -47,6 +53,7 @@ class Parsed:
     year: int | None
     month: int | None
     date_label: str | None
+    kind: str | None = None
 
 
 def clean_dir(name: str) -> str:
@@ -68,6 +75,15 @@ def parse_date(text: str):
     hay = label or text
     years = YEAR_RE.findall(hay)
     year = int(years[0]) if years else None
+    if year is None:
+        # "PCZONE - 052 (July '97)": month plus a two-digit year with an apostrophe
+        short = [g for g in re.findall(r"\(([^()]*)\)", text) if SHORT_YEAR_RE.search(g) and MONTH_RE.search(g)]
+        if short:
+            label = short[-1].strip()
+            yy = int(SHORT_YEAR_RE.search(label).group(1))
+            year = 1900 + yy if yy >= 50 else 2000 + yy
+            m = MONTH_RE.search(label)
+            return year, MONTHS[m.group(1).lower()], f"{MONTH_NAMES[MONTHS[m.group(1).lower()]]} {year}"
     m = MONTH_RE.search(hay)
     month = MONTHS[m.group(1).lower()] if m else None
     if label is None and year:
@@ -89,22 +105,32 @@ def parse_path(relpath: str) -> Parsed:
         dirs = dirs[1:]
     # Drop year subfolders ("1999") when choosing the series folder.
     folder_year = None
+    folder_volume = None
     named = []
-    for d in dirs:
+    for i, d in enumerate(dirs):
         if re.fullmatch(r"(19|20)\d\d", d.strip()):
             folder_year = int(d)
-        else:
+        elif m := re.fullmatch(r"(?:jaargang|volume|vol\.?)\s*0*(\d+)", d.strip(), re.I):
+            folder_volume = int(m.group(1))
+        elif re.fullmatch(r"\d{1,2}", d.strip()) and i and re.fullmatch(r"jaargangen|volumes", dirs[i - 1].strip(), re.I):
+            folder_volume = int(d)  # "Power Unlimited/jaargangen/12/124.PDF"
+        elif not re.fullmatch(r"jaargangen|volumes", d.strip(), re.I):
             named.append(clean_dir(d))
     series = named[0] if named else title_from_filename(stem)
 
     issue_m = ISSUE_RE.search(stem) or BARE_ISSUE_RE.search(stem)
     vol_m = VOLUME_RE.search(stem)
+    # "cgw_2.3": volume 2, number 3
+    vn = re.search(r"(?:^|[\s_-])0*(\d{1,2})\.0*(\d{1,2})$", stem)
     year, month, label = parse_date(stem)
     ym = YM_RE.search(stem)
     if ym and month is None:
         year, month = int(ym.group(1)), int(ym.group(2))
         label = f"{MONTH_NAMES[month]} {year}"
     issue = issue_m.group(1) if issue_m else None
+    volume = int(vol_m.group(1)) if vol_m else folder_volume
+    if issue is None and vn and volume is None:
+        volume, issue = int(vn.group(1)), vn.group(2)
     if issue is None and not ym:
         for n in LOOSE_NUM_RE.findall(stem):
             if not (len(n) == 4 and YEAR_RE.fullmatch(n)) and not (vol_m and n == vol_m.group(1)):
@@ -112,15 +138,29 @@ def parse_path(relpath: str) -> Parsed:
                 break
     if year is None:
         year = folder_year
+    # Specials/Supplements subfolders count always; title words only for files without an
+    # issue number ("Game Players Nintendo Guide Issue 15" is a regular issue).
+    sub = " ".join(named[1:] + [n for n in named[:1] if re.search(r"\bspecials?\b", n, re.I)])
+    if language is None:  # book libraries: no magazine kinds
+        kind = None
+    elif SUPPLEMENT_RE.search(sub + " " + stem):
+        kind = "supplement"
+    elif ANNUAL_RE.search(stem):
+        kind = "annual"
+    elif SPECIAL_DIR_RE.search(sub) or (not issue_m and SPECIAL_RE.search(stem)):
+        kind = "special"
+    else:
+        kind = None
     return Parsed(
         series=series,
         language=language,
         title=stem,
         issue=issue,
-        volume=int(vol_m.group(1)) if vol_m else None,
+        volume=volume,
         year=year,
         month=month,
         date_label=label,
+        kind=kind,
     )
 
 

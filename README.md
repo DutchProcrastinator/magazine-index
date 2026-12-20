@@ -21,7 +21,12 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
 - Metadata per issue (issue, volume, year, month, type, cover story, cover lines, tags, notes)
   and per series (publisher, country, frequency, years, description, link). Manual edits
   override the filename values and survive rescans. Bulk edit from the series page (Select,
-  shift-click for ranges).
+  shift-click for ranges). The filename parser also reads two-digit years (`(July '97)`),
+  volumes from `jaargangen/<n>` folders and `cgw_2.3`-style names, and marks specials,
+  annuals and supplements from folder and file names.
+- One-off metadata scripts in `scripts/` (run on the app host): `pdftext.py` dumps PDF text
+  layers, `fix_dates.py` (CGW, PC Zone, SCROLL, …), `derive_pu_dates.py` (Power Unlimited
+  jaargangen), `fix_pcgamer_issues.py` (PC Gamer issue numbers).
 - Dates from issue numbers for series without dates in their file names: give one known issue
   and the issues per year, preview, apply.
 - Collection gaps: missing and duplicate issue numbers per series (`/gaps`).

@@ -1,5 +1,12 @@
 # Handoff
 
+## Completed (2026-12-20, later session: metadata)
+- PU: all 351 issues have a year (jaargang → year), months by position; volume from `jaargangen/<n>`.
+- CGW: dates for #1–268 (bimonthly vols 1–5 as whole numbers #1–24, monthly from #43); fixed 6 wrong cover-read years.
+- PC Gamer UK/USA: ~540 issue numbers (13 issues/year model, checked against "Issue NNN" in PDF text).
+- PC Zone (two-digit years in filenames), SCROLL, Nintendo Power 260, NMS 1; auto type for specials/annuals/supplements.
+- 306 now-settled cover conflicts dismissed; 541 conflicts left in `/review` (44 PU month ones on purpose).
+
 ## Completed (2026-12-20)
 - Arrow-key browsing: `static/gridnav.js` (cover grids; Enter opens; focus restored on Back; ↓ from the
   filter box), issue page ←/→/Esc/Enter/R (`templates/item.html`), reader continues into the
@@ -30,5 +37,5 @@
    If it drops back to slow (like the old ~6 MB/s / few thumbs per minute), notify the user
    (pc-bot / Telegram) instead of just logging it.
 2. After thumbs: the OCR trial on ~20 issues.
-3. Disk-free work meanwhile: dates for CGW and Power Unlimited, Wikipedia details for main series,
+3. Disk-free work meanwhile: Wikipedia details for main series, metadata follow-ups in TASKS.md,
    books libraries (flat grid per folder) — `magindex/app.py`, `templates/index.html`.

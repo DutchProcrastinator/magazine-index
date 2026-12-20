@@ -15,7 +15,7 @@
   <div class="grid">
   {% for s in series %}
     <a class="card" href="/series/{{ s.id }}" data-name="{{ s.name|lower }}">
-      <img loading="lazy" src="/cover/{{ s.cover }}" alt="">
+      <img loading="lazy" src="{{ cover_url(s.cover) }}" alt="">
       <span class="t">{{ s.name }}</span>
       <span class="s">{{ s.n }} issue{{ 's' if s.n != 1 }}{% if s.y0 %} · {{ s.y0 }}{% if s.y1 != s.y0 %}–{{ s.y1 }}{% endif %}{% endif %}</span>
     </a>

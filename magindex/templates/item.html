@@ -5,7 +5,7 @@
   <a href="/series/{{ series.id }}" class="muted">← {{ series.name }}</a>
 </div>
 <div class="item">
-  <a href="/read/{{ item.id }}"><img class="bigcover" src="/cover/{{ item.id }}" alt=""></a>
+  <a href="/read/{{ item.id }}"><img class="bigcover" src="{{ cover_url(item.id) }}" alt=""></a>
   <div class="itemmain">
     <h1>{{ series.name }}{% if item.issue %} #{{ item.issue }}{% endif %}{% if item.date_label %} <span class="muted">· {{ item.date_label }}</span>{% endif %}</h1>
     {% if item.cover_story %}<p class="story">{{ item.cover_story }}</p>{% endif %}

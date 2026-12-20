@@ -1,5 +1,10 @@
 # Handoff
 
+## Completed (2026-12-20, stale covers + rescan)
+- Covers still showed the RetroMags credit page in browsers: all server thumbs were already fixed, but
+  `/cover/<id>` is cached for a week. Templates now use `cover_url(id)` (`?v=<thumb mtime>`), so a remade
+  thumb gets a new URL. Rescan: 14 moved, 2 missing, 2 new (thumbs made).
+
 ## Completed (2026-12-20, OCR + summary trial)
 - `magindex/ocr.py`: Tesseract per page (eng, `nld+eng` for Dutch series; 3 single-threaded workers)
   into `page_text` + FTS5 `page_fts`; status in `item_ocr`. "OCR this issue" button on the issue

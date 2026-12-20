@@ -1,5 +1,5 @@
 <a class="card" href="/item/{{ it.id }}" data-id="{{ it.id }}">
-  <img loading="lazy" src="/cover/{{ it.id }}" alt="">
+  <img loading="lazy" src="{{ cover_url(it.id) }}" alt="">
   <span class="t">{% if it.issue %}#{{ it.issue }}{% elif it.volume %}Vol. {{ it.volume }}{% else %}{{ it.title }}{% endif %}</span>
   <span class="s">{% set vs = view.sort if view is defined else '' %}
     {%- if vs == 'size' %}{{ it.size|size }}{% if it.date_label %} · {{ it.date_label }}{% endif %}

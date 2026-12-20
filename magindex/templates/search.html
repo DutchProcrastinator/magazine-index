@@ -5,7 +5,7 @@
 <div class="grid">
 {% for it in rows %}
   <a class="card" href="/item/{{ it.id }}" data-id="{{ it.id }}">
-    <img loading="lazy" src="/cover/{{ it.id }}" alt="">
+    <img loading="lazy" src="{{ cover_url(it.id) }}" alt="">
     <span class="t">{{ it.series_name }}{% if it.issue %} #{{ it.issue }}{% endif %}</span>
     <span class="s">{{ it.date_label or it.title }}</span>
     <span class="progress"></span>

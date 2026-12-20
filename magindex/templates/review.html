@@ -10,7 +10,7 @@
 {% for it in rows %}
   {% set d = it.sdata|fromjson %}
   <div class="rv">
-    <a href="/item/{{ it.id }}"><img loading="lazy" src="/cover/{{ it.id }}" alt=""></a>
+    <a href="/item/{{ it.id }}"><img loading="lazy" src="{{ cover_url(it.id) }}" alt=""></a>
     <div>
       <a href="/item/{{ it.id }}"><b>{{ it.series_name }}{% if it.issue %} #{{ it.issue }}{% endif %}</b></a>
       <div class="muted small"><code>{{ it.relpath }}</code></div>

@@ -135,7 +135,9 @@ def ensure_pages(con, item, path, urgent=True) -> dict:
             pages, cover = _libarchive_scan(path)
             count = len(pages)
             if cover:
-                _write_thumb(item["id"], cover)
+                img = _thumb_image(cover)
+                if not is_filler(img):  # else get_thumb looks further
+                    _write_thumb(item["id"], img)
         else:
             count = _pdf_count(path, urgent)
     except Exception as e:  # corrupt archive, unsupported RAR5 variant, ...
@@ -318,13 +320,35 @@ def thumb_path(item_id) -> Path:
     return CACHE_DIR / "thumbs" / f"{item_id}.webp"
 
 
-def _write_thumb(item_id, data: bytes):
+# dHashes of first pages that aren't covers: RetroMags credit pages (black and blue
+# versions) and the Digital Storm ad that opens PC Gamer PDFs. Found by clustering all
+# thumbnails; real covers are >= 11 bits away from these, matches <= 4.
+FILLER_HASHES = (0xd0b2f0e8e0c0f020, 0xf0b2e0e8e0d0ecb8, 0x9414f0d460cccc17, 0x7486664c5c5ccc1c)
+FILLER_MAX_BITS = 8
+FILLER_SKIP = 3  # look at most this many pages further for a real cover
+
+
+def _thumb_image(data: bytes):
     from PIL import Image
     img = Image.open(io.BytesIO(data))
     img.draft("RGB", (THUMB_WIDTH * 2, THUMB_WIDTH * 3))
     img = img.convert("RGB")
     if img.width > THUMB_WIDTH:
         img = img.resize((THUMB_WIDTH, round(img.height * THUMB_WIDTH / img.width)), Image.LANCZOS)
+    return img
+
+
+def dhash(img) -> int:
+    px = img.convert("L").resize((9, 8)).tobytes()
+    return sum(1 << i for i in range(64) if px[(i // 8) * 9 + i % 8] > px[(i // 8) * 9 + i % 8 + 1])
+
+
+def is_filler(img) -> bool:
+    h = dhash(img)
+    return any(bin(h ^ f).count("1") <= FILLER_MAX_BITS for f in FILLER_HASHES)
+
+
+def _write_thumb(item_id, img):
     out = thumb_path(item_id)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
@@ -344,11 +368,19 @@ def get_thumb(con, item, path) -> Path:
             return out
         if item["page_count"] == 0:
             raise PageError("no pages")
-        if item["format"] == "pdf":
-            data = _render_pdf(item, path, 0, width=THUMB_WIDTH * 2, urgent=False).read_bytes()
+        for n in range(min(item["page_count"], FILLER_SKIP + 1)):
+            if item["format"] == "pdf":
+                data = _render_pdf(item, path, n, width=THUMB_WIDTH * 2, urgent=False).read_bytes()
+            else:
+                data, _ = get_page(item, path, n)
+                if isinstance(data, Path):
+                    data = data.read_bytes()
+            img = _thumb_image(data)
+            if n == 0:
+                first = img
+            if not is_filler(img):
+                break
         else:
-            data, _ = get_page(item, path, 0)
-            if isinstance(data, Path):
-                data = data.read_bytes()
-        _write_thumb(item["id"], data)
+            img = first  # nothing better found: keep page 0
+        _write_thumb(item["id"], img)
     return out

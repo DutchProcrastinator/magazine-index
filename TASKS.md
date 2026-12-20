@@ -17,12 +17,13 @@
 - [x] Web UI: titles → years → cover grid → issue → page reader (CBZ/CBR/PDF)
 - [x] Thumbnails for the whole library (2026-12-20, ~0.5 s/item on ntfs3); credit pages (RetroMags) and the PC Gamer opening ad are skipped as covers
 - [x] Calibre Strategy Guide Project: 1,922 single-PDF zips unpacked to PDFs, zips deleted; Nintendo Power: 53 duplicate .cbr copies deleted
-- [ ] 3 unreadable items: GamePro 073 .zip (holds two .cbz versions), Ultra Game Players 98 .cbr (solid RAR, needs unrar), Prima Guides Gathering Project 2009.zip (bundle)
+- [x] 3 unreadable items (2026-12-20): GamePro 073 .zip unpacked to its two .cbz versions (original scan + "Digitally Restored" from layout files, without ads); Ultra Game Players 98 solid RAR repacked as .cbz (via `unrar` on LXC 305); Prima Guides Gathering Project 2009.zip is only the project's index lists, not a guide (left as is)
+- [ ] Delete the now-redundant originals once confirmed: `GamePro Issue 073 (August 1995).zip`, `Ultra Game Players Issue 98 (June 1997).cbr`, and `PC Gamer USA/2011/PC Gamer Issue 211 (March 2011) (partial).pdf` (41 of 107 pages)
 - [x] PC Gamer duplicates (`PC Gamer YYYY-MM` vs `PC Gamer Issue NNN`), found via identical cover thumbs
 - [ ] Investigate slow library disk reads (~6 MB/s, high IO pressure) on the Proxmox host
 - [ ] Books libraries (Guides, RPG): per-folder flat grid instead of series/year
 - [x] Year for series without dates in filenames (CGW, Power Unlimited) via issue → date table
-- [ ] Reserve DHCP lease for 192.168.0.44
+- [ ] Reserve DHCP lease for 192.168.0.44 (router, user)
 - [x] Metadata layer: manual edits survive rescans, series details, item edit form, bulk edit, dates from issue numbers
 - [x] Collection gaps page (`/gaps`)
 - [x] Wikipedia lookup for series details
@@ -31,8 +32,8 @@
 - [ ] Fill series details from Wikipedia for the main series
 - [x] Metadata pass 2026-12-20: PU years from jaargang, CGW #1–268 dates, PC Gamer UK/USA issue numbers, PC Zone/SCROLL/NP/NMS dates, auto type (special/annual/supplement) from names
 - [ ] Power Unlimited months for jaargang 1 and 29–32 (10 or fewer issues, no month known); 44 PU month conflicts left in `/review`
-- [ ] `PC Gamer UK/2011/PC Gamer 2011-03.pdf` prints "Issue 211" (US numbering): probably a misfiled US issue; check and move
-- [ ] Power Unlimited jaargang 32 is numbered 500–502: check what these are (gaps page now reports 349–499 missing)
+- [x] `PC Gamer UK/2011/PC Gamer 2011-03.pdf` was a partial copy (41 pages) of US #211 (Future US imprint): moved to `PC Gamer USA/2011/... (partial).pdf`
+- [x] Power Unlimited jaargang 32 (#500–502) = the PU specials folder (Outdoor Fun '97, PSP & DS 2005, Games Survival Handboek 2024); marked special, gaps page is clean
 - [x] Nintendo Power Flash/Advance/Gaming Super Stars and Gear and Stuff marked special (their #1–9 no longer count as dupes)
 - [x] Nintendo Power: 53 issues (#71, #89–168) existed twice as different scans; the smaller copy of each was deleted (2026-12-20, logged in `sort-deletes.tsv`)
 - [x] PC Gamer USA has two copies of many months (`PC Gamer YYYY-MM` and `PC Gamer Issue NNN (...)`): check for duplicates
@@ -53,13 +54,13 @@
 - [x] Dedupe 2026-12-20: 863 byte-identical copies and 184 worse scans deleted (`scripts/dedupe_*.py`, logged in sort-deletes.tsv)
 - [ ] 13 duplicate issues left where the better scan has fewer pages (GamePro 40/53/75, Ultra Game Players 89/90/100, CGW 232/233, PC Zone 41/65, inCite 9, Electronic Fun 1, EDGE 66): pick by hand
 - [ ] Same-number items that are really different magazines: Game Players (Nintendo Guide / PC Entertainment / Sega Guide), PLAY UK vs US, Video Games vs Video Games Player, Dreamcast Magazine vs Dreamcast Monthly, PlayStation Plus vs Pro: split into their own series
-- [ ] EDGE 066 cbz sits in `EDGE/1997` labelled Christmas 1997; it is Christmas 1998
-- [ ] Scheduled incremental scan (hourly or daily systemd timer on LXC 305) to pick up new, changed, moved and removed files
+- [x] EDGE 066 cbz moved to `EDGE/1998` as Christmas 1998 (still a duplicate of the 1998 PDF, see the 13 duplicates)
+- [x] Scheduled incremental scan: `magazine-scan.timer` on LXC 305, daily 13:00 (scan + thumbs for new items, ~2 s when nothing changed); a scan that would flag >200 items and >20% of a library missing flags nothing (empty mount guard)
 - [x] Arrow keys to browse magazines: previous/next issue on the issue page and across issue boundaries in the reader, arrow-key navigation in cover grids
 - [x] Zoom in the reader (buttons, +/- keys, ctrl+wheel, pinch on touch; pan when zoomed)
 - [ ] Reader buffering: when an issue is opened, fetch/extract/render the whole issue ahead in the background (server-side cache + client prefetch of upcoming pages), at lower priority than the page being viewed
 - [ ] Genres: assign genres/categories to series (e.g. platform: PC, Nintendo, PlayStation, Sega, Xbox, multi-format, retro/8-bit, Amiga/C64; type: news/reviews, tips & cheats, official console mag, trade/industry), editable in series details and bulk edit; filter and sort by genre on the title overview and search
-- [ ] Group specials: show specials, annuals, supplements and one-offs in their own group on the series page (and per year) instead of mixed in with regular issues
+- [x] Group specials: specials, annuals and supplements shown in their own group after the regular issues (per year when sorted by date)
 
 ## Later
 - [ ] Downloader: compare the library against sites like retromags.com, archive.org and the Video Game History Foundation archive (https://archive.gamehistory.org/folder/9a193e8c-67e0-45ff-98d2-a33e85721cc4), Gaming Alexandria magazine sets (https://www.gamingalexandria.com/wp/magazine-sets/) to find missing issues, download them and sort them into the library

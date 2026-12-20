@@ -3,6 +3,7 @@ import json
 import os
 import threading
 import urllib.error
+import urllib.parse
 import time
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import db, jobs, meta, ocr, pages, scan, wiki
+from .parse import natural_key
 
 HERE = Path(__file__).parent
 MONTH_NAMES = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -142,8 +144,64 @@ def index(request: Request, lib: int | None = None):
 
 @app.get("/series/{series_id}")
 def series_page(request: Request, series_id: int, sort: str = "date", desc: int = 0,
-                q: str = "", kind: str = "", year: str = ""):
+                q: str = "", kind: str = "", year: str = "", dir: str = ""):
+    lib_kind = con().execute("SELECT library.kind FROM series JOIN library ON library.id=series.library_id"
+                             " WHERE series.id=?", (series_id,)).fetchone()
+    if lib_kind and lib_kind["kind"] == "books":
+        return _folder_view(request, series_id, dir.strip("/"), q, sort, desc)
     return _series_view(request, series_id, sort, desc, q, kind, year)
+
+
+def item_folder(relpath) -> list[str]:
+    """Folder of an item inside its series folder (books libraries): 'Series/A/B/x.pdf' -> ['A', 'B']."""
+    parts = relpath.split("/")
+    return parts[1:-1] if len(parts) > 2 else []
+
+
+BOOK_SORTS = {
+    "title": ("Title", lambda it: natural_key(it["title"])),
+    "size": ("File size", lambda it: it["size"]),
+    "pages": ("Pages", lambda it: it["page_count"] or 0),
+    "added": ("Date added", lambda it: (it["added_at"], it["id"])),
+}
+
+
+def _folder_view(request, series_id, dir, q="", sort="title", desc=0):
+    """Books libraries: browse the series folder like a file manager, flat cover grid per folder."""
+    s = _series(series_id)
+    rows = con().execute("SELECT * FROM item WHERE series_id=? AND missing=0", (series_id,)).fetchall()
+    cur = dir.split("/") if dir else []
+    inside = [(it, item_folder(it["relpath"])) for it in rows]
+    inside = [(it, f) for it, f in inside if f[:len(cur)] == cur]
+    if not inside and cur:
+        return RedirectResponse(f"/series/{series_id}", status_code=303)
+    sort = sort if sort in BOOK_SORTS else "title"
+    folders = {}
+    if q.strip():  # search the whole subtree, no folders
+        words = q.lower().split()
+        files = [it for it, f in inside if all(w in (it["relpath"] + " " + (it["tags"] or "")).lower() for w in words)]
+    else:
+        files = [it for it, f in inside if len(f) == len(cur)]
+        for it, f in inside:
+            if len(f) > len(cur):
+                d = folders.setdefault(f[len(cur)], {"n": 0, "cover": None, "key": None})
+                d["n"] += 1
+                k = natural_key(it["title"])
+                if d["key"] is None or k < d["key"]:
+                    d["cover"], d["key"] = it["id"], k
+    if not files and len(folders) == 1 and not q.strip():  # a lone subfolder: open it directly
+        sub = "/".join(cur + [next(iter(folders))])
+        return RedirectResponse(f"/series/{series_id}?dir={urllib.parse.quote(sub)}", status_code=302)
+    files.sort(key=BOOK_SORTS[sort][1], reverse=bool(desc))
+    letters = {}
+    if sort == "title" and not desc and len(files) > 60:
+        for it in files:
+            c = it["title"][:1].upper()
+            letters.setdefault(c if c.isalpha() else "#", []).append(it)
+    crumbs = [(name, "/".join(cur[:i + 1])) for i, name in enumerate(cur)]
+    return render(request, "folder.html", series=s, dir=dir, crumbs=crumbs, total=len(rows),
+                  folders=sorted(folders.items(), key=lambda kv: natural_key(kv[0])), files=files,
+                  letters=letters, view={"sort": sort, "desc": desc, "q": q}, SORTS=BOOK_SORTS)
 
 
 def _series_view(request, series_id, sort="date", desc=0, q="", kind="", year="", derived=None, form=None):
@@ -186,15 +244,24 @@ def _series_view(request, series_id, sort="date", desc=0, q="", kind="", year=""
 def item_page(request: Request, item_id: int):
     item = item_or_404(item_id)
     s = con().execute("SELECT * FROM series WHERE id=?", (item["series_id"],)).fetchone()
-    sib = [r["id"] for r in con().execute(
-        f"SELECT id FROM item WHERE series_id=? AND missing=0 ORDER BY {ITEM_ORDER}", (item["series_id"],))]
+    books = con().execute("SELECT kind FROM library WHERE id=?", (item["library_id"],)).fetchone()["kind"] == "books"
+    folder = "/".join(item_folder(item["relpath"])) if books else None
+    if books:  # siblings: same folder, by title
+        sib = [r for r in con().execute("SELECT id, title, relpath FROM item WHERE series_id=? AND missing=0",
+                                        (item["series_id"],)) if "/".join(item_folder(r["relpath"])) == folder]
+        sib = [r["id"] for r in sorted(sib, key=lambda r: natural_key(r["title"]))]
+    else:
+        sib = [r["id"] for r in con().execute(
+            f"SELECT id FROM item WHERE series_id=? AND missing=0 ORDER BY {ITEM_ORDER}", (item["series_id"],))]
     i = sib.index(item_id) if item_id in sib else -1
     prev_id = sib[i - 1] if i > 0 else None
     next_id = sib[i + 1] if 0 <= i < len(sib) - 1 else None
     eff, auto, manual = meta.edit_state(con(), item_id)
     sugg = con().execute("SELECT * FROM suggestion WHERE item_id=? AND source='cover'", (item_id,)).fetchone()
     summ = con().execute("SELECT * FROM item_summary WHERE item_id=?", (item_id,)).fetchone()
-    return render(request, "item.html", item=item, series=s, prev_id=prev_id, next_id=next_id,
+    back_url = f"/series/{s['id']}" + (f"?dir={urllib.parse.quote(folder)}" if folder else "")
+    return render(request, "item.html", item=item, series=s, prev_id=prev_id, next_id=next_id, back_url=back_url,
+                  folder=folder,
                   eff=eff, auto=auto, manual=manual, sugg=sugg, ocr=ocr.status(con(), item_id),
                   pending=jobs.pending(con(), item_id), job_sig=_job_sig(item_id),
                   summary=json.loads(summ["data"]) if summ else None, summary_row=summ,
@@ -206,8 +273,15 @@ def item_page(request: Request, item_id: int):
 def reader(request: Request, item_id: int):
     item = item_or_404(item_id)
     item, _ = page_ready(item)
-    sib = [r["id"] for r in con().execute(
-        f"SELECT id FROM item WHERE series_id=? AND missing=0 ORDER BY {ITEM_ORDER}", (item["series_id"],))]
+    books = con().execute("SELECT kind FROM library WHERE id=?", (item["library_id"],)).fetchone()["kind"] == "books"
+    folder = "/".join(item_folder(item["relpath"])) if books else None
+    if books:  # siblings: same folder, by title
+        sib = [r for r in con().execute("SELECT id, title, relpath FROM item WHERE series_id=? AND missing=0",
+                                        (item["series_id"],)) if "/".join(item_folder(r["relpath"])) == folder]
+        sib = [r["id"] for r in sorted(sib, key=lambda r: natural_key(r["title"]))]
+    else:
+        sib = [r["id"] for r in con().execute(
+            f"SELECT id FROM item WHERE series_id=? AND missing=0 ORDER BY {ITEM_ORDER}", (item["series_id"],))]
     i = sib.index(item_id) if item_id in sib else -1
     prev_id = sib[i - 1] if i > 0 else None
     next_id = sib[i + 1] if 0 <= i < len(sib) - 1 else None

@@ -1,0 +1,14 @@
+<form method="post" action="/items/bulk" id="bulk" class="bulk" hidden>
+  <b><span id="selcount">0</span> selected</b>
+  <button type="button" id="selall">All</button>
+  <input name="year" type="number" placeholder="Year" style="width:6em">
+  <select name="month"><option value="">Month</option>{% for m in range(1, 13) %}<option value="{{ m }}">{{ month_name(m) }}</option>{% endfor %}</select>
+  <input name="volume" type="number" placeholder="Volume" style="width:6em">
+  <select name="kind"><option value="">Type</option>{% for k in KINDS %}<option>{{ k }}</option>{% endfor %}</select>
+  <input name="tags" placeholder="Add tags">
+  <button class="btn">Apply</button>
+  <span class="sep">|</span>
+  <button name="job" value="ocr" title="Queue OCR for the selected issues">OCR</button>
+  <button name="job" value="ocr+summary" title="Queue OCR, then an LLM summary">OCR + summary</button>
+  <button name="revert" value="1" onclick="return confirm('Remove all manual edits from the selected issues?')">Revert edits</button>
+</form>

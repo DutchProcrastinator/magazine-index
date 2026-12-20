@@ -71,20 +71,7 @@
   </details>
 </div>
 
-<form method="post" action="/items/bulk" id="bulk" class="bulk" hidden>
-  <b><span id="selcount">0</span> selected</b>
-  <button type="button" id="selall">All</button>
-  <input name="year" type="number" placeholder="Year" style="width:6em">
-  <select name="month"><option value="">Month</option>{% for m in range(1, 13) %}<option value="{{ m }}">{{ month_name(m) }}</option>{% endfor %}</select>
-  <input name="volume" type="number" placeholder="Volume" style="width:6em">
-  <select name="kind"><option value="">Type</option>{% for k in KINDS %}<option>{{ k }}</option>{% endfor %}</select>
-  <input name="tags" placeholder="Add tags">
-  <button class="btn">Apply</button>
-  <span class="sep">|</span>
-  <button name="job" value="ocr" title="Queue OCR for the selected issues">OCR</button>
-  <button name="job" value="ocr+summary" title="Queue OCR, then an LLM summary">OCR + summary</button>
-  <button name="revert" value="1" onclick="return confirm('Remove all manual edits from the selected issues?')">Revert edits</button>
-</form>
+{% include "_bulk_form.html" %}
 
 <form class="viewbar" method="get" action="/series/{{ series.id }}">
   <input type="search" name="q" value="{{ view.q }}" placeholder="Filter issues…">
@@ -117,43 +104,8 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ asset('progress.js') }}"></script>
+<script src="{{ asset('select.js') }}"></script>
 <script>
 document.querySelectorAll('.viewbar select').forEach(e => e.onchange = () => e.form.submit());
-const bulk = document.getElementById('bulk');
-const sel = new Set();
-let selecting = false;
-function refresh() {
-  document.getElementById('selcount').textContent = sel.size;
-  bulk.querySelectorAll('input[name=id]').forEach(e => e.remove());
-  sel.forEach(id => { const i = document.createElement('input'); i.type = 'hidden'; i.name = 'id'; i.value = id; bulk.append(i); });
-  document.querySelectorAll('.card[data-id]').forEach(c => c.classList.toggle('sel', sel.has(c.dataset.id)));
-}
-document.getElementById('selmode').onclick = e => {
-  selecting = !selecting;
-  bulk.hidden = !selecting;
-  document.body.classList.toggle('selecting', selecting);
-  e.target.textContent = selecting ? 'Done' : 'Select';
-  if (!selecting) { sel.clear(); refresh(); }
-};
-document.getElementById('selall').onclick = () => {
-  const cards = [...document.querySelectorAll('.card[data-id]')];
-  const all = cards.every(c => sel.has(c.dataset.id));
-  cards.forEach(c => all ? sel.delete(c.dataset.id) : sel.add(c.dataset.id));
-  refresh();
-};
-let last = null;
-document.addEventListener('click', e => {
-  const c = e.target.closest('.card[data-id]');
-  if (!selecting || !c) return;
-  e.preventDefault();
-  const cards = [...document.querySelectorAll('.card[data-id]')];
-  if (e.shiftKey && last) {  // shift-click selects a range
-    const [a, b] = [cards.indexOf(last), cards.indexOf(c)].sort((x, y) => x - y);
-    cards.slice(a, b + 1).forEach(x => sel.add(x.dataset.id));
-  } else if (sel.has(c.dataset.id)) sel.delete(c.dataset.id); else sel.add(c.dataset.id);
-  last = c;
-  refresh();
-});
-bulk.addEventListener('submit', e => { if (!sel.size) e.preventDefault(); });
 </script>
 {% endblock %}

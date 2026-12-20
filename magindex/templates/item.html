@@ -2,12 +2,12 @@
 {% block title %}{{ item.title }} · magazine-index{% endblock %}
 {% block content %}
 <div class="bar">
-  <a href="/series/{{ series.id }}" class="muted">← {{ series.name }}</a>
+  <a href="{{ back_url }}" class="muted">← {{ series.name }}{% if folder %} / {{ folder }}{% endif %}</a>
 </div>
 <div class="item">
   <a href="/read/{{ item.id }}"><img class="bigcover" src="{{ cover_url(item.id) }}" alt=""></a>
   <div class="itemmain">
-    <h1>{{ series.name }}{% if item.issue %} #{{ item.issue }}{% endif %}{% if item.date_label %} <span class="muted">· {{ item.date_label }}</span>{% endif %}</h1>
+    <h1>{% if folder is not none %}{{ item.title }}{% else %}{{ series.name }}{% if item.issue %} #{{ item.issue }}{% endif %}{% endif %}{% if item.date_label %} <span class="muted">· {{ item.date_label }}</span>{% endif %}</h1>
     {% if item.cover_story %}<p class="story">{{ item.cover_story }}</p>{% endif %}
     {% set lines = item.cover_lines|fromjson %}
     {% if lines %}<ul class="coverlines">{% for l in lines %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
@@ -42,8 +42,8 @@
 
     <p class="actions">
       <a class="btn" id="read" href="/read/{{ item.id }}">Read</a>
-      {% if prev_id %}<a class="btn ghost" href="/item/{{ prev_id }}" title="←">← Previous issue</a>{% endif %}
-      {% if next_id %}<a class="btn ghost" href="/item/{{ next_id }}" title="→">Next issue →</a>{% endif %}
+      {% if prev_id %}<a class="btn ghost" href="/item/{{ prev_id }}" title="←">← Previous{{ " issue" if folder is none }}</a>{% endif %}
+      {% if next_id %}<a class="btn ghost" href="/item/{{ next_id }}" title="→">Next{{ " issue" if folder is none }} →</a>{% endif %}
     </p>
 
     {% if summary %}
@@ -150,7 +150,7 @@ document.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.target.matches('input, textarea, select, button, summary')) return;
   const go = {ArrowLeft: {{ ('/item/%d' % prev_id if prev_id else none)|tojson }},
               ArrowRight: {{ ('/item/%d' % next_id if next_id else none)|tojson }},
-              Escape: "/series/{{ series.id }}"}[e.key];
+              Escape: {{ back_url|tojson }}}[e.key];
   if (go) { e.preventDefault(); location.href = go; }
   else if ((e.key === 'Enter' && e.target === document.body) || e.key === 'r' || e.key === 'R') location.href = document.getElementById('read').href;
 });

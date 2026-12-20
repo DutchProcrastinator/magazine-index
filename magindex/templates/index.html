@@ -3,7 +3,7 @@
 {% block content %}
 <div class="bar">
   <h1>{{ lib.name }}</h1>
-  <span class="muted">{{ groups.values()|map('length')|sum }} series · {{ total }} issues</span>
+  <span class="muted">{{ groups.values()|map('length')|sum }} series · {{ total }} {{ 'items' if lib.kind == 'books' else 'issues' }}</span>
   <input id="filter" placeholder="Filter series…" autofocus>
 </div>
 {% if not groups %}
@@ -17,7 +17,7 @@
     <a class="card" href="/series/{{ s.id }}" data-name="{{ s.name|lower }}">
       <img loading="lazy" src="{{ cover_url(s.cover) }}" alt="">
       <span class="t">{{ s.name }}</span>
-      <span class="s">{{ s.n }} issue{{ 's' if s.n != 1 }}{% if s.y0 %} · {{ s.y0 }}{% if s.y1 != s.y0 %}–{{ s.y1 }}{% endif %}{% endif %}</span>
+      <span class="s">{{ s.n }} {{ 'item' if lib.kind == 'books' else 'issue' }}{{ 's' if s.n != 1 }}{% if s.y0 %} · {{ s.y0 }}{% if s.y1 != s.y0 %}–{{ s.y1 }}{% endif %}{% endif %}</span>
     </a>
   {% endfor %}
   </div>

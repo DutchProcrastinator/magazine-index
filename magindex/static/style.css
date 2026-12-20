@@ -116,3 +116,7 @@ ul.texthits li { margin:0 0 .7rem; }
 .snip { color:var(--muted); font-size:.9rem; }
 .snip mark { background:var(--accent); color:#000; }
 h3.extras { font-size:.95rem; margin:1.1rem 0 .5rem; color:var(--muted, #888); font-weight:600; }
+.st-running { color:#7fc8ff; }
+.st-error { color:#ff8a80; }
+.st-cancelled { color:var(--muted); }
+.bulk .sep { color:var(--muted); }

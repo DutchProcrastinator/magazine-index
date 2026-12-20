@@ -99,6 +99,19 @@ CREATE TABLE IF NOT EXISTS item_summary (
     model TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- OCR / summary queue (magindex/jobs.py).
+CREATE TABLE IF NOT EXISTS job (
+    id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,             -- ocr | summary
+    force INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'queued',  -- queued | running | done | error | cancelled
+    error TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    started_at TEXT,
+    finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS job_status ON job(kind, status);
 CREATE TABLE IF NOT EXISTS scan_log (
     id INTEGER PRIMARY KEY,
     library_id INTEGER,

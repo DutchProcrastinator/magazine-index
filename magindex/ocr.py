@@ -2,7 +2,7 @@
 
 Run for chosen items only (DECISIONS 2026-12-19):
   python -m magindex.ocr ITEM_ID [ITEM_ID ...] [--force]
-or from the issue page ("OCR this issue"), which runs `run()` in a background thread.
+or from the app, which queues jobs (magindex/jobs.py) that run one at a time.
 Pages come from pages.get_page (PDFs rendered at 1800 px, low pdfium priority so the reader
 goes first). Tesseract runs single-threaded per page, WORKERS pages at a time.
 """
@@ -11,7 +11,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -22,7 +21,6 @@ WORKERS = int(os.environ.get("MAGINDEX_OCR_WORKERS", "3"))
 LANGS = {"dutch": "nld+eng", "nl": "nld+eng"}  # series.language (lowercased) -> tesseract; default eng
 
 _running: dict[int, dict] = {}  # item_id -> live progress
-_lock = threading.Lock()
 
 
 def lang_for(con, item) -> str:
@@ -83,25 +81,6 @@ def status(con, item_id) -> dict | None:
         return dict(live)
     row = con.execute("SELECT * FROM item_ocr WHERE item_id=?", (item_id,)).fetchone()
     return dict(row) if row else None
-
-
-def start(item_id, force=False) -> bool:
-    """Start OCR in a background thread; False if it is already running."""
-    with _lock:
-        if item_id in _running:
-            return False
-        _running[item_id] = {"item_id": item_id, "status": "running", "pages_done": 0, "page_count": None}
-    threading.Thread(target=_thread, args=(item_id, force), daemon=True).start()
-    return True
-
-
-def _thread(item_id, force):
-    try:
-        run(item_id, force)
-    except Exception as e:  # noqa: BLE001 - logged in item_ocr
-        print(f"OCR {item_id} failed: {e}", file=sys.stderr)
-    finally:
-        _running.pop(item_id, None)
 
 
 def run(item_id, force=False, log=None) -> dict:

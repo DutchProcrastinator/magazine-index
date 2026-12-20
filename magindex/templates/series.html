@@ -80,6 +80,9 @@
   <select name="kind"><option value="">Type</option>{% for k in KINDS %}<option>{{ k }}</option>{% endfor %}</select>
   <input name="tags" placeholder="Add tags">
   <button class="btn">Apply</button>
+  <span class="sep">|</span>
+  <button name="job" value="ocr" title="Queue OCR for the selected issues">OCR</button>
+  <button name="job" value="ocr+summary" title="Queue OCR, then an LLM summary">OCR + summary</button>
   <button name="revert" value="1" onclick="return confirm('Remove all manual edits from the selected issues?')">Revert edits</button>
 </form>
 

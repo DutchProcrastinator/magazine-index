@@ -1,9 +1,9 @@
 [Unit]
-Description=Daily magazine-index incremental scan
+Description=Hourly magazine-index incremental scan
 
 [Timer]
-OnCalendar=*-*-* 13:00
-RandomizedDelaySec=15m
+OnCalendar=hourly
+RandomizedDelaySec=5m
 Persistent=true
 
 [Install]

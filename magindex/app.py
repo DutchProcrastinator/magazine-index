@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db, meta, ocr, pages, scan, wiki
+from . import db, jobs, meta, ocr, pages, scan, wiki
 
 HERE = Path(__file__).parent
 MONTH_NAMES = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -67,6 +67,12 @@ templates.env.filters["size"] = human_size
 
 db.init()
 _local = threading.local()
+
+
+@app.on_event("startup")
+def _start_jobs():
+    if os.environ.get("MAGINDEX_NO_RUNNER") != "1":
+        jobs.start_runner()
 
 
 def con():
@@ -190,6 +196,7 @@ def item_page(request: Request, item_id: int):
     summ = con().execute("SELECT * FROM item_summary WHERE item_id=?", (item_id,)).fetchone()
     return render(request, "item.html", item=item, series=s, prev_id=prev_id, next_id=next_id,
                   eff=eff, auto=auto, manual=manual, sugg=sugg, ocr=ocr.status(con(), item_id),
+                  pending=jobs.pending(con(), item_id), job_sig=_job_sig(item_id),
                   summary=json.loads(summ["data"]) if summ else None, summary_row=summ,
                   sugg_data=json.loads(sugg["data"]) if sugg else None,
                   conflict=json.loads(sugg["conflict"]) if sugg and sugg["conflict"] else [])
@@ -267,6 +274,12 @@ def item_suggestion(request: Request, item_id: int, field: str = Form(...), acti
 async def items_bulk(request: Request):
     form = await request.form()
     ids = [int(i) for i in form.getlist("id")]
+    if form.get("job") in ("ocr", "ocr+summary", "summary"):
+        if form["job"] != "summary":
+            jobs.enqueue(con(), ids, "ocr")
+        if form["job"] != "ocr":
+            jobs.enqueue(con(), ids, "summary")
+        return RedirectResponse("/jobs", status_code=303)
     for item_id in ids:
         if form.get("revert"):
             meta.clear_edits(con(), item_id)
@@ -441,10 +454,63 @@ async def vision_result(request: Request):
 # ---------- OCR & summaries ----------
 
 @app.post("/item/{item_id}/ocr")
-def item_ocr(request: Request, item_id: int, force: int = Form(0)):
-    item_path(item_or_404(item_id))  # 404/410 before starting
-    ocr.start(item_id, bool(force))
+def item_ocr(request: Request, item_id: int, force: int = Form(0), summary: int = Form(0)):
+    item_path(item_or_404(item_id))  # 404/410 before queueing
+    jobs.enqueue(con(), [item_id], "ocr", bool(force))
+    if summary:
+        jobs.enqueue(con(), [item_id], "summary", bool(force))
     return back(request, f"/item/{item_id}")
+
+
+@app.post("/item/{item_id}/summary")
+def item_summary(request: Request, item_id: int, force: int = Form(0)):
+    item_or_404(item_id)
+    jobs.enqueue(con(), [item_id], "summary", bool(force))
+    return back(request, f"/item/{item_id}")
+
+
+def _job_sig(item_id):
+    st = ocr.status(con(), item_id) or {}
+    pend = jobs.pending(con(), item_id)
+    return "|".join([st.get("status") or ""] + [f"{k}:{v['status']}" for k, v in sorted(pend.items())])
+
+
+@app.get("/api/jobs/item/{item_id}")
+def item_jobs(item_id: int):
+    return {"sig": _job_sig(item_id), "ocr": ocr.status(con(), item_id)}
+
+
+@app.get("/jobs")
+def jobs_page(request: Request):
+    jobs.fail_orphan_summaries(con())
+    return render(request, "jobs.html", jobs=jobs.listing(con(), 200))
+
+
+@app.post("/jobs/{job_id}/cancel")
+def job_cancel(request: Request, job_id: int):
+    jobs.cancel(con(), job_id)
+    return back(request, "/jobs")
+
+
+@app.get("/api/jobs/summary/next")
+def summary_next():
+    """Claim the next summary job (worker/summarize.py --queue); {} when there is none."""
+    jobs.fail_orphan_summaries(con())
+    job = jobs.claim_summary(con())
+    return {"job": job["id"], "item_id": job["item_id"], "force": job["force"]} if job else {}
+
+
+@app.post("/api/jobs/{job_id}/done")
+def job_done(job_id: int):
+    jobs.finish(con(), job_id)
+    return {"ok": 1}
+
+
+@app.post("/api/jobs/{job_id}/error")
+async def job_error(request: Request, job_id: int):
+    body = await request.json()
+    jobs.summary_failed(con(), job_id, body.get("error"))
+    return {"ok": 1}
 
 
 @app.get("/api/ocr/{item_id}")
@@ -484,6 +550,7 @@ async def api_summary(request: Request, item_id: int):
                   " SET data=excluded.data, model=excluded.model, created_at=datetime('now')",
                   (item_id, json.dumps(body["data"], ensure_ascii=False), body.get("model")))
     con().commit()
+    jobs.summary_done(con(), item_id)
     return {"stored": 1}
 
 

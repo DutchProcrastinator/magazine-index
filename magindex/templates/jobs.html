@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Jobs · magazine-index{% endblock %}
+{% block content %}
+<div class="bar">
+  <h1>Jobs</h1>
+  {% set q = jobs|selectattr('status', 'equalto', 'queued')|list %}
+  <span class="muted">{{ q|selectattr('kind', 'equalto', 'ocr')|list|length }} OCR and {{ q|selectattr('kind', 'equalto', 'summary')|list|length }} summaries queued</span>
+</div>
+<p class="muted small">OCR runs in the app, one issue at a time. Summaries are written by the worker on the small scripts host once an issue's OCR is done.
+Queue several issues with Select on a series page.</p>
+{% if jobs %}
+<table class="gaps">
+  <tr><th>Issue</th><th>Job</th><th>Status</th><th>Queued</th><th>Finished</th><th></th></tr>
+  {% for j in jobs %}
+  <tr>
+    <td><a href="/item/{{ j.item_id }}">{{ j.series }}{% if j.issue %} #{{ j.issue }}{% endif %}</a>{% if j.date_label %} <span class="muted">· {{ j.date_label }}</span>{% endif %}</td>
+    <td>{{ 'OCR' if j.kind == 'ocr' else 'summary' }}{% if j.force %} <span class="muted">(redo)</span>{% endif %}</td>
+    <td class="st-{{ j.status }}">{{ j.status }}
+      {%- if j.status == 'running' and j.kind == 'ocr' and j.page_count %} · {{ j.pages_done }}/{{ j.page_count }} pages{% endif %}
+      {%- if j.error %} <span class="muted small">{{ j.error }}</span>{% endif %}</td>
+    <td class="muted">{{ j.created_local[5:16] }}</td>
+    <td class="muted">{{ (j.finished_local or '')[5:16] }}</td>
+    <td>{% if j.status == 'queued' %}<form method="post" action="/jobs/{{ j.id }}/cancel" class="inline"><button>Cancel</button></form>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}<p class="muted">No jobs yet.</p>{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if jobs|selectattr('status', 'in', ['queued', 'running'])|list %}<script>setTimeout(() => location.reload(), 10000);</script>{% endif %}
+{% endblock %}

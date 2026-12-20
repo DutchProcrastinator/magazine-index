@@ -3,8 +3,9 @@
 
 Runs on the small scripts host (192.168.0.42) next to cover_vision.py, using homelab-bot's bin/llm.py.
 Usage: summarize.py ITEM_ID [ITEM_ID ...] [--force]
+       summarize.py --queue   (service mode: claims summary jobs queued in the app, polls every SUMMARY_POLL s)
 Env: MAGINDEX_URL (http://192.168.0.44:8080), LLM_DIR (/opt/homelab-bot/bin), SUMMARY_ORDER (codex),
-     SUMMARY_TIMEOUT (900 s). Stdlib only.
+     SUMMARY_TIMEOUT (900 s), SUMMARY_POLL (60 s). Stdlib only.
 """
 import json
 import os
@@ -20,6 +21,7 @@ from llm import llm  # noqa: E402
 
 ORDER = os.environ.get("SUMMARY_ORDER", "codex")
 TIMEOUT = int(os.environ.get("SUMMARY_TIMEOUT", "900"))
+POLL = int(os.environ.get("SUMMARY_POLL", "60"))
 
 PROMPT = """The input (stdin) is the OCR text of one issue of a video game / computer magazine: {title}.
 Pages are marked "=== Page N ===" (N = page number in the scan). OCR errors and ad copy are expected.
@@ -52,32 +54,63 @@ def parse(text):
 
 
 def summarize(item_id, force=False):
+    """Summarise one item; returns None on success, else the reason it was skipped/failed."""
     info = json.loads(http(f"/api/text/{item_id}?info=1"))
     if info["has_summary"] and not force:
         print(f"{item_id}: already summarised (use --force)")
-        return
+        return None
     if not info["pages"]:
-        print(f"{item_id}: no OCR text yet")
-        return
+        return "no OCR text yet"
     text = http(f"/api/text/{item_id}").decode()
     t0 = time.time()
     answer = llm(PROMPT.format(title=info["title"]), text, timeout=TIMEOUT, order=ORDER)
     data = parse(answer)
     if not data:
-        print(f"{item_id}: no usable answer after {time.time() - t0:.0f} s: {answer[:300]!r}")
-        return
+        return f"no usable answer after {time.time() - t0:.0f} s: {answer[:300]!r}"
     http(f"/api/summary/{item_id}", {"data": data, "model": ORDER.split(",")[0]})
-    print(f"{item_id}: {len(text)} chars in, {len(data.get('contents') or [])} contents entries, {time.time() - t0:.0f} s")
+    print(f"{item_id}: {len(text)} chars in, {len(data.get('contents') or [])} contents entries, {time.time() - t0:.0f} s",
+          flush=True)
+    return None
+
+
+def queue_loop():
+    while True:
+        try:
+            job = json.loads(http("/api/jobs/summary/next"))
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            print(f"queue: {e}", flush=True)
+            time.sleep(POLL)
+            continue
+        if not job:
+            time.sleep(POLL)
+            continue
+        try:
+            err = summarize(job["item_id"], bool(job.get("force")))
+        except Exception as e:  # noqa: BLE001 - reported on the job
+            err = repr(e)
+        if err:
+            print(f"{job['item_id']}: {err}", flush=True)
+            try:
+                http(f"/api/jobs/{job['job']}/error", {"error": err[:500]})
+            except (urllib.error.URLError, OSError) as e:
+                print(f"queue: could not report error: {e}", flush=True)
+        else:  # already summarised: the summary POST was skipped, so close the job explicitly
+            http(f"/api/jobs/{job['job']}/done", {})
 
 
 def main(argv):
+    if "--queue" in argv:
+        queue_loop()
+        return
     force = "--force" in argv
     ids = [int(a) for a in argv if a.isdigit()]
     if not ids:
         sys.exit(__doc__)
     for i in ids:
         try:
-            summarize(i, force)
+            err = summarize(i, force)
+            if err:
+                print(f"{i}: {err}")
         except urllib.error.URLError as e:
             print(f"{i}: {e}")
 

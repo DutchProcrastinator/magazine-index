@@ -20,3 +20,8 @@
 - 2026-12-20: Item type (special/annual/supplement) is guessed from folder and file names, for the magazine layout only. Title words count only for files without an issue number, since some magazines carry "Guide" or "Codebook" in their name.
 - 2026-12-20: High-res cover reads (page 0 at 1400 px) replace the thumbnail read for chosen items instead of adding a second source, so `/review` and the metadata layers stay as they are. They read PU's printed dates correctly, so for PU a high-res printed date beats the position-based month. The prompt keeps per-volume numbers ("Nummer 08 · Jaargang 13") out of `issue`.
 - 2026-12-20: Specials, annuals and supplements carry their own titles, so a cover title that differs from the series name is not a conflict for them.
+- 2026-12-20: OCR and summaries go through a persistent job queue in the app DB. OCR runs inside the app, one item at a time, because it reads the library and is CPU-heavy. Summary jobs stay on the small scripts host, where the LLM logins live: that host polls the app and claims them only once the item's OCR is done.
+- 2026-12-20: The incremental scan runs hourly instead of daily: when nothing has changed it takes about 2 s.
+- 2026-12-20: Books libraries are browsed by folder (series = top folder) and sorted by title; magazine-style series/year grouping doesn't fit guides and RPG books.
+- 2026-12-20: Genres live on the series as a comma-separated list, with a suggested vocabulary (platform + type) rather than a fixed enum, so new values need no code change.
+- 2026-12-20: OPDS has no authentication, like the rest of the app (LAN use). PSE stream links reuse `/page/{id}/{n}`.

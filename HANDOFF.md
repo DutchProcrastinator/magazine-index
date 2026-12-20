@@ -1,28 +1,26 @@
 # Handoff
 
-## Completed (2026-12-20)
-- Small-task batch:
-  - EDGE 066 cbz → `EDGE/1998` (Christmas 1998).
-  - PC Gamer UK 2011-03 was a 41-page partial of US #211: moved, then deleted.
-  - PU #500–502 confirmed as specials.
-- `magazine-scan.timer` on LXC 305 (daily 13:00: scan + thumbs for new items) and an empty-mount
-  guard in `scan_library` (`magindex/scan.py`, `deploy/magazine-scan.*`, `deploy/deploy.sh`,
-  `tests/test_scan.py`).
-- Series page groups specials/annuals/supplements after regular issues
-  (`magindex/templates/series.html`, `magindex/app.py` `EXTRA_KINDS`, `static/style.css`).
-- Unreadable items fixed:
-  - GamePro 073 zip unpacked into an original and a "Digitally Restored" .cbz.
-  - UGP 98 solid RAR repacked as .cbz (`unrar` installed on the LXC).
-  - Originals deleted with the user's OK and logged in `sort-deletes.tsv`.
-  - The Prima Guides 2009 zip holds only index lists and was left as is (its cover keeps failing, harmless).
-- Earlier today: OCR + summaries (EDGE #6, PU #58, GMR #6), dedupe, high-res cover reads,
-  metadata passes, cover URL versioning, reader zoom, arrow-key browsing.
+## Completed (2026-12-20, evening)
+- Scan timer runs hourly (`deploy/magazine-scan.timer`).
+- OCR/summary job queue (`magindex/jobs.py`, `job` table):
+  - `/jobs` page.
+  - Select → OCR / OCR + summary on the series page; buttons on the issue page.
+  - `magazine-summary.service` on 192.168.0.42 claims summary jobs.
+  - Tested end to end on Arcade Express #13 (OCR 8 s, summary 16 s).
+- Books libraries: folder browser (`folder.html`, `_book_card.html`); select/bulk bar shared via `_bulk_form.html` + `static/select.js`.
+- Reader buffering: `/api/warm/{id}` pre-renders the whole PDF (154 pages in under 30 s); client prefetches 12 pages ahead.
+- Genres:
+  - Edit, bulk add/remove, filter chips and sort on the title overview, series hits in search.
+  - 257 series pre-filled (`scripts/set_genres.py`).
+- Fixed: `.card[hidden]` didn't hide (the title filter never worked).
+- OPDS 1.2 + PSE at `/opds` (feeds validated with an XML parser); download button on the issue page.
+- Wikipedia details for series with 15+ issues (`scripts/wiki_fill.py`, overrides in `scripts/wiki_map.tsv`).
 
 ## Current State
-- 25 tests pass; everything is committed, pushed and deployed.
-- GamePro #73 and EDGE #66 now each have two versions (still listed as duplicates to pick by hand).
-- Google Drive backup resumes with the 03:00 run; don't run disk-heavy jobs while it uploads.
+- 29 tests pass. Everything is deployed and pushed.
+- OPDS hasn't been tried in a real reader app yet (needs the user's phone/tablet).
 
 ## Next Step
-1. OCR queue / multi-select so only one OCR runs at a time: `magindex/ocr.py`, `magindex/app.py`.
-2. After 13:00 tomorrow check the first timer run: `journalctl -u magazine-scan` on LXC 305.
+1. Try `/opds` in a reader app (Panels/Chunky/Mihon). Check that PSE streaming works there.
+2. Same-number items that are different magazines (Game Players, PLAY UK/US, …): split them into their own folders. This is a library move: log it in `sort-moves.tsv`.
+3. The 13 duplicate issues: prepare a side-by-side comparison for the user to pick from.

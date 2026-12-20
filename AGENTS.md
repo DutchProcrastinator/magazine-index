@@ -26,14 +26,16 @@ Organise and search a personal library of PC/video game magazines (CBZ/CBR/PDF).
 - Service on LXC 305: `magazine-index` (systemd, user `magindex`, port 8080); code `/opt/magazine-index`, DB `/var/lib/magazine-index`, cache `/var/cache/magazine-index`.
 - Deploy: `deploy/deploy.sh`. Tests: `python3 -m pytest -q tests`. Browser-test at `http://192.168.0.44:8080` (not the public domain).
 - Templates link JS/CSS via `{{ asset('file') }}` and covers via `{{ cover_url(id) }}` (mtime-versioned URLs), never bare `/static/...` or `/cover/...` paths.
-- `magazine-scan.timer` (daily 13:00) runs the incremental scan, then `--thumbs` for new items; log: `journalctl -u magazine-scan`. `unrar` is installed on the LXC for solid RARs (the app's libarchive can't read them; repack those as CBZ).
+- `magazine-scan.timer` (hourly) runs the incremental scan, then `--thumbs` for new items; log: `journalctl -u magazine-scan`. `unrar` is installed on the LXC for solid RARs (the app's libarchive can't read them; repack those as CBZ).
 - Scanner on LXC (as `magindex`, with `MAGINDEX_DATA`/`MAGINDEX_CACHE` set): `.venv/bin/python -m magindex.scan [--reparse|--thumbs]`. `--thumbs` resumes (skips existing thumbs) and logs per item with ETA; run it with `PYTHONUNBUFFERED=1`, log to `/tmp/thumbs.log`.
 - The Google Drive backup has priority on the library disk: don't run disk-heavy jobs (thumbs, OCR) while it uploads unless the user says so.
 - pdfium isn't thread-safe: use `pages._pdfium(urgent)`. Reader requests must keep priority over cover rendering.
 - Metadata layers (`magindex/meta.py`): manual edit (`item_edit`) > filename parse > cover suggestion (`suggestion`, source `cover`). `item` holds effective values; call `meta.apply()` after changing any layer. Series metadata lives on `series` (kept when empty).
 - Cover vision worker: `worker/cover_vision.py` on `root@192.168.0.42` as `magazine-vision.service` (`deploy/deploy-vision.sh`), uses `/opt/homelab-bot/bin/llm.py` (codex). Cover year/month only count if the quoted printed date contains them.
-- OCR: `magindex/ocr.py` (Tesseract → `page_text` + FTS5 `page_fts`, status in `item_ocr`); never `INSERT OR REPLACE` into `page_text` (skips the FTS delete trigger). Summaries: `worker/summarize.py` on 192.168.0.42 (copied to `/opt/magazine-vision/`) → `item_summary`.
-- Planned: OPDS 1.2 + PSE.
+- OCR: `magindex/ocr.py` (Tesseract → `page_text` + FTS5 `page_fts`, status in `item_ocr`); never `INSERT OR REPLACE` into `page_text` (skips the FTS delete trigger). OCR and summaries go through the `job` queue (`magindex/jobs.py`): OCR runs in the app one at a time; summary jobs are claimed by `magazine-summary.service` (`worker/summarize.py --queue`, `/opt/magazine-vision/` on 192.168.0.42, deployed by `deploy/deploy-vision.sh`) → `item_summary`.
+- Books libraries (`library.kind='books'`) use the folder view (`_folder_view`, `folder.html`); magazines use series → years.
+- OPDS 1.2 + PSE: `magindex/opds.py` at `/opds`; originals at `/file/{id}`.
+- Series genres: `series.genres` (comma-separated), suggested vocabulary in `db.GENRES`.
 
 ## Cold start
 - At the start of a session, read `HANDOFF.md`, `TASKS.md` and `DECISIONS.md` before exploring the codebase.

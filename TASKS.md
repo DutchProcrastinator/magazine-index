@@ -7,7 +7,7 @@
 
 ## Backup
 - [x] Daily Google Drive sync on the Proxmox host: `rclone-magazines-backup.timer` (03:00) runs `/usr/local/bin/backup-magazines-gdrive` (source: `scripts/backup-magazines-gdrive`). Syncs `! RPG`, `! Guides`, `! Magazines` to `gdrive:Backups/{RPG,Guides,Magazines}`, deleted/replaced files kept in `<folder>-old`, max 500 GB uploaded per run; skips a folder with <5 files and aborts if a sync would delete >500 files (one-run override: a number in `/etc/backup-magazines-gdrive.max-delete-once`). Log: `/var/log/rclone-magazines-backup.log`
-- [ ] Check the first full upload finished (~1.1 TB, about 3 days at 500 GB/day): log ends with `exit 0`
+- [ ] Check the first full upload finished (~1.1 TB, about 3 days at 500 GB/day): log ends with `exit 0` (not before ~2026-12-23)
 
 ## Magazine app
 - [x] Repo + README (github.com/DutchProcrastinator/magazine-index)
@@ -20,16 +20,17 @@
 - [x] 3 unreadable items (2026-12-20): GamePro 073 .zip unpacked to its two .cbz versions (original scan + "Digitally Restored" from layout files, without ads); Ultra Game Players 98 solid RAR repacked as .cbz (via `unrar` on LXC 305); Prima Guides Gathering Project 2009.zip is only the project's index lists, not a guide (left as is)
 - [x] Deleted the now-redundant originals (2026-12-20, logged in `sort-deletes.tsv`): `GamePro Issue 073 (August 1995).zip`, `Ultra Game Players Issue 98 (June 1997).cbr`, and `PC Gamer USA/2011/PC Gamer Issue 211 (March 2011) (partial).pdf` (41 of 107 pages)
 - [x] PC Gamer duplicates (`PC Gamer YYYY-MM` vs `PC Gamer Issue NNN`), found via identical cover thumbs
-- [ ] Investigate slow library disk reads (~6 MB/s, high IO pressure) on the Proxmox host
-- [ ] Books libraries (Guides, RPG): per-folder flat grid instead of series/year
+- [x] Slow library disk reads: fixed by mounting the 6TB with `ntfs3` instead of `ntfs-3g` (2026-12-20)
+- [x] Books libraries (Guides, RPG): folder browser with a flat cover grid per folder, A–Z sections, subtree search; a lone subfolder opens directly; prev/next within the folder
 - [x] Year for series without dates in filenames (CGW, Power Unlimited) via issue → date table
-- [ ] Reserve DHCP lease for 192.168.0.44 (router, user)
+- [x] Reserve DHCP lease for 192.168.0.44 (router, user)
 - [x] Metadata layer: manual edits survive rescans, series details, item edit form, bulk edit, dates from issue numbers
 - [x] Collection gaps page (`/gaps`)
 - [x] Wikipedia lookup for series details
 - [x] Cover vision worker (`magazine-vision` on 192.168.0.42, codex) + `/review` for conflicts; started 2026-12-19
 - [ ] Check the cover run: `/review` conflicts, quality of filled years (PU, CGW); tune prompt/filter if needed
-- [ ] Fill series details from Wikipedia for the main series
+- [x] Fill series details from Wikipedia for the main series (15+ issues: 34 filled, `scripts/wiki_fill.py` + `scripts/wiki_map.tsv`, empty fields only; 18 without a match, e.g. EGM2, Next Level, PSExtreme)
+- [ ] Check the pre-filled genres and Wikipedia details for smaller series; 7 series without genre (filter chip "none")
 - [x] Metadata pass 2026-12-20: PU years from jaargang, CGW #1–268 dates, PC Gamer UK/USA issue numbers, PC Zone/SCROLL/NP/NMS dates, auto type (special/annual/supplement) from names
 - [ ] Power Unlimited months for jaargang 1 and 29–32 (10 or fewer issues, no month known); 44 PU month conflicts left in `/review`
 - [x] `PC Gamer UK/2011/PC Gamer 2011-03.pdf` was a partial copy (41 pages) of US #211 (Future US imprint): moved to `PC Gamer USA/2011/... (partial).pdf`
@@ -42,12 +43,12 @@
 - [x] High-res re-read (page 0 at 1400 px, `--hires`) of items without year/issue and PU month gaps/conflicts (237 items, 2026-12-20)
 - [ ] Optional: high-res re-read of the remaining `/review` conflicts
 - [x] On-demand OCR: "OCR this issue" button / `python -m magindex.ocr` → Tesseract → FTS5 search with jump-to-page (trial: EDGE #6, 2026-12-20)
-- [ ] OCR several issues at once (multi-select / bulk edit) and a queue, so only one OCR runs at a time
+- [x] OCR queue (`job` table, `magindex/jobs.py`): one OCR at a time in the app; OCR / OCR + summary from the series page selection or the issue page; `/jobs` page with cancel
 - [x] Trial OCR + summary on a Dutch issue (PU #58, `nld+eng`) and a CBR issue (GMR #6), 2026-12-20
 - [ ] Review scores: printed as graphics (PU score boxes, GMR grade badges), so OCR and summaries miss them. Option: high-res vision read of the review pages the summary lists
-- [ ] OPDS 1.2 + PSE feed
+- [x] OPDS 1.2 + PSE feed at `/opds` (`magindex/opds.py`), OpenSearch, `/file/{id}` download
 - [x] Per-issue LLM summary from the OCR text (`worker/summarize.py`, trial on EDGE #6)
-- [ ] Summaries: trigger from the app (button / queue picked up by the worker) instead of running the worker by hand
+- [x] Summaries from the app: summary jobs claimed by `magazine-summary.service` on 192.168.0.42 (`summarize.py --queue`) once OCR is done
 - [x] Sort/filter issues on the series page (date, issue, size, pages, added, title; text/year/type filter)
 - [x] Title overview shows the cover of the latest regular issue
 - [x] Favicon for the web app
@@ -55,11 +56,11 @@
 - [ ] 13 duplicate issues left where the better scan has fewer pages (GamePro 40/53/75, Ultra Game Players 89/90/100, CGW 232/233, PC Zone 41/65, inCite 9, Electronic Fun 1, EDGE 66): pick by hand
 - [ ] Same-number items that are really different magazines: Game Players (Nintendo Guide / PC Entertainment / Sega Guide), PLAY UK vs US, Video Games vs Video Games Player, Dreamcast Magazine vs Dreamcast Monthly, PlayStation Plus vs Pro: split into their own series
 - [x] EDGE 066 cbz moved to `EDGE/1998` as Christmas 1998 (still a duplicate of the 1998 PDF, see the 13 duplicates)
-- [x] Scheduled incremental scan: `magazine-scan.timer` on LXC 305, daily 13:00 (scan + thumbs for new items, ~2 s when nothing changed); a scan that would flag >200 items and >20% of a library missing flags nothing (empty mount guard)
+- [x] Scheduled incremental scan: `magazine-scan.timer` on LXC 305, hourly (was daily 13:00) (scan + thumbs for new items, ~2 s when nothing changed); a scan that would flag >200 items and >20% of a library missing flags nothing (empty mount guard)
 - [x] Arrow keys to browse magazines: previous/next issue on the issue page and across issue boundaries in the reader, arrow-key navigation in cover grids
 - [x] Zoom in the reader (buttons, +/- keys, ctrl+wheel, pinch on touch; pan when zoomed)
-- [ ] Reader buffering: when an issue is opened, fetch/extract/render the whole issue ahead in the background (server-side cache + client prefetch of upcoming pages), at lower priority than the page being viewed
-- [ ] Genres: assign genres/categories to series (e.g. platform: PC, Nintendo, PlayStation, Sega, Xbox, multi-format, retro/8-bit, Amiga/C64; type: news/reviews, tips & cheats, official console mag, trade/industry), editable in series details and bulk edit; filter and sort by genre on the title overview and search
+- [x] Reader buffering: `POST /api/warm/{id}` on open pre-renders the whole PDF at low pdfium priority / starts RAR extraction; client prefetches 12 pages ahead one at a time
+- [x] Genres (`series.genres`, vocabulary `db.GENRES`): checkboxes in series details, Select → add/remove genre on the title overview, genre chips filter (in URL hash) + sort, series matches in search; 257 series pre-filled by `scripts/set_genres.py` (first guesses; 7 unknown small ones left empty)
 - [x] Group specials: specials, annuals and supplements shown in their own group after the regular issues (per year when sorted by date)
 
 ## Later

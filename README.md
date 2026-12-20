@@ -11,7 +11,7 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
 - The database stores only paths relative to the library root, plus a partial content hash.
   So after moving the collection to another disk or a cloud mount, you change the root and
   rescan, and moved files keep their identity.
-- Pages: title overview with the latest issue's cover; cover grid per series, grouped by year, with
+- Pages: title overview with the latest issue's cover; cover grid per series, grouped by year (specials, annuals and supplements in their own group), with
   a filter (text, year, type) and sorting by date, issue number, file size, pages, date added or
   title; an issue page; a reader in the browser with
   single or two-page view, fit to height or width, keyboard, click and swipe navigation, zoom
@@ -72,7 +72,9 @@ Default library roots are set in `magindex/db.py` on first start; change them un
 After changing the filename parser, run `python -m magindex.scan --reparse`.
 
 `deploy/deploy.sh` installs the app as a systemd service (`deploy/magazine-index.service`)
-on a host over SSH.
+on a host over SSH, plus `magazine-scan.timer`, a daily incremental scan with thumbnails for
+new items. A scan that would mark more than 200 items and 20% of a library missing marks none
+(protects against an empty mount).
 
 Environment variables: `MAGINDEX_DATA` (database dir), `MAGINDEX_CACHE` (thumbnails and page
 cache), `MAGINDEX_RAW_CACHE_MB` (extracted CBR/CB7 pages, default 6000),

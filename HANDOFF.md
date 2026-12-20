@@ -1,5 +1,15 @@
 # Handoff
 
+## Completed (2026-12-20, dedupe)
+- Deleted 863 byte-identical copies (69 GB; sampled 16 chunks per pair before deleting): PC Gamer USA/UK
+  `YYYY-MM` names (kept `Issue NNN`), Prima Guides Gathering Project 2009 (kept Calibre copies), EGM
+  guides in `! Magazines` (kept `! Guides/Strategy Guides (from Magazines)`), `EGM/Sega Force` copies.
+- Deleted 184 worse scans of the same issue (31 GB): kept the copy with the highest page resolution among
+  those with ≥93% of the max page count, then more pages; 13 unclear groups left (TASKS).
+- All logged in `! Magazines/sort-deletes.tsv`; DB rescanned (items flagged missing). Scripts: `scripts/dedupe_*.py`.
+- The Guides folder lost 656 files: the backup's `MAX_DELETE=500` will stop the Guides sync's deletes
+  until it is raised once.
+
 ## Completed (2026-12-20, later session: metadata)
 - PU: all 351 issues have a year (jaargang → year), months by position; volume from `jaargangen/<n>`.
 - CGW: dates for #1–268 (bimonthly vols 1–5 as whole numbers #1–24, monthly from #43); fixed 6 wrong cover-read years.

@@ -18,7 +18,7 @@
 - [x] Thumbnails for the whole library (2026-12-20, ~0.5 s/item on ntfs3); credit pages (RetroMags) and the PC Gamer opening ad are skipped as covers
 - [x] Calibre Strategy Guide Project: 1,922 single-PDF zips unpacked to PDFs, zips deleted; Nintendo Power: 53 duplicate .cbr copies deleted
 - [ ] 3 unreadable items: GamePro 073 .zip (holds two .cbz versions), Ultra Game Players 98 .cbr (solid RAR, needs unrar), Prima Guides Gathering Project 2009.zip (bundle)
-- [ ] PC Gamer duplicates (`PC Gamer YYYY-MM` vs `PC Gamer Issue NNN`), found via identical cover thumbs
+- [x] PC Gamer duplicates (`PC Gamer YYYY-MM` vs `PC Gamer Issue NNN`), found via identical cover thumbs
 - [ ] Investigate slow library disk reads (~6 MB/s, high IO pressure) on the Proxmox host
 - [ ] Books libraries (Guides, RPG): per-folder flat grid instead of series/year
 - [x] Year for series without dates in filenames (CGW, Power Unlimited) via issue → date table
@@ -35,7 +35,7 @@
 - [ ] Power Unlimited jaargang 32 is numbered 500–502: check what these are (gaps page now reports 349–499 missing)
 - [x] Nintendo Power Flash/Advance/Gaming Super Stars and Gear and Stuff marked special (their #1–9 no longer count as dupes)
 - [x] Nintendo Power: 53 issues (#71, #89–168) existed twice as different scans; the smaller copy of each was deleted (2026-12-20, logged in `sort-deletes.tsv`)
-- [ ] PC Gamer USA has two copies of many months (`PC Gamer YYYY-MM` and `PC Gamer Issue NNN (...)`): check for duplicates
+- [x] PC Gamer USA has two copies of many months (`PC Gamer YYYY-MM` and `PC Gamer Issue NNN (...)`): check for duplicates
 - [ ] Remaining no-year regulars: Total 64 (5), Sega XS 19, Team Sega Newsletter 6, a few one-offs; Total Gamer (Canada) has no issue numbers
 - [x] Derive dates for CGW and Power Unlimited (scripts `fix_dates.py`, `derive_pu_dates.py`, 2026-12-20)
 - [x] High-res re-read (page 0 at 1400 px, `--hires`) of items without year/issue and PU month gaps/conflicts (237 items, 2026-12-20)
@@ -46,6 +46,10 @@
 - [x] Sort/filter issues on the series page (date, issue, size, pages, added, title; text/year/type filter)
 - [x] Title overview shows the cover of the latest regular issue
 - [x] Favicon for the web app
+- [x] Dedupe 2026-12-20: 863 byte-identical copies and 184 worse scans deleted (`scripts/dedupe_*.py`, logged in sort-deletes.tsv)
+- [ ] 13 duplicate issues left where the better scan has fewer pages (GamePro 40/53/75, Ultra Game Players 89/90/100, CGW 232/233, PC Zone 41/65, inCite 9, Electronic Fun 1, EDGE 66): pick by hand
+- [ ] Same-number items that are really different magazines: Game Players (Nintendo Guide / PC Entertainment / Sega Guide), PLAY UK vs US, Video Games vs Video Games Player, Dreamcast Magazine vs Dreamcast Monthly, PlayStation Plus vs Pro: split into their own series
+- [ ] EDGE 066 cbz sits in `EDGE/1997` labelled Christmas 1997; it is Christmas 1998
 - [ ] Scheduled incremental scan (hourly or daily systemd timer on LXC 305) to pick up new, changed, moved and removed files
 - [x] Arrow keys to browse magazines: previous/next issue on the issue page and across issue boundaries in the reader, arrow-key navigation in cover grids
 - [x] Zoom in the reader (buttons, +/- keys, ctrl+wheel, pinch on touch; pan when zoomed)

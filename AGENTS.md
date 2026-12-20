@@ -25,7 +25,7 @@ Organise and search a personal library of PC/video game magazines (CBZ/CBR/PDF).
 - Python 3.14 + FastAPI/Jinja + plain JS, SQLite (WAL). Package `magindex/` (parse, scan, pages, app).
 - Service on LXC 305: `magazine-index` (systemd, user `magindex`, port 8080); code `/opt/magazine-index`, DB `/var/lib/magazine-index`, cache `/var/cache/magazine-index`.
 - Deploy: `deploy/deploy.sh`. Tests: `python3 -m pytest -q tests`. Browser-test at `http://192.168.0.44:8080` (not the public domain).
-- Templates link JS/CSS via `{{ asset('file') }}` (mtime-versioned URL), never a bare `/static/...` path.
+- Templates link JS/CSS via `{{ asset('file') }}` and covers via `{{ cover_url(id) }}` (mtime-versioned URLs), never bare `/static/...` or `/cover/...` paths.
 - Scanner on LXC (as `magindex`, with `MAGINDEX_DATA`/`MAGINDEX_CACHE` set): `.venv/bin/python -m magindex.scan [--reparse|--thumbs]`. `--thumbs` resumes (skips existing thumbs) and logs per item with ETA; run it with `PYTHONUNBUFFERED=1`, log to `/tmp/thumbs.log`.
 - The Google Drive backup has priority on the library disk: don't run disk-heavy jobs (thumbs, OCR) while it uploads unless the user says so.
 - pdfium isn't thread-safe: use `pages._pdfium(urgent)`. Reader requests must keep priority over cover rendering.

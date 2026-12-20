@@ -7,6 +7,7 @@ Pages come from pages.get_page (PDFs rendered at 1800 px, low pdfium priority so
 goes first). Tesseract runs single-threaded per page, WORKERS pages at a time.
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -18,7 +19,7 @@ from pathlib import Path
 from . import db, pages
 
 WORKERS = int(os.environ.get("MAGINDEX_OCR_WORKERS", "3"))
-LANGS = {"nl": "nld+eng"}  # series.language -> tesseract languages; default eng
+LANGS = {"dutch": "nld+eng", "nl": "nld+eng"}  # series.language (lowercased) -> tesseract; default eng
 
 _running: dict[int, dict] = {}  # item_id -> live progress
 _lock = threading.Lock()
@@ -57,7 +58,8 @@ def ocr_page(item, path, n, lang) -> str:
 
 
 def clean(text: str) -> str:
-    """Drop lines without a single real word (scan noise, ruled lines) and collapse blank runs."""
+    """Drop lines without a single real word (scan noise, ruled lines), collapse blank runs and
+    rejoin words hyphenated across lines ("be-\nkijken" -> "bekijken\n") so search finds them."""
     out, blank = [], False
     for line in text.splitlines():
         line = line.rstrip()
@@ -68,7 +70,11 @@ def clean(text: str) -> str:
             continue
         out.append(line)
         blank = False
-    return "\n".join(out).strip()
+    return HYPHEN.sub(r"\1\2\n", "\n".join(out).strip())
+
+
+# lowercase letter, hyphen at line end, lowercase continuation: move the rest of the word up
+HYPHEN = re.compile(r"([a-zà-ÿ])[-¬]\n([a-zà-ÿ][^\s]*) ?")
 
 
 def status(con, item_id) -> dict | None:

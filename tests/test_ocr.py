@@ -22,3 +22,19 @@ def test_fts_search_and_reocr(tmp_path, monkeypatch):
     con.commit()
     assert ocr.search(con, "jaguar") == []
     assert ocr.full_text(con, 1) == ""
+
+
+def test_lang_for_dutch_series(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.sqlite")
+    db.init()
+    con = db.connect()
+    con.execute("INSERT INTO series (library_id, name, language) VALUES (1, 'Power Unlimited', 'Dutch')")
+    con.execute("INSERT INTO series (library_id, name, language) VALUES (1, 'EDGE', 'English')")
+    assert ocr.lang_for(con, {"series_id": 1}) == "nld+eng"
+    assert ocr.lang_for(con, {"series_id": 2}) == "eng"
+
+
+def test_clean_rejoins_hyphenated_words():
+    assert ocr.clean("Probe Entertain-\nment langs\nom te be-\nkijken. PC-\nGames") == \
+        "Probe Entertainment\nlangs\nom te bekijken.\nPC-\nGames"

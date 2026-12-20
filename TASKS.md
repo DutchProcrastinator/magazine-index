@@ -42,7 +42,8 @@
 - [ ] Optional: high-res re-read of the remaining `/review` conflicts
 - [x] On-demand OCR: "OCR this issue" button / `python -m magindex.ocr` → Tesseract → FTS5 search with jump-to-page (trial: EDGE #6, 2026-12-20)
 - [ ] OCR several issues at once (multi-select / bulk edit) and a queue, so only one OCR runs at a time
-- [ ] Trial OCR + summary on a Dutch issue (Power Unlimited, `nld+eng`) and a CBR issue
+- [x] Trial OCR + summary on a Dutch issue (PU #58, `nld+eng`) and a CBR issue (GMR #6), 2026-12-20
+- [ ] Review scores: printed as graphics (PU score boxes, GMR grade badges), so OCR and summaries miss them. Option: high-res vision read of the review pages the summary lists
 - [ ] OPDS 1.2 + PSE feed
 - [x] Per-issue LLM summary from the OCR text (`worker/summarize.py`, trial on EDGE #6)
 - [ ] Summaries: trigger from the app (button / queue picked up by the worker) instead of running the worker by hand

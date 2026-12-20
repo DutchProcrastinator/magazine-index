@@ -241,6 +241,47 @@ def _render_pdf(item, path, n, width=PDF_WIDTH, urgent=True) -> Path:
     return out
 
 
+_warm_gen = {"n": 0, "item": None}
+
+
+def warm(item, path, start=0):
+    """Prepare a whole issue in the background when the reader opens it: PDFs are rendered page by
+    page from `start` on (low pdfium priority, so page requests go first), rar/7z start their full
+    extraction. Opening another issue stops the previous warm-up. zip pages are read directly."""
+    fmt, n = item["format"], item["page_count"] or 0
+    if fmt in ("rar", "7z") and n:
+        dest = CACHE_DIR / "raw" / str(item["id"])
+        with _locks[("raw", item["id"])]:
+            if not (dest / ".complete").exists() and item["id"] not in _extractions:
+                shutil.rmtree(dest, ignore_errors=True)
+                dest.mkdir(parents=True)
+                t = threading.Thread(target=_extract_worker, args=(item["id"], path, json.loads(item["pages"]), dest),
+                                     daemon=True)
+                _extractions[item["id"]] = t
+                t.start()
+        return
+    if fmt != "pdf" or not n or _warm_gen["item"] == item["id"]:
+        return
+    _warm_gen["n"] += 1
+    gen = _warm_gen["n"]
+    _warm_gen["item"] = item["id"]
+    order = list(range(max(0, start), n)) + list(range(0, max(0, start)))
+
+    def work():
+        try:
+            for i in order:
+                if _warm_gen["n"] != gen:
+                    return
+                _render_pdf(item, path, i, urgent=False)
+        except Exception as e:  # noqa: BLE001 - a warm-up failure only costs speed
+            print(f"warm {item['id']}: {e!r}")
+        finally:
+            if _warm_gen["n"] == gen:
+                _warm_gen["item"] = None
+
+    threading.Thread(target=work, daemon=True, name=f"warm-{item['id']}").start()
+
+
 def get_page(item, path, n):
     """Return (bytes_or_Path, mimetype) for 0-based page n."""
     if n < 0 or n >= (item["page_count"] or 0):

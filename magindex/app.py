@@ -240,22 +240,27 @@ def _series_view(request, series_id, sort="date", desc=0, q="", kind="", year=""
                   kinds=sorted({it["kind"] or "regular" for it in all_items}))
 
 
-@app.get("/item/{item_id}")
-def item_page(request: Request, item_id: int):
-    item = item_or_404(item_id)
-    s = con().execute("SELECT * FROM series WHERE id=?", (item["series_id"],)).fetchone()
+def _neighbours(item):
+    """(folder, prev_id, next_id). Magazines: the series in date order. Books: the same folder
+    by title (folder is None for magazines, '' for a book at the top of its series folder)."""
     books = con().execute("SELECT kind FROM library WHERE id=?", (item["library_id"],)).fetchone()["kind"] == "books"
     folder = "/".join(item_folder(item["relpath"])) if books else None
-    if books:  # siblings: same folder, by title
+    if books:
         sib = [r for r in con().execute("SELECT id, title, relpath FROM item WHERE series_id=? AND missing=0",
                                         (item["series_id"],)) if "/".join(item_folder(r["relpath"])) == folder]
         sib = [r["id"] for r in sorted(sib, key=lambda r: natural_key(r["title"]))]
     else:
         sib = [r["id"] for r in con().execute(
             f"SELECT id FROM item WHERE series_id=? AND missing=0 ORDER BY {ITEM_ORDER}", (item["series_id"],))]
-    i = sib.index(item_id) if item_id in sib else -1
-    prev_id = sib[i - 1] if i > 0 else None
-    next_id = sib[i + 1] if 0 <= i < len(sib) - 1 else None
+    i = sib.index(item["id"]) if item["id"] in sib else -1
+    return folder, (sib[i - 1] if i > 0 else None), (sib[i + 1] if 0 <= i < len(sib) - 1 else None)
+
+
+@app.get("/item/{item_id}")
+def item_page(request: Request, item_id: int):
+    item = item_or_404(item_id)
+    s = con().execute("SELECT * FROM series WHERE id=?", (item["series_id"],)).fetchone()
+    folder, prev_id, next_id = _neighbours(item)
     eff, auto, manual = meta.edit_state(con(), item_id)
     sugg = con().execute("SELECT * FROM suggestion WHERE item_id=? AND source='cover'", (item_id,)).fetchone()
     summ = con().execute("SELECT * FROM item_summary WHERE item_id=?", (item_id,)).fetchone()
@@ -273,18 +278,7 @@ def item_page(request: Request, item_id: int):
 def reader(request: Request, item_id: int):
     item = item_or_404(item_id)
     item, _ = page_ready(item)
-    books = con().execute("SELECT kind FROM library WHERE id=?", (item["library_id"],)).fetchone()["kind"] == "books"
-    folder = "/".join(item_folder(item["relpath"])) if books else None
-    if books:  # siblings: same folder, by title
-        sib = [r for r in con().execute("SELECT id, title, relpath FROM item WHERE series_id=? AND missing=0",
-                                        (item["series_id"],)) if "/".join(item_folder(r["relpath"])) == folder]
-        sib = [r["id"] for r in sorted(sib, key=lambda r: natural_key(r["title"]))]
-    else:
-        sib = [r["id"] for r in con().execute(
-            f"SELECT id FROM item WHERE series_id=? AND missing=0 ORDER BY {ITEM_ORDER}", (item["series_id"],))]
-    i = sib.index(item_id) if item_id in sib else -1
-    prev_id = sib[i - 1] if i > 0 else None
-    next_id = sib[i + 1] if 0 <= i < len(sib) - 1 else None
+    folder, prev_id, next_id = _neighbours(item)
     title = lambda j: j and con().execute("SELECT title FROM item WHERE id=?", (j,)).fetchone()["title"]
     return render(request, "reader.html", item=item, prev_id=prev_id, next_id=next_id,
                   prev_title=title(prev_id), next_title=title(next_id))
@@ -674,6 +668,14 @@ async def page(item_id: int, n: int):
     if isinstance(data, Path):
         return FileResponse(data, media_type=mime, headers=IMMUTABLE)
     return Response(data, media_type=mime, headers=IMMUTABLE)
+
+
+@app.post("/api/warm/{item_id}")
+def warm(item_id: int, start: int = 0):
+    """Called by the reader on open: prepare the rest of the issue in the background."""
+    item, path = page_ready(item_or_404(item_id))
+    pages.warm(item, path, start)
+    return {"ok": 1}
 
 
 # ---------- settings & scanning ----------

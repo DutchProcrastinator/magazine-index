@@ -88,7 +88,33 @@
     slider.value = page + 1;
     history.replaceState(null, '', `#p=${page + 1}`);
     localStorage.setItem(`progress:${id}`, JSON.stringify({page: last, total, t: Date.now()}));
-    for (let k = 1; k <= 3; k++) if (last + k < total) new Image().src = url(last + k);
+    prefetch(last);
+  }
+
+  // Prefetch: the next PREFETCH pages one at a time (each waits for the previous, so the visible
+  // page never queues behind them), plus the page before. The server warms the issue as well.
+  const PREFETCH = 12;
+  const fetched = new Set();
+  let prefetchGen = 0;
+  function prefetch(from) {
+    const gen = ++prefetchGen;
+    const todo = [];
+    for (let k = 1; k <= PREFETCH && from + k < total; k++) todo.push(from + k);
+    if (page > 0) todo.push(page - 1);
+    const step = () => {
+      if (gen !== prefetchGen) return;
+      const n = todo.shift();
+      if (n === undefined) return;
+      if (fetched.has(n)) return step();
+      fetched.add(n);
+      const img = new Image();
+      img.onload = img.onerror = step;
+      img.src = url(n);
+    };
+    // let the visible page(s) load first
+    const vis = [...stage.querySelectorAll('img')];
+    Promise.all(vis.map(i => i.complete ? 0 : new Promise(r => { i.addEventListener('load', r); i.addEventListener('error', r); })))
+      .then(step);
   }
   const next = () => {
     const p = spread(page);
@@ -192,4 +218,5 @@
 
   const m = location.hash.match(/p=(\d+|end)/);
   show(m ? (m[1] === 'end' ? total - 1 : +m[1] - 1) : 0);
+  fetch(`/api/warm/${id}?start=${page}`, {method: 'POST'}).catch(() => {});
 })();

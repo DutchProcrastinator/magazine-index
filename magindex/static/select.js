@@ -17,7 +17,7 @@ document.getElementById('selmode').onclick = e => {
   if (!selecting) { sel.clear(); refresh(); }
 };
 document.getElementById('selall').onclick = () => {
-  const cards = [...document.querySelectorAll('.card[data-id]')];
+  const cards = [...document.querySelectorAll('.card[data-id]')].filter(c => !c.hidden);
   const all = cards.every(c => sel.has(c.dataset.id));
   cards.forEach(c => all ? sel.delete(c.dataset.id) : sel.add(c.dataset.id));
   refresh();

@@ -41,6 +41,7 @@ templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["month_name"] = lambda m: MONTH_NAMES[m] if m else ""
 templates.env.globals["KINDS"] = meta.KINDS
 templates.env.globals["EXTRA_KINDS"] = meta.KINDS[1:]
+templates.env.globals["GENRES"] = db.GENRES
 # Versioned static URLs, so browsers pick up new JS/CSS after a deploy instead of a cached copy.
 templates.env.globals["asset"] = lambda f: f"/static/{f}?v={int((HERE / 'static' / f).stat().st_mtime)}"
 
@@ -131,7 +132,7 @@ def index(request: Request, lib: int | None = None):
         return RedirectResponse("/settings")
     lib_row = next((l for l in libs if l["id"] == lib), libs[0])
     series = con().execute(f"""
-        SELECT s.id, s.name, s.language, COUNT(i.id) AS n, MIN(i.year) AS y0, MAX(i.year) AS y1,
+        SELECT s.id, s.name, s.language, s.genres, COUNT(i.id) AS n, MIN(i.year) AS y0, MAX(i.year) AS y1,
                (SELECT id FROM item WHERE series_id=s.id AND missing=0 ORDER BY {LATEST_ORDER} LIMIT 1) AS cover
         FROM series s JOIN item i ON i.series_id=s.id AND i.missing=0
         WHERE s.library_id=? GROUP BY s.id ORDER BY s.language, s.name COLLATE NOCASE""",
@@ -139,7 +140,10 @@ def index(request: Request, lib: int | None = None):
     groups = {}
     for s in series:
         groups.setdefault(s["language"] or "", []).append(s)
-    return render(request, "index.html", lib=lib_row, groups=groups, total=sum(s["n"] for s in series))
+    used = sorted({g for s in series for g in db.split_genres(s["genres"])},
+                  key=lambda g: (next((i for i, (k, v) in enumerate(db.GENRES.items()) if g in v), 9), g.lower()))
+    return render(request, "index.html", lib=lib_row, groups=groups, total=sum(s["n"] for s in series),
+                  used_genres=used, GENRES=db.GENRES)
 
 
 @app.get("/series/{series_id}")
@@ -294,6 +298,14 @@ def search(request: Request, q: str = ""):
             f" WHERE item.missing=0 AND (item.title LIKE ? OR series.name LIKE ? OR item.cover_story LIKE ?"
             f" OR item.cover_lines LIKE ? OR item.tags LIKE ? OR item.notes LIKE ?)"
             f" ORDER BY series.name COLLATE NOCASE, {ITEM_ORDER} LIMIT 500", (like,) * 6).fetchall()
+    series_hits = []
+    if q.strip():
+        series_hits = con().execute(f"""
+            SELECT s.id, s.name, s.genres, COUNT(i.id) AS n,
+                   (SELECT id FROM item WHERE series_id=s.id AND missing=0 ORDER BY {LATEST_ORDER} LIMIT 1) AS cover
+            FROM series s JOIN item i ON i.series_id=s.id AND i.missing=0
+            WHERE s.name LIKE ? OR s.genres LIKE ? OR s.publisher LIKE ?
+            GROUP BY s.id ORDER BY s.name COLLATE NOCASE LIMIT 200""", (like,) * 3).fetchall()
     hits = []
     if q.strip():
         for h in ocr.search(con(), q.strip()):
@@ -301,7 +313,7 @@ def search(request: Request, q: str = ""):
                                " FROM item JOIN series ON series.id=item.series_id WHERE item.id=?",
                                (h["item_id"],)).fetchone()
             hits.append({"item": it, "page": h["page"], "snip": h["snip"]})
-    return render(request, "search.html", q=q, rows=rows, hits=hits)
+    return render(request, "search.html", q=q, rows=rows, hits=hits, series_hits=series_hits)
 
 
 # ---------- metadata ----------
@@ -362,9 +374,29 @@ async def items_bulk(request: Request):
     return back(request)
 
 
+@app.post("/series/bulk")
+async def series_bulk(request: Request):
+    """Add or remove one genre on several series (selection on the title overview)."""
+    form = await request.form()
+    genre, action = form.get("genre", "").strip(), form.get("action", "add")
+    if genre:
+        for sid in [int(i) for i in form.getlist("id")]:
+            row = con().execute("SELECT genres FROM series WHERE id=?", (sid,)).fetchone()
+            if not row:
+                continue
+            gs = [g for g in db.split_genres(row["genres"]) if g != genre]
+            if action == "add":
+                gs.append(genre)
+            con().execute("UPDATE series SET genres=? WHERE id=?", (", ".join(gs) or None, sid))
+        con().commit()
+    return back(request)
+
+
 @app.post("/series/{series_id}/edit")
 async def series_edit(request: Request, series_id: int):
     form = await request.form()
+    genres = [g.strip() for g in form.getlist("genre") + form.get("genres_extra", "").split(",") if g.strip()]
+    form = {**{f: form.get(f, "") for f in db.SERIES_META}, "genres": ", ".join(dict.fromkeys(genres))}
     vals = [form.get(f, "").strip() or None for f in db.SERIES_META]
     con().execute(f"UPDATE series SET {', '.join(f + '=?' for f in db.SERIES_META)} WHERE id=?",
                   vals + [series_id])

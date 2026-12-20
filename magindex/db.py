@@ -150,8 +150,20 @@ COLUMNS = [
     ("series", "description", "TEXT"),
     ("series", "url", "TEXT"),
     ("series", "run", "TEXT"),          # years published, e.g. "July 1993 – "
+    ("series", "genres", "TEXT"),       # comma-separated, from GENRES (free values allowed)
 ]
-SERIES_META = ("publisher", "country", "frequency", "run", "description", "url")
+SERIES_META = ("publisher", "country", "frequency", "run", "description", "url", "genres")
+# Suggested series genres (series.genres), grouped for the edit form and the overview filter.
+GENRES = {
+    "Platform": ["PC", "Nintendo", "PlayStation", "Sega", "Xbox", "Multi-format", "Atari", "Commodore & Amiga",
+                 "Apple & Mac", "Sinclair", "Handheld", "Arcade", "3DO & other"],
+    "Type": ["News & reviews", "Official magazine", "Tips & cheats", "Retro", "Trade & industry",
+             "Developer", "Company newsletter", "Computing", "Online & internet"],
+}
+
+
+def split_genres(s) -> list[str]:
+    return [g.strip() for g in (s or "").split(",") if g.strip()]
 # Series rows without items are dropped after scans, unless they carry metadata.
 DROP_EMPTY_SERIES = ("DELETE FROM series WHERE id NOT IN (SELECT series_id FROM item)"
                      " AND COALESCE(" + ", ".join(SERIES_META) + ") IS NULL")

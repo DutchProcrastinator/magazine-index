@@ -26,6 +26,7 @@
     {{ [series.publisher, series.country, series.frequency, series.run]|select|join(' · ') }}
   </p>
   {% endif %}
+  {% if series.genres %}<p>{% for g in series.genres.split(',') %}<a class="tag" href="/?lib={{ series.library_id }}#g={{ g|trim|urlencode }}">{{ g|trim }}</a>{% endfor %}</p>{% endif %}
   {% if series.description %}<p class="desc">{{ series.description }}{% if series.url %} <a href="{{ series.url }}" target="_blank" rel="noopener" class="muted">Wikipedia ↗</a>{% endif %}</p>{% endif %}
   {% if gaps.have %}
   <p class="muted">Issues {{ gaps.first }}–{{ gaps.last }}: {{ gaps.have }} present
@@ -42,6 +43,13 @@
       {% for f, label in [('publisher','Publisher'),('country','Country'),('frequency','Frequency'),('run','Published')] %}
       <label>{{ label }}<input name="{{ f }}" value="{{ series[f] or '' }}"></label>
       {% endfor %}
+      {% set have = (series.genres or '').split(',')|map('trim')|select|list %}
+      <fieldset class="wide genres"><legend>Genres</legend>
+        {% for group, gs in GENRES.items() %}<div><span class="muted">{{ group }}:</span>
+          {% for g in gs %}<label class="chk"><input type="checkbox" name="genre" value="{{ g }}" {% if g in have %}checked{% endif %}> {{ g }}</label>{% endfor %}</div>{% endfor %}
+        {% set known = GENRES.values()|sum(start=[]) %}
+        <label>Other (comma-separated)<input name="genres_extra" value="{{ have|reject('in', known)|join(', ') }}"></label>
+      </fieldset>
       <label class="wide">Description<textarea name="description" rows="4">{{ series.description or '' }}</textarea></label>
       <label class="wide">Link<input name="url" value="{{ series.url or '' }}"></label>
       <p class="wide"><button class="btn">Save</button> <a class="btn ghost" href="/series/{{ series.id }}/wiki">Look up on Wikipedia…</a></p>

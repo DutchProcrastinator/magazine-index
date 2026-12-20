@@ -2,6 +2,19 @@
 {% block title %}Search · magazine-index{% endblock %}
 {% block content %}
 <div class="bar"><h1>Search</h1><span class="muted">{% if q %}{{ rows|length }}{% if rows|length == 500 %}+{% endif %} results for “{{ q }}”{% endif %}</span></div>
+{% if series_hits %}
+<h2>Series</h2>
+<div class="grid">
+{% for s in series_hits %}
+  <a class="card" href="/series/{{ s.id }}">
+    <img loading="lazy" src="{{ cover_url(s.cover) }}" alt="">
+    <span class="t">{{ s.name }}</span>
+    <span class="s">{{ s.n }} · {{ s.genres or '' }}</span>
+  </a>
+{% endfor %}
+</div>
+<h2>Issues</h2>
+{% endif %}
 <div class="grid">
 {% for it in rows %}
   <a class="card" href="/item/{{ it.id }}" data-id="{{ it.id }}">

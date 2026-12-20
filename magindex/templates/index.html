@@ -5,7 +5,22 @@
   <h1>{{ lib.name }}</h1>
   <span class="muted">{{ groups.values()|map('length')|sum }} series · {{ total }} {{ 'items' if lib.kind == 'books' else 'issues' }}</span>
   <input id="filter" placeholder="Filter series…" autofocus>
+  <select id="sort"><option value="name">Name</option><option value="n">Most issues</option>
+    <option value="y0">Oldest first</option><option value="y1">Newest first</option></select>
+  {% if lib.kind != 'books' %}<span class="tools"><button type="button" id="selmode">Select</button></span>{% endif %}
 </div>
+{% if used_genres %}
+<nav class="genrefilter">{% for g in used_genres %}<button type="button" data-g="{{ g }}">{{ g }}</button>{% endfor %}
+  <button type="button" data-g="" class="none" title="Series without a genre">none</button></nav>
+{% endif %}
+<form method="post" action="/series/bulk" id="bulk" class="bulk" hidden>
+  <b><span id="selcount">0</span> selected</b>
+  <button type="button" id="selall">All</button>
+  <input name="genre" list="genrelist" placeholder="Genre" required>
+  <datalist id="genrelist">{% for gs in GENRES.values() %}{% for g in gs %}<option value="{{ g }}">{% endfor %}{% endfor %}</datalist>
+  <button name="action" value="add" class="btn">Add genre</button>
+  <button name="action" value="remove">Remove genre</button>
+</form>
 {% if not groups %}
 <p class="muted">Nothing scanned yet for this library. Root: <code>{{ lib.root }}</code>. <a href="/settings">Scan in settings</a>.</p>
 {% endif %}
@@ -14,7 +29,8 @@
   {% if lang %}<h2>{{ lang }}</h2>{% endif %}
   <div class="grid">
   {% for s in series %}
-    <a class="card" href="/series/{{ s.id }}" data-name="{{ s.name|lower }}">
+    <a class="card" href="/series/{{ s.id }}" data-id="{{ s.id }}" data-name="{{ s.name|lower }}"
+       data-genres="{{ s.genres or '' }}" data-n="{{ s.n }}" data-y0="{{ s.y0 or 9999 }}" data-y1="{{ s.y1 or 0 }}">
       <img loading="lazy" src="{{ cover_url(s.cover) }}" alt="">
       <span class="t">{{ s.name }}</span>
       <span class="s">{{ s.n }} {{ 'item' if lib.kind == 'books' else 'issue' }}{{ 's' if s.n != 1 }}{% if s.y0 %} · {{ s.y0 }}{% if s.y1 != s.y0 %}–{{ s.y1 }}{% endif %}{% endif %}</span>
@@ -25,12 +41,43 @@
 {% endfor %}
 {% endblock %}
 {% block scripts %}
+<script src="{{ asset('select.js') }}"></script>
 <script>
-const f = document.getElementById('filter');
-f.addEventListener('input', () => {
+// Text filter, genre chips (all selected genres must match; kept in the URL hash) and sort.
+const f = document.getElementById('filter'), sortSel = document.getElementById('sort');
+const chips = [...document.querySelectorAll('.genrefilter button')];
+const on = new Set(decodeURIComponent((location.hash.match(/g=([^&]*)/) || [, ''])[1]).split('|').filter(Boolean));
+let noGenre = false;
+function apply() {
   const q = f.value.toLowerCase().trim();
-  document.querySelectorAll('.card').forEach(c => c.hidden = q && !c.dataset.name.includes(q));
+  document.querySelectorAll('.card').forEach(c => {
+    const gs = c.dataset.genres.split(',').map(g => g.trim()).filter(Boolean);
+    c.hidden = (q && !c.dataset.name.includes(q)) || [...on].some(g => !gs.includes(g)) || (noGenre && gs.length);
+  });
   document.querySelectorAll('section.lang').forEach(s => s.hidden = !s.querySelector('.card:not([hidden])'));
+  chips.forEach(b => b.classList.toggle('on', b.dataset.g ? on.has(b.dataset.g) : noGenre));
+  history.replaceState(null, '', on.size ? '#g=' + encodeURIComponent([...on].join('|')) : location.pathname + location.search);
+}
+chips.forEach(b => b.onclick = () => {
+  if (!b.dataset.g) noGenre = !noGenre;
+  else on.has(b.dataset.g) ? on.delete(b.dataset.g) : on.add(b.dataset.g);
+  apply();
 });
+f.addEventListener('input', apply);
+sortSel.value = localStorage.getItem('index:sort') || 'name';
+function sortCards() {
+  const k = sortSel.value;
+  localStorage.setItem('index:sort', k);
+  document.querySelectorAll('section.lang .grid').forEach(g => {
+    const cards = [...g.children];
+    cards.sort((a, b) => k === 'name' ? a.dataset.name.localeCompare(b.dataset.name)
+      : k === 'y0' ? a.dataset.y0 - b.dataset.y0 || a.dataset.name.localeCompare(b.dataset.name)
+      : (b.dataset[k] - a.dataset[k]) || a.dataset.name.localeCompare(b.dataset.name));
+    g.append(...cards);
+  });
+}
+sortSel.onchange = sortCards;
+sortCards();
+apply();
 </script>
 {% endblock %}

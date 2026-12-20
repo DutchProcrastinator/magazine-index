@@ -18,7 +18,7 @@
 - [x] Thumbnails for the whole library (2026-12-20, ~0.5 s/item on ntfs3); credit pages (RetroMags) and the PC Gamer opening ad are skipped as covers
 - [x] Calibre Strategy Guide Project: 1,922 single-PDF zips unpacked to PDFs, zips deleted; Nintendo Power: 53 duplicate .cbr copies deleted
 - [x] 3 unreadable items (2026-12-20): GamePro 073 .zip unpacked to its two .cbz versions (original scan + "Digitally Restored" from layout files, without ads); Ultra Game Players 98 solid RAR repacked as .cbz (via `unrar` on LXC 305); Prima Guides Gathering Project 2009.zip is only the project's index lists, not a guide (left as is)
-- [ ] Delete the now-redundant originals once confirmed: `GamePro Issue 073 (August 1995).zip`, `Ultra Game Players Issue 98 (June 1997).cbr`, and `PC Gamer USA/2011/PC Gamer Issue 211 (March 2011) (partial).pdf` (41 of 107 pages)
+- [x] Deleted the now-redundant originals (2026-12-20, logged in `sort-deletes.tsv`): `GamePro Issue 073 (August 1995).zip`, `Ultra Game Players Issue 98 (June 1997).cbr`, and `PC Gamer USA/2011/PC Gamer Issue 211 (March 2011) (partial).pdf` (41 of 107 pages)
 - [x] PC Gamer duplicates (`PC Gamer YYYY-MM` vs `PC Gamer Issue NNN`), found via identical cover thumbs
 - [ ] Investigate slow library disk reads (~6 MB/s, high IO pressure) on the Proxmox host
 - [ ] Books libraries (Guides, RPG): per-folder flat grid instead of series/year

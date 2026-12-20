@@ -22,7 +22,7 @@
 - PU #500–502 were already marked special (the PU specials folder); gaps page clean.
 - `magazine-scan.timer` (daily 13:00) + empty-mount guard in `scan_library`; series page groups specials/annuals/supplements.
 - GamePro 073 zip unpacked to two .cbz; UGP 98 solid RAR repacked as .cbz; both have thumbs. Prima Guides 2009.zip is just index lists.
-- Waiting on user OK to delete: GamePro 073 .zip, UGP 98 .cbr, PC Gamer #211 (partial).pdf.
+- Deleted (user OK, logged): GamePro 073 .zip, UGP 98 .cbr, PC Gamer #211 (partial).pdf.
 
 ## Current State
 - 25 tests pass; all committed and pushed.

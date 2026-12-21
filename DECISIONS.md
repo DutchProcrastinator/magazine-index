@@ -27,3 +27,4 @@
 - 2026-12-21: Summaries use codex only: a claude fallback was tried and used too much of the user's Claude quota. `magazine-summary` is disabled until the user asks. When no model answers, the worker waits instead of failing the queue.
 - 2026-12-21: Queued OCR jobs are on hold (status `held`, set by hand); summaries for already-OCRed issues keep running.
 - 2026-12-20: OPDS has no authentication, like the rest of the app (LAN use). PSE stream links reuse `/page/{id}/{n}`.
+- 2026-12-21: The Drive backup runs with `--no-update-dir-modtime`: setting folder dates failed with "directory not found", and those errors made rclone skip its deletes. Drive folders don't keep local folder dates.

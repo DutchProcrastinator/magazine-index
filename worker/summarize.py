@@ -8,7 +8,7 @@ Env: MAGINDEX_URL (http://192.168.0.44:8080), LLM_DIR (/opt/homelab-bot/bin), SU
      SUMMARY_TIMEOUT (900 s), SUMMARY_POLL (60 s),
      SUMMARY_BACKOFF (3600 s wait when no model answers; a job fails after 3 such tries),
      SUMMARY_STOP_AFTER (0 = off; exit after that many unanswered tries in a row, for a one-off run
-     that ends at the usage limit). Stdlib only.
+     that ends at the usage limit), SUMMARY_EXIT_EMPTY (set: exit once nothing is queued). Stdlib only.
 "agy" in SUMMARY_ORDER is run here, not through llm.py: llm.py passes the text as one argument, which
 Linux caps at 128 KiB, so it goes to agy's stdin instead (AGY_BIN, AGY_MODEL).
 """
@@ -129,6 +129,9 @@ def queue_loop():
             time.sleep(POLL)
             continue
         if not job:
+            if os.environ.get("SUMMARY_EXIT_EMPTY"):
+                print("queue: nothing left, stopping", flush=True)
+                return
             time.sleep(POLL)
             continue
         try:

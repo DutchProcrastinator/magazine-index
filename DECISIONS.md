@@ -27,5 +27,6 @@
 - 2026-12-21: Summaries use codex only: a claude fallback was tried and used too much of the user's Claude quota. `magazine-summary` is disabled until the user asks. When no model answers, the worker waits instead of failing the queue.
 - 2026-12-21: Queued OCR jobs are on hold (status `held`, set by hand); summaries for already-OCRed issues keep running.
 - 2026-12-21: One-off summary run on `agy` to use up one 5-hour limit (the user doesn't use it otherwise); the OCR hold was lifted for it. Not a standing backend.
+- 2026-12-21: The remaining queued summaries go through agy's Gemini limit over three 5-hour windows. Never bulk on agy's Claude limit; no paid ChatGPT plan for this.
 - 2026-12-20: OPDS has no authentication, like the rest of the app (LAN use). PSE stream links reuse `/page/{id}/{n}`.
 - 2026-12-21: The Drive backup runs with `--no-update-dir-modtime`: setting folder dates failed with "directory not found", and those errors made rclone skip its deletes. Drive folders don't keep local folder dates.

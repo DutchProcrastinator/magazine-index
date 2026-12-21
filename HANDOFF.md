@@ -28,6 +28,8 @@
 
 - 2026-12-21 (end): both agy runs are over and no summary worker is running. Gemini gave 71 summaries; the Claude limit only 8 and the user ruled out using it again. 173 summaries stay queued.
 
+- 2026-12-21 (later still): the user chose agy Gemini for the rest. Transient timers `magazine-summary-window1..3` on 192.168.0.42 run at 21:57, 03:00 and 08:05 local (12-21/22), 3 workers each, `gemini-4-neon-high`; they stop on the limit or an empty queue. Transient: a reboot of that host drops them. Check the queue on `/jobs` afterwards.
+
 ## Next Step
 1. Try `/opds` in a reader app (Panels/Chunky/Mihon). Check that PSE streaming works there.
 2. Same-number items that are different magazines (Game Players, PLAY UK/US, …): split them into their own folders. This is a library move: log it in `sort-moves.tsv`.

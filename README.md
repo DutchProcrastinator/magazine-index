@@ -101,10 +101,10 @@ months and settles Power Unlimited dates from those reads.
 
 ### Summaries
 `worker/summarize.py --queue` runs as `magazine-summary.service` (installed by
-`deploy/deploy-vision.sh`) and claims summary jobs from `/api/jobs/summary/next`, polling every
+`deploy/deploy-vision.sh`, enabled by hand) and claims summary jobs from `/api/jobs/summary/next`, polling every
 `SUMMARY_POLL` (60) s. `worker/summarize.py ID [ID ...] [--force]` (stdlib, same host and `llm.py` as the cover worker)
 fetches an issue's OCR text from `/api/text/<id>` and posts the LLM's JSON summary to
-`/api/summary/<id>`. Settings: `MAGINDEX_URL`, `LLM_DIR`, `SUMMARY_ORDER` (default `codex,claude`, tried in order),
+`/api/summary/<id>`. Settings: `MAGINDEX_URL`, `LLM_DIR`, `SUMMARY_ORDER` (default `codex`; comma list, tried in order),
 `SUMMARY_TIMEOUT` (900 s), `SUMMARY_BACKOFF` (3600 s: wait when no model answers; a job fails after
 3 such tries). OCR runs `MAGINDEX_OCR_WORKERS` (3) single-threaded Tesseract
 processes at a time.

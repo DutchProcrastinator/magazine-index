@@ -24,6 +24,6 @@
 - 2026-12-20: The incremental scan runs hourly instead of daily: when nothing has changed it takes about 2 s.
 - 2026-12-20: Books libraries are browsed by folder (series = top folder) and sorted by title; magazine-style series/year grouping doesn't fit guides and RPG books.
 - 2026-12-20: Genres live on the series as a comma-separated list, with a suggested vocabulary (platform + type) rather than a fixed enum, so new values need no code change.
-- 2026-12-21: Summaries fall back from codex to claude (haiku), because codex hit its usage limit. When no model answers, the worker waits instead of failing the queue.
+- 2026-12-21: Summaries use codex only: a claude fallback was tried and used too much of the user's Claude quota. `magazine-summary` is disabled until the user asks. When no model answers, the worker waits instead of failing the queue.
 - 2026-12-21: Queued OCR jobs are on hold (status `held`, set by hand); summaries for already-OCRed issues keep running.
 - 2026-12-20: OPDS has no authentication, like the rest of the app (LAN use). PSE stream links reuse `/page/{id}/{n}`.

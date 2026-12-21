@@ -20,7 +20,7 @@
 - 29 tests pass. Everything is deployed and pushed.
 - OPDS hasn't been tried in a real reader app yet (needs the user's phone/tablet).
 
-- 2026-12-21: 170 OCR jobs are `held` and stay so until the user says otherwise; their 170 summary jobs wait on them. 93 failed summaries (codex usage limit until 2027-01-13) were re-queued and run through the claude fallback.
+- 2026-12-21: 170 OCR jobs are `held` and stay so until the user says otherwise; their 170 summary jobs wait on them. `magazine-summary` is stopped and disabled (claude fallback used too much quota; codex is out until 2027-01-13). Don't re-enable without asking.
 - `magazine-vision` (cover reads, codex only) is backing off for the same limit.
 
 ## Next Step

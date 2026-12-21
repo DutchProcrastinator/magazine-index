@@ -4,7 +4,7 @@
 Runs on the small scripts host (192.168.0.42) next to cover_vision.py, using homelab-bot's bin/llm.py.
 Usage: summarize.py ITEM_ID [ITEM_ID ...] [--force]
        summarize.py --queue   (service mode: claims summary jobs queued in the app, polls every SUMMARY_POLL s)
-Env: MAGINDEX_URL (http://192.168.0.44:8080), LLM_DIR (/opt/homelab-bot/bin), SUMMARY_ORDER (codex,claude: tried in order),
+Env: MAGINDEX_URL (http://192.168.0.44:8080), LLM_DIR (/opt/homelab-bot/bin), SUMMARY_ORDER (codex; comma list, tried in order),
      SUMMARY_TIMEOUT (900 s), SUMMARY_POLL (60 s),
      SUMMARY_BACKOFF (3600 s wait when no model answers; a job fails after 3 such tries). Stdlib only.
 """
@@ -20,7 +20,7 @@ URL = os.environ.get("MAGINDEX_URL", "http://192.168.0.44:8080").rstrip("/")
 sys.path.insert(0, os.environ.get("LLM_DIR", "/opt/homelab-bot/bin"))
 from llm import llm  # noqa: E402
 
-ORDER = os.environ.get("SUMMARY_ORDER", "codex,claude")
+ORDER = os.environ.get("SUMMARY_ORDER", "codex")
 TIMEOUT = int(os.environ.get("SUMMARY_TIMEOUT", "900"))
 POLL = int(os.environ.get("SUMMARY_POLL", "60"))
 BACKOFF = int(os.environ.get("SUMMARY_BACKOFF", "3600"))

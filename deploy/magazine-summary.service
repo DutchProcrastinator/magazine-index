@@ -9,7 +9,7 @@ Environment=HOME=/root
 Environment=PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=MAGINDEX_URL=http://192.168.0.44:8080
 Environment=LLM_DIR=/opt/homelab-bot/bin
-Environment=SUMMARY_ORDER=codex,claude
+Environment=SUMMARY_ORDER=codex
 Environment=PYTHONUNBUFFERED=1
 ExecStart=/usr/bin/python3 /opt/magazine-vision/summarize.py --queue
 Restart=on-failure

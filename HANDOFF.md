@@ -23,6 +23,9 @@
 - 2026-12-21: 170 OCR jobs are `held` and stay so until the user says otherwise; their 170 summary jobs wait on them. `magazine-summary` is stopped and disabled (claude fallback used too much quota; codex is out until 2027-01-13). Don't re-enable without asking.
 - `magazine-vision` (cover reads, codex only) is backing off for the same limit.
 
+- 2026-12-21 (later): the held OCR jobs were released for a one-off summary run through `agy` (Gemini 5-hour limit, window ends 20:54 UTC): transient units `magazine-summary-agy1..3` on 192.168.0.42, which end by themselves (limit or window). Summaries still queued after that wait; don't start another run without asking. `magazine-summary` stays disabled.
+- Live job status: header next to Jobs and a panel on `/jobs` (`static/jobstatus.js`, `/api/jobs/status`).
+
 ## Next Step
 1. Try `/opds` in a reader app (Panels/Chunky/Mihon). Check that PSE streaming works there.
 2. Same-number items that are different magazines (Game Players, PLAY UK/US, …): split them into their own folders. This is a library move: log it in `sort-moves.tsv`.

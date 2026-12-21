@@ -33,6 +33,8 @@ Organise and search a personal library of PC/video game magazines (CBZ/CBR/PDF).
 - Metadata layers (`magindex/meta.py`): manual edit (`item_edit`) > filename parse > cover suggestion (`suggestion`, source `cover`). `item` holds effective values; call `meta.apply()` after changing any layer. Series metadata lives on `series` (kept when empty).
 - Cover vision worker: `worker/cover_vision.py` on `root@192.168.0.42` as `magazine-vision.service` (`deploy/deploy-vision.sh`), uses `/opt/homelab-bot/bin/llm.py` (codex). Cover year/month only count if the quoted printed date contains them.
 - OCR: `magindex/ocr.py` (Tesseract → `page_text` + FTS5 `page_fts`, status in `item_ocr`); never `INSERT OR REPLACE` into `page_text` (skips the FTS delete trigger). OCR and summaries go through the `job` queue (`magindex/jobs.py`): OCR runs in the app one at a time; summary jobs are claimed by `magazine-summary.service` (`worker/summarize.py --queue`, `/opt/magazine-vision/` on 192.168.0.42, deployed by `deploy/deploy-vision.sh`) → `item_summary`.
+- `agy` summaries: `SUMMARY_ORDER=agy` in `worker/summarize.py` (text on stdin; too big for argv). Outside an SSH session agy needs `SSH_CONNECTION` set to any value, or login fails.
+- Live job status: `jobs.overview()` → `/api/jobs/status` → `static/jobstatus.js`.
 - Books libraries (`library.kind='books'`) use the folder view (`_folder_view`, `folder.html`); magazines use series → years.
 - OPDS 1.2 + PSE: `magindex/opds.py` at `/opds`; originals at `/file/{id}`.
 - Series genres: `series.genres` (comma-separated), suggested vocabulary in `db.GENRES`.

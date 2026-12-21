@@ -111,10 +111,22 @@ def start_runner():
     _runner.start()
 
 
-def claim_summary(con):
-    """Oldest queued summary job whose item has finished OCR and no pending OCR job."""
+def release(con, job_id):
+    """A claimed job the worker couldn't do (no model answered) goes back in the queue."""
+    con.execute("UPDATE job SET status='queued', started_at=NULL WHERE id=? AND status='running'", (job_id,))
+    con.commit()
+
+
+def requeue_stale(con):
+    """Claimed summary jobs whose worker vanished without a result go back in the queue."""
     con.execute("UPDATE job SET status='queued', started_at=NULL WHERE kind='summary' AND status='running'"
                 f" AND started_at < datetime('now', '{STALE_SUMMARY}')")
+    con.commit()
+
+
+def claim_summary(con):
+    """Oldest queued summary job whose item has finished OCR and no pending OCR job."""
+    requeue_stale(con)
     for row in con.execute("""
             SELECT j.* FROM job j JOIN item_ocr o ON o.item_id=j.item_id AND o.status='done'
             WHERE j.kind='summary' AND j.status='queued'
@@ -148,6 +160,34 @@ def summary_done(con, item_id):
 
 def summary_failed(con, job_id, error):
     finish(con, job_id, error or "failed")
+
+
+def overview(con) -> dict:
+    """Per kind: running items, queue counts and a time estimate, for the live status in the UI."""
+    requeue_stale(con)  # also when no worker is polling any more
+    out = {}
+    for kind in KINDS:
+        running = [dict(r) for r in con.execute("""
+            SELECT j.item_id, i.issue, i.date_label, s.name AS series, o.pages_done, o.page_count,
+                   CAST(strftime('%s', 'now') - strftime('%s', j.started_at) AS INTEGER) AS seconds
+            FROM job j JOIN item i ON i.id=j.item_id JOIN series s ON s.id=i.series_id
+            LEFT JOIN item_ocr o ON o.item_id=j.item_id
+            WHERE j.kind=? AND j.status='running' ORDER BY j.started_at, j.id""", (kind,))]
+        for r in running:
+            r["name"] = r.pop("series") + (f" #{r['issue']}" if r["issue"] else "")
+        counts = dict(con.execute("""SELECT status, COUNT(*) FROM job WHERE kind=?
+            AND (status IN ('queued','held') OR finished_at > datetime('now', '-1 day'))
+            GROUP BY status""", (kind,)).fetchall())
+        # pace over the jobs finished in the last half hour (several workers may run at once)
+        n, span = con.execute("""SELECT COUNT(*), strftime('%s', 'now') - MIN(strftime('%s', finished_at))
+            FROM job WHERE kind=? AND status='done' AND finished_at > datetime('now', '-30 minutes')""",
+                              (kind,)).fetchone()
+        left = counts.get("queued", 0) + len(running)
+        eta = round(left * span / n / 60) if left and running and n >= 3 and span else None
+        out[kind] = {"running": running, "queued": counts.get("queued", 0), "held": counts.get("held", 0),
+                     "done_today": counts.get("done", 0), "failed_today": counts.get("error", 0),
+                     "eta_minutes": eta}
+    return out
 
 
 def listing(con, limit=100):

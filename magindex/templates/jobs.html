@@ -8,6 +8,7 @@
 </div>
 <p class="muted small">OCR runs in the app, one issue at a time. Summaries are written by the worker on the small scripts host once an issue's OCR is done.
 Queue several issues with Select on a series page.</p>
+<div id="jobs-live"></div>
 {% if jobs %}
 <table class="gaps">
   <tr><th>Issue</th><th>Job</th><th>Status</th><th>Queued</th><th>Finished</th><th></th></tr>
@@ -27,5 +28,5 @@ Queue several issues with Select on a series page.</p>
 {% else %}<p class="muted">No jobs yet.</p>{% endif %}
 {% endblock %}
 {% block scripts %}
-{% if jobs|selectattr('status', 'in', ['queued', 'running'])|list %}<script>setTimeout(() => location.reload(), 10000);</script>{% endif %}
+{% if jobs|selectattr('status', 'in', ['queued', 'running'])|list %}<script>setTimeout(() => location.reload(), 30000);</script>{% endif %}
 {% endblock %}

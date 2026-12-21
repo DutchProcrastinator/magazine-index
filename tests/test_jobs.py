@@ -67,3 +67,12 @@ def test_restart_requeues_running_ocr(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "_runner", None)
     jobs.start_runner()
     assert con.execute("SELECT status FROM job").fetchone()[0] == "queued"
+
+
+def test_overview(tmp_path, monkeypatch):
+    con = setup(tmp_path, monkeypatch)
+    jobs.enqueue(con, [1, 2], "ocr")
+    jobs.claim_ocr(con)
+    ocr_view = jobs.overview(con)["ocr"]
+    assert [r["name"] for r in ocr_view["running"]] == ["EDGE"]
+    assert (ocr_view["queued"], ocr_view["done_today"], ocr_view["eta_minutes"]) == (1, 0, None)

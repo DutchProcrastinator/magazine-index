@@ -132,3 +132,10 @@ fieldset.genres { border:1px solid #2a2d33; border-radius:4px; padding:.4rem .6r
 fieldset.genres div { margin:.15rem 0; }
 label.chk { display:inline-flex; flex-direction:row; align-items:center; gap:.2rem; margin-right:.7rem; white-space:nowrap; }
 .card[hidden], section[hidden] { display:none; }
+
+/* live job status (jobstatus.js) */
+.jobs-short { color:var(--muted); font-size:.85em; white-space:nowrap; }
+#jobs-link.busy .jobs-short { color:var(--accent); }
+.live { background:var(--panel); border-radius:6px; padding:.6rem .8rem; margin:.5rem 0; }
+.live-row { display:flex; gap:.75rem; align-items:center; margin-top:.3rem; }
+.live-row progress { width:14rem; accent-color:var(--accent); }

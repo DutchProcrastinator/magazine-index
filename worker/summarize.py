@@ -6,12 +6,18 @@ Usage: summarize.py ITEM_ID [ITEM_ID ...] [--force]
        summarize.py --queue   (service mode: claims summary jobs queued in the app, polls every SUMMARY_POLL s)
 Env: MAGINDEX_URL (http://192.168.0.44:8080), LLM_DIR (/opt/homelab-bot/bin), SUMMARY_ORDER (codex; comma list, tried in order),
      SUMMARY_TIMEOUT (900 s), SUMMARY_POLL (60 s),
-     SUMMARY_BACKOFF (3600 s wait when no model answers; a job fails after 3 such tries). Stdlib only.
+     SUMMARY_BACKOFF (3600 s wait when no model answers; a job fails after 3 such tries),
+     SUMMARY_STOP_AFTER (0 = off; exit after that many unanswered tries in a row, for a one-off run
+     that ends at the usage limit). Stdlib only.
+"agy" in SUMMARY_ORDER is run here, not through llm.py: llm.py passes the text as one argument, which
+Linux caps at 128 KiB, so it goes to agy's stdin instead (AGY_BIN, AGY_MODEL).
 """
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -24,6 +30,7 @@ ORDER = os.environ.get("SUMMARY_ORDER", "codex")
 TIMEOUT = int(os.environ.get("SUMMARY_TIMEOUT", "900"))
 POLL = int(os.environ.get("SUMMARY_POLL", "60"))
 BACKOFF = int(os.environ.get("SUMMARY_BACKOFF", "3600"))
+STOP_AFTER = int(os.environ.get("SUMMARY_STOP_AFTER", "0"))
 NO_ANSWER = "no answer from any model"
 
 PROMPT = """The input (stdin) is the OCR text of one issue of a video game / computer magazine: {title}.
@@ -42,6 +49,35 @@ def http(path, body=None):
                                  headers={"Content-Type": "application/json"} if body is not None else {})
     with urllib.request.urlopen(req, timeout=60) as r:
         return r.read()
+
+
+def agy(prompt, data, timeout):
+    """One agy print-mode turn with prompt and data on stdin; "" on any failure (such as the usage limit)."""
+    cmd = [os.environ.get("AGY_BIN", "/root/.local/bin/agy"), "-p=", "--sandbox",
+           "--input-format", "stream-json", "--output-format", "stream-json"]
+    if os.environ.get("AGY_MODEL"):
+        cmd += ["--model", os.environ["AGY_MODEL"]]
+    msg = {"event": "user", "message": {"role": "user", "content": f"{prompt}\n\n{data}"}}
+    try:
+        with tempfile.TemporaryDirectory() as cwd:
+            p = subprocess.run(cmd, input=json.dumps(msg) + "\n", capture_output=True, text=True,
+                               timeout=timeout, cwd=cwd)
+    except (subprocess.TimeoutExpired, OSError) as e:
+        print(f"agy failed: {e!r}"[:300], flush=True)
+        return ""
+    for line in p.stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get("event") == "result":
+            result = event.get("result") or {}
+            if result.get("status") == "SUCCESS":
+                return (result.get("response") or "").strip()
+            print(f"agy: {result.get('status')}: {str(result.get('error'))[:300]}", flush=True)
+            return ""
+    print(f"agy: no result (exit {p.returncode}): {p.stderr.strip()[-300:]}", flush=True)
+    return ""
 
 
 def parse(text):
@@ -67,7 +103,8 @@ def summarize(item_id, force=False):
     text = http(f"/api/text/{item_id}").decode()
     t0 = time.time()
     for model in ORDER.split(","):  # one at a time, to record which model wrote the summary
-        answer = llm(PROMPT.format(title=info["title"]), text, timeout=TIMEOUT, order=model)
+        prompt = PROMPT.format(title=info["title"])
+        answer = agy(prompt, text, TIMEOUT) if model == "agy" else llm(prompt, text, timeout=TIMEOUT, order=model)
         if answer:
             break
     else:
@@ -83,6 +120,7 @@ def summarize(item_id, force=False):
 
 def queue_loop():
     unanswered = {}  # job id -> tries without any model answering
+    in_a_row = 0
     while True:
         try:
             job = json.loads(http("/api/jobs/summary/next"))
@@ -97,9 +135,18 @@ def queue_loop():
             err = summarize(job["item_id"], bool(job.get("force")))
         except Exception as e:  # noqa: BLE001 - reported on the job
             err = repr(e)
+        in_a_row = in_a_row + 1 if err == NO_ANSWER else 0
+        if err == NO_ANSWER:
+            try:
+                http(f"/api/jobs/{job['job']}/release", {})  # not running while we wait
+            except (urllib.error.URLError, OSError) as e:
+                print(f"queue: could not release the job: {e}", flush=True)
+        if STOP_AFTER and in_a_row >= STOP_AFTER:
+            print(f"queue: no answer {in_a_row} times in a row, stopping", flush=True)
+            return
         if err == NO_ANSWER:
             unanswered[job["job"]] = unanswered.get(job["job"], 0) + 1
-            if unanswered[job["job"]] < 3:  # probably a usage limit: the app re-queues the claimed job later
+            if unanswered[job["job"]] < 3:  # probably a usage limit: try again later
                 print(f"{job['item_id']}: {err}, waiting {BACKOFF} s", flush=True)
                 time.sleep(BACKOFF)
                 continue

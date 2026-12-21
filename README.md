@@ -36,7 +36,7 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
   missing issue/date values. The filename wins on disagreement; differences are listed under
   `/review`. Search also covers cover lines, tags and notes.
 - On-demand OCR: "OCR this issue" on the issue page, or Select → OCR on a series page (or
-  `python -m magindex.ocr ID ...`), queues OCR jobs that run one at a time (`/jobs`). OCR runs
+  `python -m magindex.ocr ID ...`), queues OCR jobs that run one at a time (`/jobs`, with live progress there and a short count in the header). OCR runs
   Tesseract on every page (English, or Dutch+English for Dutch series) into SQLite with an FTS5
   index. Search lists matching pages with a snippet and opens the reader on that page; the issue
   page links to the full text.

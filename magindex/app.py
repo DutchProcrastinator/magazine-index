@@ -580,6 +580,11 @@ def item_jobs(item_id: int):
     return {"sig": _job_sig(item_id), "ocr": ocr.status(con(), item_id)}
 
 
+@app.get("/api/jobs/status")
+def jobs_status():
+    return jobs.overview(con())
+
+
 @app.get("/jobs")
 def jobs_page(request: Request):
     jobs.fail_orphan_summaries(con())
@@ -598,6 +603,12 @@ def summary_next():
     jobs.fail_orphan_summaries(con())
     job = jobs.claim_summary(con())
     return {"job": job["id"], "item_id": job["item_id"], "force": job["force"]} if job else {}
+
+
+@app.post("/api/jobs/{job_id}/release")
+def job_release(job_id: int):
+    jobs.release(con(), job_id)
+    return {"ok": 1}
 
 
 @app.post("/api/jobs/{job_id}/done")

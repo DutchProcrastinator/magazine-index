@@ -20,6 +20,9 @@
 - 29 tests pass. Everything is deployed and pushed.
 - OPDS hasn't been tried in a real reader app yet (needs the user's phone/tablet).
 
+- 2026-12-21: 170 OCR jobs are `held` and stay so until the user says otherwise; their 170 summary jobs wait on them. 93 failed summaries (codex usage limit until 2027-01-13) were re-queued and run through the claude fallback.
+- `magazine-vision` (cover reads, codex only) is backing off for the same limit.
+
 ## Next Step
 1. Try `/opds` in a reader app (Panels/Chunky/Mihon). Check that PSE streaming works there.
 2. Same-number items that are different magazines (Game Players, PLAY UK/US, …): split them into their own folders. This is a library move: log it in `sort-moves.tsv`.

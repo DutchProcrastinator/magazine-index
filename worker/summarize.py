@@ -4,8 +4,9 @@
 Runs on the small scripts host (192.168.0.42) next to cover_vision.py, using homelab-bot's bin/llm.py.
 Usage: summarize.py ITEM_ID [ITEM_ID ...] [--force]
        summarize.py --queue   (service mode: claims summary jobs queued in the app, polls every SUMMARY_POLL s)
-Env: MAGINDEX_URL (http://192.168.0.44:8080), LLM_DIR (/opt/homelab-bot/bin), SUMMARY_ORDER (codex),
-     SUMMARY_TIMEOUT (900 s), SUMMARY_POLL (60 s). Stdlib only.
+Env: MAGINDEX_URL (http://192.168.0.44:8080), LLM_DIR (/opt/homelab-bot/bin), SUMMARY_ORDER (codex,claude: tried in order),
+     SUMMARY_TIMEOUT (900 s), SUMMARY_POLL (60 s),
+     SUMMARY_BACKOFF (3600 s wait when no model answers; a job fails after 3 such tries). Stdlib only.
 """
 import json
 import os
@@ -19,9 +20,11 @@ URL = os.environ.get("MAGINDEX_URL", "http://192.168.0.44:8080").rstrip("/")
 sys.path.insert(0, os.environ.get("LLM_DIR", "/opt/homelab-bot/bin"))
 from llm import llm  # noqa: E402
 
-ORDER = os.environ.get("SUMMARY_ORDER", "codex")
+ORDER = os.environ.get("SUMMARY_ORDER", "codex,claude")
 TIMEOUT = int(os.environ.get("SUMMARY_TIMEOUT", "900"))
 POLL = int(os.environ.get("SUMMARY_POLL", "60"))
+BACKOFF = int(os.environ.get("SUMMARY_BACKOFF", "3600"))
+NO_ANSWER = "no answer from any model"
 
 PROMPT = """The input (stdin) is the OCR text of one issue of a video game / computer magazine: {title}.
 Pages are marked "=== Page N ===" (N = page number in the scan). OCR errors and ad copy are expected.
@@ -63,17 +66,23 @@ def summarize(item_id, force=False):
         return "no OCR text yet"
     text = http(f"/api/text/{item_id}").decode()
     t0 = time.time()
-    answer = llm(PROMPT.format(title=info["title"]), text, timeout=TIMEOUT, order=ORDER)
+    for model in ORDER.split(","):  # one at a time, to record which model wrote the summary
+        answer = llm(PROMPT.format(title=info["title"]), text, timeout=TIMEOUT, order=model)
+        if answer:
+            break
+    else:
+        return NO_ANSWER
     data = parse(answer)
     if not data:
         return f"no usable answer after {time.time() - t0:.0f} s: {answer[:300]!r}"
-    http(f"/api/summary/{item_id}", {"data": data, "model": ORDER.split(",")[0]})
+    http(f"/api/summary/{item_id}", {"data": data, "model": model})
     print(f"{item_id}: {len(text)} chars in, {len(data.get('contents') or [])} contents entries, {time.time() - t0:.0f} s",
           flush=True)
     return None
 
 
 def queue_loop():
+    unanswered = {}  # job id -> tries without any model answering
     while True:
         try:
             job = json.loads(http("/api/jobs/summary/next"))
@@ -88,6 +97,12 @@ def queue_loop():
             err = summarize(job["item_id"], bool(job.get("force")))
         except Exception as e:  # noqa: BLE001 - reported on the job
             err = repr(e)
+        if err == NO_ANSWER:
+            unanswered[job["job"]] = unanswered.get(job["job"], 0) + 1
+            if unanswered[job["job"]] < 3:  # probably a usage limit: the app re-queues the claimed job later
+                print(f"{job['item_id']}: {err}, waiting {BACKOFF} s", flush=True)
+                time.sleep(BACKOFF)
+                continue
         if err:
             print(f"{job['item_id']}: {err}", flush=True)
             try:

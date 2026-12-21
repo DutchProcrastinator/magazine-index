@@ -26,6 +26,8 @@
 - 2026-12-21 (later): the held OCR jobs were released for a one-off summary run through `agy` (Gemini 5-hour limit, window ends 20:54 UTC): transient units `magazine-summary-agy1..3` on 192.168.0.42, which end by themselves (limit or window). Summaries still queued after that wait; don't start another run without asking. `magazine-summary` stays disabled.
 - Live job status: header next to Jobs and a panel on `/jobs` (`static/jobstatus.js`, `/api/jobs/status`).
 
+- 2026-12-21 (end): both agy runs are over and no summary worker is running. Gemini gave 71 summaries; the Claude limit only 8 and the user ruled out using it again. 173 summaries stay queued.
+
 ## Next Step
 1. Try `/opds` in a reader app (Panels/Chunky/Mihon). Check that PSE streaming works there.
 2. Same-number items that are different magazines (Game Players, PLAY UK/US, …): split them into their own folders. This is a library move: log it in `sort-moves.tsv`.

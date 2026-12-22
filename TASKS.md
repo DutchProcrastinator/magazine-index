@@ -80,7 +80,8 @@
 - [x] Neutral prompts in `worker/cover_vision.py` and `worker/summarize.py`, genres for other subjects in `db.GENRES` (2026-12-22; prompts not tried on a model yet, codex is out until 2027-01-13)
 - [x] More sources (2026-12-22): World Radio History, VintageApple, Bitsavers, Pix's Origin Adventures (PC Zone, PC Review), MSX Computer Magazine (Dutch), RetroMags (look only)
 - [x] World Radio History names checked and fixed (2026-12-22): decade, year and volume folders no longer count as magazines (`scripts/wrh_rename.py`)
-- [ ] Possible further sources: vtda.org/pubs (open folders, but robots.txt asks 60 s between requests), Amiga Magazine Rack (page images only). Not possible: see DECISIONS.md
+- [ ] 17 more sites on branch `claude/more-sources-4419bb`: finish the fanac.org crawl, then merge and deploy (see HANDOFF.md)
+- [ ] Possible further sources (vtda.org is on that branch): vtda.org/pubs (open folders, but robots.txt asks 60 s between requests), Amiga Magazine Rack (page images only). Not possible: see DECISIONS.md
 
 ## Later
 - [ ] Downloader: compare the library against sites like retromags.com, archive.org and the Video Game History Foundation archive (https://archive.gamehistory.org/folder/9a193e8c-67e0-45ff-98d2-a33e85721cc4), Gaming Alexandria magazine sets (https://www.gamingalexandria.com/wp/magazine-sets/) to find missing issues, download them and sort them into the library

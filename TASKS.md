@@ -65,7 +65,7 @@
 
 ## Downloader
 - [x] Report-only first version (2026-12-22): archive.org offers matched against the library, on `/gaps` and `/available/{series_id}`, weekly refresh
-- [ ] Make the 6TB mount writable for LXC 305 (`mp0` has `ro=1` on the Proxmox host; needs the user's OK for host access and a restart of the container). The app and scan services stay read-only through `ProtectSystem=strict`; only the downloader gets `ReadWritePaths`
+- [x] 6TB mount writable for LXC 305 (2026-12-22: `ro=1` removed from `mp0`; backup of the config on the Proxmox host: `/root/305.conf.bak-20261222`). The app and scan services stay read-only through `ProtectSystem=strict`; only the downloader gets `ReadWritePaths`
 - [ ] Download worker: pick issues on `/available`, fetch one at a time (resumable, size check), file into the library without overwriting, log in `sort-moves.tsv`; not during the Drive backup
 - [ ] More sources: RetroMags, Gaming Alexandria, VGHF (check whether each allows automated access)
 

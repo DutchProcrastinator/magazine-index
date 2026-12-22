@@ -17,7 +17,7 @@ Organise and search a personal library of PC/video game magazines (CBZ/CBR/PDF).
 
 ## App host
 - LXC 305 `magazine-index`: `ssh root@192.168.0.44`, Ubuntu 26.04, 4 cores, 4 GB RAM. The app and its DB live here and are backed up by vzdump.
-- The library is bind-mounted read-only at `/srv/storage/6tb` (host: `/media/External-6TB`, NTFS).
+- The library is bind-mounted read-write at `/srv/storage/6tb`; the app and scan services see it read-only (`ProtectSystem=strict`), and only a downloader may get `ReadWritePaths` for it. Host path: `/media/External-6TB` (NTFS).
 - The DB stores paths relative to library roots that can be changed in settings, so a move to Google Drive or a disk swap means changing the root and rescanning.
 - OCR runs on demand for selected issues only.
 

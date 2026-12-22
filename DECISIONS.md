@@ -31,4 +31,4 @@
 - 2026-12-20: OPDS has no authentication, like the rest of the app (LAN use). PSE stream links reuse `/page/{id}/{n}`.
 - 2026-12-21: The Drive backup runs with `--no-update-dir-modtime`: setting folder dates failed with "directory not found", and those errors made rclone skip its deletes. Drive folders don't keep local folder dates.
 - 2026-12-22: The downloader is part of this repo, not its own: it needs the parser, series data, gaps logic and job queue. Availability is looked up per series by title; an issue counts as missing only when neither its number nor its date is in the library, and ambiguous ones are listed as unsure.
-- 2026-12-22: LXC 305 may get write access to the library for downloads (user's request; replaces the read-only bind mount of 2026-12-19). The web app itself stays read-only.
+- 2026-12-22: LXC 305 has write access to the library for downloads (user's request; replaces the read-only bind mount of 2026-12-19). The web app itself stays read-only.

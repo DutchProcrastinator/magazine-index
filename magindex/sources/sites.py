@@ -17,7 +17,11 @@ WRH_DEPTH = 2           # home page > magazine > decade
 # Books, catalogs, ratings and the like; INTERNATIONAL holds magazines in other languages.
 WRH_SKIP_RE = re.compile(r"bookshelf|catalog|INTERNATIONAL/|ratings|annuals?\b|yearbook|directory|directories|schematic"
                          r"|patents|manuals|callbook|logs-lists|station-albums", re.I)
-WRH_PERIOD_RE = re.compile(r"(?:(?:18|19|20)?\d0'?s|(?:18|19|20)\d\d(?:[-_ ].*)?|(?:18|19|20)?\d0s?[-_ ].*|issues?|pdf)", re.I)
+WRH_PERIOD_RE = re.compile(r"(?:(?:18|19|20)?\d0'?s|(?:18|19|20)\d\d(?:[-_ ].*)?|(?:18|19|20)?\d0s?[-_ ].*|\d\d|V\d\d[-_ ].*|early|issues?|pdf)", re.I)
+WRH_YEAR_END_RE = re.compile(r"[-_ ](?:(?:18|19|20)\d\d(?:-(?:18|19|20)\d\d)?|(?:(?:18|19|20)?\d0'?s))$", re.I)      # "BC-1948", "Radio-Age-20s"
+# Folder names that are only an abbreviation.
+WRH_NAMES = {"BC": "Broadcasting", "BE": "Broadcast Engineering", "BME": "BM/E", "RandR": "Radio & Records",
+             "RD": "Radio Daily"}
 WRH_MIXED_RE = re.compile(r"assorted|misc|other|magazines|archive-all|^UK$|^hd2$", re.I)
 
 
@@ -30,7 +34,8 @@ def wrh_name(path: str) -> str:
         if WRH_MIXED_RE.search(d):
             return own
         d = re.sub(r"[-_ ](?:UK|USA?|Magazine)$", "", re.sub(r"^Archive[-_ ]", "", d, flags=re.I), flags=re.I)
-        return pretty(d)
+        d = pretty(WRH_YEAR_END_RE.sub("", d))
+        return WRH_NAMES.get(d, d)
     return own
 
 

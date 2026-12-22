@@ -14,8 +14,8 @@
 - `VideoGame Issue 01` and 125 other issues in Spanish, Portuguese and Japanese deleted; 11 undated issues dated (`scripts/fill_undated.py`); `/review` hides misreads that neighbouring issues disprove (`meta.disproved`, "Show all" brings them back).
 
 ## Current State
-- World Radio History's first listing is still running since 2026-12-22 19:35 (one-off on LXC 305, several hours is possible; this run prints nothing until it is done): `journalctl -u magazine-wrh-first`. If it failed: `systemctl start magazine-source-catalog` (that one reports progress every 5 minutes).
-- 153 tests pass (one needs fastapi + httpx). Everything is deployed, committed and pushed.
+- World Radio History's listing is in (2026-12-22): 85,260 issues, about 790 magazine names, 454 issues without a year. Names come from the site's folders (`wrh_name` in `sites.py`); after changing that rule run `scripts/wrh_rename.py --apply` on LXC 305 instead of crawling again.
+- 161 tests pass (one needs fastapi + httpx). Everything is deployed, committed and pushed.
 - The nightly index update was run once by hand (6,306 changes); its first timer run is 2026-12-23 around 02:00. Log: `journalctl -u magazine-source-index`.
 - The library mount in LXC 305 is writable, but the app and scan services stay read-only (`ProtectSystem=strict`). Only `magazine-download` may write there. Its night pause (03:00–06:00) hasn't been seen live yet.
 - OCR/summary queue is empty: 353 summaries done. The 93 jobs with status `error` are old attempts; those issues all have a summary now.
@@ -23,5 +23,4 @@
 - OPDS (`/opds`) hasn't been tried in a real reader app (needs the user's phone/tablet: Panels, Chunky or Mihon; check PSE streaming).
 
 ## Next Step
-1. When the World Radio History listing is in: check the magazine names and dates it gives on `/browse` (genre "Electronics & radio"); fix `wrh_name` in `magindex/sources/sites.py` if needed.
-2. For the user: pick the better scan of 13 duplicates, `/review`, and try OPDS in a reader app. Details in `TASKS.md`.
+1. For the user: pick the better scan of 13 duplicates, `/review`, and try OPDS in a reader app. Details in `TASKS.md`.

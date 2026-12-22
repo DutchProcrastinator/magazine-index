@@ -39,6 +39,14 @@ def test_robots():
     ("Archive-All-Audio/Sound-on-Sound-UK/1995/Sound-on-Sound-1995-06.pdf", "Sound on Sound"),
     ("Archive-All-Music/Billboard/1900s/BB-1905-04-01.pdf", "Billboard"),
     ("Archive-Early-Radio-Assorted/Wireless-Review-1935-04-S-OCR.pdf", "Wireless Review"),
+    ("Archive-All-Audio/Mix-Magazine/90s/90/Mix-1990-01.pdf", "Mix"),
+    ("Archive-All-Music/Gavin-Report/60/64/Gavin-1964-07-03.pdf", "Gavin Report"),
+    ("Archive-All-Music/Billboard/Early/1890s/Billboard-1894-11.pdf", "Billboard"),
+    ("Archive-All-Music/Music-Connection/80/1982-Vol-6/Music-Connection-Volume-06-06-23.pdf", "Music Connection"),
+    ("Archive-DX/NRC-DX-News/V05-1937/DXN05_1937-1938_01.pdf", "NRC DX News"),
+    ("UK/Radio-Review-1919-1926/Radio-Review-1919-10.pdf", "Radio Review"),
+    ("Archive-BC/BC-1948/1948-01-05-BC.pdf", "Broadcasting"),
+    ("Archive-Radio-Age-20s/Radio-Age-1922-05.pdf", "Radio Age"),
 ])
 def test_wrh_name(path, name):
     assert sites.wrh_name(path) == name

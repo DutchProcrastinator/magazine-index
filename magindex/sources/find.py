@@ -1,6 +1,6 @@
 """Free-text search across all sources, for any magazine (also ones the library doesn't have).
 
-Each source module has `find(words, years) -> (hits, total)`. Hits are grouped per magazine and
+archive.org is a module, the other sites are `catalog.Site`s. Each has `find(words, years) -> (hits, total)`. Hits are grouped per magazine and
 checked against the library. archive.org is searched in the local index (`index.py`) once that exists;
 live results are cached in memory for a while.
 """
@@ -11,11 +11,15 @@ from dataclasses import asdict, dataclass
 from ..parse import MONTH_ALT
 from . import BUNDLE_RE, Offer, _squash, _status, archive_org, base_name, index, parse_offer, region_of, title_rest
 
-SOURCES = {archive_org.NAME: archive_org}
 LANGUAGES = {"": "English + Dutch", "English": "English", "Dutch": "Dutch", "any": "Any language"}
 CACHE_SECONDS = 900
 CACHE_MAX = 40
 _cache = {}
+
+
+def _sources():
+    from .sites import SITES
+    return {archive_org.NAME: archive_org, **SITES}
 
 _MARK = (r"(?:issues?|iss|numbers?|nr|no|n°|vol|volume|v|jaargang(?:en)?)\b[\s.]*[#\d]|#\s*\d"
          r"|(?:" + MONTH_ALT + r")\b[\s,.'’\-]*\d|(?:18|19|20)\d\d(?!\d)")
@@ -68,6 +72,8 @@ def _key(name: str) -> str:
 
 
 def _search(source: str, words, years):
+    if source != archive_org.NAME:   # searched locally, nothing to save
+        return SOURCES[source].find(words, years)
     key, now = (source, tuple(w.lower() for w in words), years), time.time()
     hit = _cache.get(key)
     if hit and now - hit[0] < CACHE_SECONDS:
@@ -185,3 +191,6 @@ def find(con, q: str, source: str = "", language: str = "", years=None, hide_hav
         g["have"] = sum(st == "have" for _, st in g["rows"])
     return {"groups": out, "shown": sum(len(g["rows"]) for g in out), "capped": capped, "errors": errors,
             "index": indexed}
+
+
+SOURCES = _sources()

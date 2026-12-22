@@ -13,10 +13,11 @@ cd /opt/magazine-index
 .venv/bin/pip install -q -r requirements.txt
 install -m644 deploy/magazine-index.service deploy/magazine-download.service deploy/magazine-scan.service deploy/magazine-scan.timer \
   deploy/magazine-sources.service deploy/magazine-sources.timer \
-  deploy/magazine-source-index.service deploy/magazine-source-index.timer /etc/systemd/system/
+  deploy/magazine-source-index.service deploy/magazine-source-index.timer \
+  deploy/magazine-source-catalog.service deploy/magazine-source-catalog.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable -q magazine-index magazine-download
-systemctl enable -q --now magazine-scan.timer magazine-sources.timer magazine-source-index.timer
+systemctl enable -q --now magazine-scan.timer magazine-sources.timer magazine-source-index.timer magazine-source-catalog.timer
 systemctl restart magazine-index magazine-download
 sleep 2
 systemctl is-active magazine-index magazine-download

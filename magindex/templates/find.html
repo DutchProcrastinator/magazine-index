@@ -17,7 +17,7 @@
 {% if res %}
 {% if res.index %}<p class="muted small">archive.org searched in the local index ({{ res.index["items"] }} items, updated {{ res.index.updated_at|when }}). Not there? Try <a href="/find?{{ {"q": fq, "year": year, "language": language, "source": source, "live": 1}|urlencode }}"><u>a live search</u></a>.</p>{% endif %}
 {% for name, msg in res.errors %}<p class="warn">{{ name }} didn’t answer: {{ msg }}</p>{% endfor %}
-{% for name, n, total in res.capped %}<p class="muted small">{{ name }} has {{ total }} matches; these are the {{ n }} most downloaded. Add a word or a year to narrow it down.</p>{% endfor %}
+{% for name, n, total in res.capped %}<p class="muted small">{{ name }} has {{ total }} matches; these are {{ n }} of them. Add a word or a year to narrow it down.</p>{% endfor %}
 {% if not res.groups and not res.errors %}<p>Nothing found. Only titles are searched, not the text inside.</p>{% endif %}
 {% for g in res.groups %}
 <details class="found" {% if loop.first or res.groups|length <= 3 %}open{% endif %}>
@@ -25,7 +25,7 @@
   {% if g.series %}<p class="small muted">Your library: {% for s in g.series %}<a href="/series/{{ s.id }}"><u>{{ s.name }}</u></a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   <div class="grid">
   {% for h, status in g.rows %}{% set o = h.offer %}
-    <a class="card{% if status == 'have' %} read{% endif %}" {% if is_set(o) %}href="/find/set/{{ o.ident|urlencode }}"{% else %}href="{{ o.url }}" target="_blank" rel="noopener noreferrer"{% endif %} title="{{ o.title }}">
+    <a class="card{% if status == 'have' %} read{% endif %}" {% if h.source == 'archive.org' and is_set(o) %}href="/find/set/{{ o.ident|urlencode }}"{% else %}href="{{ o.url }}" target="_blank" rel="noopener noreferrer"{% endif %} title="{{ o.title }}">
       <img loading="lazy" src="{{ h.thumb or '/static/nocover.svg' }}" referrerpolicy="no-referrer" alt="">
       <span class="t">{{ o.title }}</span>
       <span class="s">{{ [month_name(o.month) if o.year else '', o.year or '']|select|join(' ') or 'no date' }}{% if o.size %} · {{ o.size|size }}{% endif %}</span>
@@ -35,6 +35,6 @@
   </div>
 </details>
 {% endfor %}
-{% if res.groups %}<p class="muted small">Sizes are for the whole item at the source, including its derived files.</p>{% endif %}
+{% if res.groups %}<p class="muted small">Archive.org’s sizes are for the whole item, including its derived files.</p>{% endif %}
 {% endif %}
 {% endblock %}

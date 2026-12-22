@@ -495,7 +495,7 @@ def available(request: Request, series_id: int):
                    for o in offers)
     return render(request, "available.html", series=series, downloads=states, active=active,
                   busy_count=sum(d["status"] in ("queued", "running") for d in states.values()),
-                  best_offer=download.best_offer, **sources.compare(con(), series_id))
+                  best_offer=download.best_offer, can_download=download.can_download, **sources.compare(con(), series_id))
 
 
 @app.post("/available/{series_id}/download")

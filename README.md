@@ -30,12 +30,15 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
 - Dates from issue numbers for series without dates in their file names: give one known issue
   and the issues per year, preview, apply.
 - Collection gaps: missing and duplicate issue numbers per series (`/gaps`).
-- Issues available elsewhere: `python -m magindex.sources` (weekly timer) looks up every title on archive.org;
+- Issues available elsewhere: `python -m magindex.sources` (weekly timer) looks up every title at the outside sources;
   `/gaps` and `/available/<series id>` list the issues you don't have, with links and download buttons.
 - Downloads: chosen issues go into a queue (`/jobs`); `magazine-download.service` fetches them one at a time,
   checks them and files them in the series' folder. It never overwrites a file and pauses during the nightly backup.
 - Search other sites for any magazine (`/find`): by title, year and language, grouped per magazine, showing which
-  issues you already have. Sources are modules in `magindex/sources/` (archive.org so far).
+  issues you already have. Sources are in `magindex/sources/`.
+  Besides archive.org: World Radio History, VintageApple, Bitsavers, Pix's Origin Adventures (PC Zone, PC Review),
+  MSX Computer Magazine (Dutch) and RetroMags (shown only: downloads there are for members). The listings of these
+  smaller sites are kept locally and re-read now and then by `python -m magindex.sources.catalog`.
   archive.org is searched in a local index of its magazine collection (English, Dutch and unlabelled items),
   updated nightly by `python -m magindex.sources.index`; "Search live" asks the site itself.
 - Series details from Wikipedia (English or Dutch): pick the article, empty fields are filled

@@ -8,14 +8,14 @@
 {% endif %}{% endmacro %}
 {% macro offer(o) %}{% set d = downloads.get((o.source, o.ident, o.file)) %}<div><a href="{{ o.url }}" target="_blank" rel="noopener">{{ o.title }}</a>
   <span class="muted small">{{ o.source }}{% if o.file %}, part of a set{% endif %}{% if o.size %} · {{ o.size|size }}{% endif %}</span>
-  {% if not d or d.status not in ('queued', 'running') %}<button class="mini" name="one" value="{{ [o.source, o.ident, o.file]|tojson|forceescape }}">Download</button>{% endif %}
+  {% if not can_download(o.source) %}<span class="muted small">(only on the site itself)</span>{% elif not d or d.status not in ('queued', 'running') %}<button class="mini" name="one" value="{{ [o.source, o.ident, o.file]|tojson|forceescape }}">Download</button>{% endif %}
   {{ state(o) }}</div>{% endmacro %}
 {% block content %}
 <div class="bar">
   <h1>Available elsewhere · <a href="/series/{{ series.id }}">{{ series.name }}</a></h1>
   <span class="muted">{{ missing|length }} issues you don’t have</span>
 </div>
-<p class="muted small">Matched by issue number and date. A size for a single issue is the whole archive.org item, including its derived files, so the download is usually smaller. The checkbox takes the largest copy up to 1 GB; use a Download button to choose another one. Downloads are filed in the series’ folder and listed under <a href="/jobs">Jobs</a>.</p>
+<p class="muted small">Matched by issue number and date. Archive.org’s size for a single issue is the whole item, including its derived files, so the download is usually smaller. The checkbox takes the largest copy up to 1 GB (sites that don’t list sizes come last); use a Download button to choose another one. Downloads are filed in the series’ folder and listed under <a href="/jobs">Jobs</a>.</p>
 <form method="post" action="/available/{{ series.id }}/download" id="dl">
 {% if missing %}
 <div class="bar dlbar">
@@ -26,7 +26,7 @@
 <tr><th></th><th>Issue</th><th>Found</th></tr>
 {% for label, offers in missing %}{% set best = best_offer(offers) %}
 {% set busy = active(offers) %}
-<tr><td>{% if not busy %}<input type="checkbox" name="pick" value="{{ [best.source, best.ident, best.file]|tojson|forceescape }}" data-size="{{ best.size or 0 }}" aria-label="{{ label }}">{% endif %}</td>
+<tr><td>{% if best and not busy %}<input type="checkbox" name="pick" value="{{ [best.source, best.ident, best.file]|tojson|forceescape }}" data-size="{{ best.size or 0 }}" aria-label="{{ label }}">{% endif %}</td>
   <td>{{ label }}</td><td>{% for o in offers %}{{ offer(o) }}{% endfor %}</td></tr>
 {% endfor %}
 </table>
@@ -43,17 +43,21 @@
   const go = document.getElementById('go'), sum = document.getElementById('sum');
   const picked = () => boxes.filter(b => b.checked);
   const gb = () => (picked().reduce((n, b) => n + +b.dataset.size, 0) / 2 ** 30).toFixed(1);
+  const total = () => {
+    const unknown = picked().filter(b => !+b.dataset.size).length;
+    return unknown === picked().length ? 'sizes unknown' : `at most ${gb()} GB${unknown ? ` plus ${unknown} of unknown size` : ''}`;
+  };
   function update() {
     const n = picked().length;
     go.disabled = !n;
-    sum.textContent = n ? `${n} selected, at most ${gb()} GB` : '';
+    sum.textContent = n ? `${n} selected, ${total()}` : '';
     all.checked = n > 0 && n === boxes.length;
   }
   if (all) {
     all.onchange = () => { boxes.forEach(b => b.checked = all.checked); update(); };
     boxes.forEach(b => b.onchange = update);
     go.onclick = e => {
-      if (picked().length > 20 && !confirm(`Download ${picked().length} issues, at most ${gb()} GB?`)) e.preventDefault();
+      if (picked().length > 20 && !confirm(`Download ${picked().length} issues, ${total()}?`)) e.preventDefault();
     };
     update();
   }

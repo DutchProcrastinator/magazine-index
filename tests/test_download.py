@@ -183,7 +183,7 @@ def test_year_between():
 
 
 def test_best_offer():
-    o = lambda size: {"size": size}
+    o = lambda size: {"source": "archive.org", "size": size}
     assert download.best_offer([o(5), o(2**29), o(2**31)]) == o(2**29)
     assert download.best_offer([o(2**33), o(2**31), o(None)]) == o(None)
 

@@ -1,6 +1,6 @@
 """Outside sources: what other sites offer, compared with the library.
 
-One module per site with `search(series_name, language) -> list[Offer]`. Offers are stored in
+One module (or `catalog.Site`) per site with `search(series_name, language) -> list[Offer]`. Offers are stored in
 `source_item`; whether an issue is missing is worked out live by `compare()`, so it follows
 the library. Nothing is downloaded here (see `magindex/download.py`).
 CLI: python -m magindex.sources [--series ID ...]
@@ -171,6 +171,16 @@ def compare(con, series_id: int) -> dict:
             groups.setdefault(key, []).append(o)
         elif st == "unsure":
             unsure.append(o)
+    # One site gives only a date, another also the number: the same issue, unless a month has several.
+    by_date = {}
+    for key, offers in groups.items():
+        if len(key) == 2:
+            for d in {(o["year"], o["month"]) for o in offers if o["year"] and o["month"]}:
+                by_date.setdefault(d, []).append(key)
+    for key in [k for k in groups if len(k) == 3]:
+        same = by_date.get(key[:2], [])
+        if len(same) == 1:
+            groups[same[0]] += groups.pop(key)
     out = []
     for offers in groups.values():
         o = max(offers, key=lambda o: (bool(o["issue"]), bool(o["month"]), bool(o["year"])))
@@ -182,30 +192,39 @@ def compare(con, series_id: int) -> dict:
     return {"missing": out, "unsure": unsure}
 
 
-def main():
-    from . import archive_org
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--series", type=int, nargs="*", help="only these series ids")
-    a = ap.parse_args()
-    db.init()
-    con = db.connect()
+def check_series(con, sites, only=None) -> int:
+    """Look up the magazines of the library at these sites and store the offers. Returns the number of failures."""
     rows = con.execute(
         "SELECT series.id, series.name, series.language FROM series JOIN library ON library.id=series.library_id"
         " WHERE library.kind='magazines' AND EXISTS (SELECT 1 FROM item WHERE series_id=series.id AND missing=0)"
         " ORDER BY series.name COLLATE NOCASE").fetchall()
-    rows = [r for r in rows if not a.series or r["id"] in a.series]
+    rows = [r for r in rows if not only or r["id"] in only]
     failed = 0
     for n, s in enumerate(rows, 1):
-        t = time.time()
-        try:
-            offers = archive_org.search(base_name(s["name"])[0], s["language"])
-        except Exception as e:   # keep the previous offers of this series
-            failed += 1
-            print(f"[{n}/{len(rows)}] {s['name']}: failed: {e}", flush=True)
-            continue
-        store(con, archive_org.NAME, s["id"], offers)
-        c = compare(con, s["id"])
-        print(f"[{n}/{len(rows)}] {s['name']}: {len(offers)} offered, {len(c['missing'])} missing here,"
-              f" {len(c['unsure'])} unsure ({time.time() - t:.0f}s)", flush=True)
+        t, offered = time.time(), 0
+        for site in sites:
+            try:
+                offers = site.search(base_name(s["name"])[0], s["language"])
+            except Exception as e:   # keep the previous offers of this series
+                failed += 1
+                print(f"[{n}/{len(rows)}] {s['name']}: {site.NAME} failed: {e}", flush=True)
+                continue
+            store(con, site.NAME, s["id"], offers)
+            offered += len(offers)
+        if offered:
+            c = compare(con, s["id"])
+            print(f"[{n}/{len(rows)}] {s['name']}: {offered} offered, {len(c['missing'])} missing here,"
+                  f" {len(c['unsure'])} unsure ({time.time() - t:.0f}s)", flush=True)
+    return failed
+
+
+def main():
+    from .find import SOURCES
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--series", type=int, nargs="*", help="only these series ids")
+    ap.add_argument("--source", nargs="*", choices=list(SOURCES), help="only these sites")
+    a = ap.parse_args()
+    db.init()
+    failed = check_series(db.connect(), [s for n, s in SOURCES.items() if not a.source or n in a.source], a.series)
     if failed:
-        raise SystemExit(f"{failed} series failed")
+        raise SystemExit(f"{failed} lookups failed")

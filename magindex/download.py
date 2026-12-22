@@ -49,7 +49,7 @@ def enqueue(con, series_id: int, picks) -> int:
     for source, ident, file in picks:
         o = con.execute("SELECT * FROM source_item WHERE series_id=? AND source=? AND ident=? AND file=?",
                         (series_id, source, ident, file)).fetchone()
-        if not o:
+        if not o or not can_download(source):
             continue
         # The same file, or another copy of the same issue, is already on its way.
         if con.execute("SELECT 1 FROM download WHERE status IN ('queued','running') AND series_id=?1 AND"
@@ -92,12 +92,18 @@ def states(con, series_id: int) -> dict:
             for r in con.execute("SELECT * FROM download WHERE series_id=? ORDER BY id", (series_id,))}
 
 
+def can_download(source: str) -> bool:
+    """False for sites that only show what they have, such as RetroMags (downloads are for members)."""
+    from .sources.find import SOURCES
+    return getattr(SOURCES.get(source), "downloads", True)
+
+
 def best_offer(offers):
-    """The copy to take by default: the largest up to 1 GB (sizes of single items include derived files)."""
+    """None when no copy can be downloaded here. The copy to take by default: the largest up to 1 GB (sizes of single items include derived files)."""
     def rank(o):
         size = o["size"] or 0
         return (size <= 2**30, size if size <= 2**30 else -size)
-    return max(offers, key=rank)
+    return max((o for o in offers if can_download(o["source"])), key=rank, default=None)
 
 
 def label(row, series: str | None) -> str:

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 MONTHS = {
     "january": 1, "jan": 1, "januari": 1,
     "february": 2, "feb": 2, "februari": 2,
-    "march": 3, "mar": 3, "maart": 3,
+    "march": 3, "mar": 3, "maart": 3, "mrt": 3,
     "april": 4, "apr": 4,
     "may": 5, "mai": 5, "mei": 5,
     "june": 6, "jun": 6, "juni": 6,

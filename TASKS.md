@@ -88,5 +88,6 @@
   - Private sources (links not for the public repo): see `SOURCES.local.md` (gitignored)
   - Dutch: no source found yet for Power Unlimited / Computer Idee scans; check VOGONS threads and archive.org
 - [x] Sort `! Guides/` and `! RPG/` (2026-12-22, `scripts/sort_books.py`): 2,861 files moved, logged in `sort-moves.tsv`
-- [ ] 7 guides named `… - Prima (2)` (Ghostbusters, Tomb Raider Anniversary, Mafia, Red Faction, Sims, Sims 3, Street Fighter IV): check whether they are duplicates or other editions
+- [x] The 7 guides named `… - Prima (2)` are other editions, not duplicates: named after their platform (2026-12-22)
+- [ ] 2 real duplicates among the guides, pick by hand: Game Player's Strategy Guide to Game Boy Games Vol. 1 #1 (262 MB, 101 p. / 157 MB, 106 p.) and to Nintendo Games Vol. 2 #3 (330 MB, 134 p. / 196 MB, 135 p.)
 - [ ] Optional: EPUB support; 87 EPUBs in `! Guides/Game Books & Fiction/` don't show in the app

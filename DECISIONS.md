@@ -47,3 +47,4 @@
 - 2026-12-22: Downloads from `/find` and `/browse` are filed under a name the user can change before sending ("File as"). It is left empty when the library has several editions (PC Gamer UK/USA), so an issue can't silently end up in the wrong one.
 - 2026-12-22: The queue takes one copy per issue: the largest up to 1 GB. "All" leaves out issues that may be in the library already and files in a set that seem to belong to another magazine; those can be ticked one by one.
 - 2026-12-22: Issue numbers up to 13 that differ one year count as "maybe in library" instead of "in library", because many magazines restart their numbering each year (Kijk 2009 #9, 2010 #9).
+- 2026-12-22: `/review` hides a cover's issue number or year when the item's own number and date fit between the issues before and after it and the cover's don't. Worked out when the page is shown; nothing is dismissed. Months stay visible, because a whole run of filenames can be off by one.

@@ -111,3 +111,27 @@ def test_identical_removed_files_all_flagged_missing(con, tmp_path):
 def test_genres_have_no_commas():
     from magindex import db
     assert not [g for gs in db.GENRES.values() for g in gs if "," in g]
+
+
+def test_neighbours_disprove_cover_misreads():
+    from magindex import meta
+
+    def it(i, issue, year, month, cover=None, kind=None):
+        return {"id": i, "issue": issue, "year": year, "month": month, "kind": kind,
+                "sdata": json.dumps(cover) if cover else None}
+
+    def cover(issue, year, month, date):
+        return {"issue": issue, "year": year, "month": month, "cover_date": date}
+
+    run = [it(1, "93", 1996, 6), it(3, "95", 1996, 8)]
+    assert meta.disproved(run + [it(2, "94", 1996, 7, cover(94, 1998, 7, "July 1998"))]) == {2: {"year"}}
+    assert meta.disproved(run + [it(2, "94", 1996, 7, cover(7, 1996, 7, "July 1996"))]) == {2: {"issue"}}
+    # only the month differs: still for the user
+    assert meta.disproved(run + [it(2, "94", 1996, 7, cover(94, 1996, 8, "August 1996"))]) == {}
+    turn = [it(1, "5", 1994, 11), it(3, "7", 1995, 1)]
+    assert meta.disproved(turn + [it(2, "6", 1994, 12, cover(6, 1995, 1, "January 1995"))]) == {}
+    # the filename itself doesn't fit between its neighbours: nothing is settled
+    assert meta.disproved(run + [it(2, "94", 1998, 7, cover(94, 1996, 7, "July 1996"))]) == {}
+    # no neighbour on one side, or a special
+    assert meta.disproved(run + [it(2, "96", 1996, 9, cover(9, 1998, 9, "Sept 1998"))]) == {}
+    assert meta.disproved(run + [it(2, "94", 1996, 7, cover(7, 1996, 7, "July 1996"), "special")]) == {}

@@ -11,10 +11,11 @@
 - Sources can be switched on/off in the settings; `/browse` lists everything the sources have by genre → magazine → issues (`magindex/sources/browse.py`). For this the archive.org index now also stores each item's collections, which took one extra full crawl (started 2026-12-22 19:45).
 - Downloading from `/find`, `/find/set/{ident}` and `/browse/title/…`, also for magazines not in the library yet (`download.enqueue_offers`, `pick.js`). Tried with real downloads from archive.org, Bitsavers and MSX Computer Magazine into a throwaway library; nothing new was filed into the real one.
 - 66 files moved out of shared folders into 8 series of their own (`scripts/split_series.py`, logged in `sort-moves.tsv`); item ids kept.
+- `VideoGame Issue 01` deleted; 11 undated issues dated (`scripts/fill_undated.py`); `/review` hides misreads that neighbouring issues disprove (`meta.disproved`, "Show all" brings them back).
 
 ## Current State
 - World Radio History's first listing is still running since 2026-12-22 19:35 (one-off on LXC 305, several hours is possible; this run prints nothing until it is done): `journalctl -u magazine-wrh-first`. If it failed: `systemctl start magazine-source-catalog` (that one reports progress every 5 minutes).
-- 152 tests pass (one needs fastapi + httpx). Everything is deployed, committed and pushed.
+- 153 tests pass (one needs fastapi + httpx). Everything is deployed, committed and pushed.
 - The nightly index update was run once by hand (6,306 changes); its first timer run is 2026-12-23 around 02:00. Log: `journalctl -u magazine-source-index`.
 - The library mount in LXC 305 is writable, but the app and scan services stay read-only (`ProtectSystem=strict`). Only `magazine-download` may write there. Its night pause (03:00–06:00) hasn't been seen live yet.
 - OCR/summary queue is empty: 353 summaries done. The 93 jobs with status `error` are old attempts; those issues all have a summary now.
@@ -23,4 +24,4 @@
 
 ## Next Step
 1. When the World Radio History listing is in: check the magazine names and dates it gives on `/browse` (genre "Electronics & radio"); fix `wrh_name` in `magindex/sources/sites.py` if needed.
-2. For the user: pick the better scan of 13 duplicates, decide about `VideoGame Issue 01 (March 1991).cbr` (Portuguese), `/review`, and try OPDS in a reader app. Details in `TASKS.md`.
+2. For the user: pick the better scan of 13 duplicates, decide about four issues in Portuguese, Spanish and Japanese, `/review`, and try OPDS in a reader app. Details in `TASKS.md`.

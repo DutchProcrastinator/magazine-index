@@ -203,6 +203,42 @@ def accept(con, item_id, field):
                 set_fields(con, item_id, {"month": m}, keep_auto=False)
 
 
+def disproved(items) -> dict[int, set]:
+    """Cover-read issue numbers and years that the neighbouring issues contradict, as item id -> fields.
+
+    items: rows of one series with id, issue, year, month, kind and sdata (cover JSON or None).
+    An item counts as confirmed when its own number and date fall strictly between those of the
+    issues before and after it. Then a cover value outside that range must be a misread (small
+    print, or a per-volume number). Months are left alone: a whole run can be off by one."""
+    def span(y, m):      # first and last month it can be
+        return (y * 12 + m - 1,) * 2 if m else (y * 12, y * 12 + 11)
+
+    at = {}
+    for it in items:
+        if it["kind"] in (None, "regular") and it["year"] and str(it["issue"] or "").isdigit():
+            at.setdefault(int(it["issue"]), []).append(it)
+    out, nums = {}, sorted(at)
+    for before, n, after in zip(nums, nums[1:], nums[2:]):
+        lo = max(span(x["year"], x["month"])[1] for x in at[before])
+        hi = min(span(x["year"], x["month"])[0] for x in at[after])
+        for it in at[n]:
+            first, last = span(it["year"], it["month"])
+            if not it["sdata"] or not lo < first <= last < hi:
+                continue
+            c = cover_values(json.loads(it["sdata"]))
+            wrong = set()
+            if str(c.get("issue") or "").isdigit() and not before < int(c["issue"]) < after:
+                wrong.add("issue")
+            if c.get("year") and c["year"] != it["year"]:
+                cfirst, clast = span(c["year"], c.get("month"))
+                near = cfirst - 2 <= last and clast + 2 >= first   # December/January: a month's shift, not a misread
+                if (clast <= lo or cfirst >= hi) and not near:
+                    wrong.add("year")
+            if wrong:
+                out[it["id"]] = wrong
+    return out
+
+
 # ---------- collection gaps ----------
 
 def ranges(nums):

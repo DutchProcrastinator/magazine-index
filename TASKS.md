@@ -28,9 +28,10 @@
 - [x] Collection gaps page (`/gaps`)
 - [x] Wikipedia lookup for series details
 - [x] Cover vision worker (`magazine-vision` on 192.168.0.42, codex) + `/review` for conflicts; started 2026-12-19
-- [ ] Check the cover run: `/review` conflicts, quality of filled years (PU, CGW); tune prompt/filter if needed
+- [x] `/review` leaves out cover misreads that the neighbouring issues disprove (2026-12-22, `meta.disproved`): 207 of 506 items gone
+- [ ] Check the cover run: the ~300 remaining `/review` conflicts (mostly month shifts and per-volume numbers)
 - [x] Fill series details from Wikipedia for the main series (15+ issues: 34 filled, `scripts/wiki_fill.py` + `scripts/wiki_map.tsv`, empty fields only; 18 without a match, e.g. EGM2, Next Level, PSExtreme)
-- [ ] Check the pre-filled genres and Wikipedia details for smaller series; 1 series without genre (Grey Matters)
+- [ ] Check the pre-filled genres and Wikipedia details for smaller series
 - [x] Metadata pass 2026-12-20: PU years from jaargang, CGW #1–268 dates, PC Gamer UK/USA issue numbers, PC Zone/SCROLL/NP/NMS dates, auto type (special/annual/supplement) from names
 - [ ] Power Unlimited months for jaargang 1 and 29–32 (10 or fewer issues, no month known); 44 PU month conflicts left in `/review`
 - [x] `PC Gamer UK/2011/PC Gamer 2011-03.pdf` was a partial copy (41 pages) of US #211 (Future US imprint): moved to `PC Gamer USA/2011/... (partial).pdf`
@@ -38,7 +39,8 @@
 - [x] Nintendo Power Flash/Advance/Gaming Super Stars and Gear and Stuff marked special (their #1–9 no longer count as dupes)
 - [x] Nintendo Power: 53 issues (#71, #89–168) existed twice as different scans; the smaller copy of each was deleted (2026-12-20, logged in `sort-deletes.tsv`)
 - [x] PC Gamer USA has two copies of many months (`PC Gamer YYYY-MM` and `PC Gamer Issue NNN (...)`): check for duplicates
-- [ ] Remaining no-year regulars: Total 64 (5), Sega XS 19, Team Sega Newsletter 6, a few one-offs; Total Gamer (Canada) has no issue numbers
+- [x] Dates for 11 undated issues read from their pages (2026-12-22, `scripts/fill_undated.py`)
+- [ ] Remaining no-year regulars: Sega XS 19 and Inside EA Sports vol. 2 #2 (no date found in the pages checked); Total Gamer (Canada) has no issue numbers
 - [x] Derive dates for CGW and Power Unlimited (scripts `fix_dates.py`, `derive_pu_dates.py`, 2026-12-20)
 - [x] High-res re-read (page 0 at 1400 px, `--hires`) of items without year/issue and PU month gaps/conflicts (237 items, 2026-12-20)
 - [ ] Optional: high-res re-read of the remaining `/review` conflicts
@@ -55,7 +57,8 @@
 - [x] Dedupe 2026-12-20: 863 byte-identical copies and 184 worse scans deleted (`scripts/dedupe_*.py`, logged in sort-deletes.tsv)
 - [ ] 13 duplicate issues left where the better scan has fewer pages (GamePro 40/53/75, Ultra Game Players 89/90/100, CGW 232/233, PC Zone 41/65, inCite 9, Electronic Fun 1, EDGE 66): pick by hand
 - [x] Same-number items that are really different magazines (2026-12-22, `scripts/split_series.py`, 66 files moved): Game Players Nintendo Guide / PC Entertainment / Sega Guide, Dreamcast Monthly, Play (UK), PlayStation Plus, PlayStation Solutions and Video Games Player have their own folder and series
-- [ ] `Video Games/VideoGame Issue 01 (March 1991).cbr` is a Brazilian magazine in Portuguese (only English and Dutch are kept): user decides whether it goes
+- [x] `Video Games/VideoGame Issue 01 (March 1991).cbr` (Portuguese) deleted 2026-12-22, logged in `sort-deletes.tsv`
+- [ ] Four more issues in other languages, checked by eye: `SuperGame/SuperGame Issue 01 (July 1991)` (Portuguese), `Next Level Extra/… Issue 1 (January 2000)` and `Xtreme PC/… Issue 58 (April 2003)` (Spanish), `PlayStation Magazine Issue 106 (September 3 1999)` (Japanese, filed under PlayStation The Official Magazine). User decides whether they go
 - [x] EDGE 066 cbz moved to `EDGE/1998` as Christmas 1998 (still a duplicate of the 1998 PDF, see the 13 duplicates)
 - [x] Scheduled incremental scan: `magazine-scan.timer` on LXC 305, hourly (was daily 13:00) (scan + thumbs for new items, ~2 s when nothing changed); a scan that would flag >200 items and >20% of a library missing flags nothing (empty mount guard)
 - [x] Arrow keys to browse magazines: previous/next issue on the issue page and across issue boundaries in the reader, arrow-key navigation in cover grids

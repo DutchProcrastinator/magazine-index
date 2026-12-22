@@ -610,20 +610,33 @@ def browse_title(request: Request, key: str, year: str = "", page: int = 1):
 
 
 @app.get("/review")
-def review(request: Request, page: int = 0):
+def review(request: Request, page: int = 0, all: bool = False):
     per = 60
-    rows = con().execute(
+    found = [dict(r) for r in con().execute(
         "SELECT item.*, series.name AS series_name, suggestion.data AS sdata, suggestion.conflict"
         " FROM suggestion JOIN item ON item.id=suggestion.item_id JOIN series ON series.id=item.series_id"
         " WHERE suggestion.source='cover' AND suggestion.conflict IS NOT NULL AND item.missing=0"
-        " ORDER BY series.name COLLATE NOCASE, item.id LIMIT ? OFFSET ?", (per + 1, page * per)).fetchall()
+        " ORDER BY series.name COLLATE NOCASE, item.id")]
+    misread = {}
+    for sid in {r["series_id"] for r in found}:
+        misread |= meta.disproved(con().execute(
+            "SELECT item.id, item.issue, item.year, item.month, item.kind, suggestion.data AS sdata FROM item"
+            " LEFT JOIN suggestion ON suggestion.item_id=item.id AND suggestion.source='cover'"
+            " WHERE item.series_id=? AND item.missing=0", (sid,)).fetchall())
+    rows = []
+    for r in found:
+        r["fields"] = [f for f in json.loads(r["conflict"]) if all or f not in misread.get(r["id"], ())]
+        if r["fields"]:
+            rows.append(r)
+    hidden = len(found) - len(rows)
+    rows = rows[page * per:(page + 1) * per + 1]
     stats = con().execute(
         "SELECT COUNT(*) AS n, SUM(conflict IS NOT NULL) AS c FROM suggestion WHERE source='cover'").fetchone()
     todo = con().execute(
         "SELECT COUNT(*) FROM item JOIN library ON library.id=item.library_id WHERE library.kind='magazines'"
         " AND item.missing=0 AND item.id NOT IN (SELECT item_id FROM suggestion WHERE source='cover')").fetchone()[0]
     return render(request, "review.html", rows=rows[:per], more=len(rows) > per, page=page, stats=stats,
-                  todo=todo)
+                  todo=todo, hidden=hidden, all=all)
 
 
 # ---------- cover vision worker API (LAN only, like the rest) ----------

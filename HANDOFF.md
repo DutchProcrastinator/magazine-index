@@ -11,7 +11,7 @@
 - Sources can be switched on/off in the settings; `/browse` lists everything the sources have by genre → magazine → issues (`magindex/sources/browse.py`). For this the archive.org index now also stores each item's collections, which took one extra full crawl (started 2026-12-22 19:45).
 - Downloading from `/find`, `/find/set/{ident}` and `/browse/title/…`, also for magazines not in the library yet (`download.enqueue_offers`, `pick.js`). Tried with real downloads from archive.org, Bitsavers and MSX Computer Magazine into a throwaway library; nothing new was filed into the real one.
 - 66 files moved out of shared folders into 8 series of their own (`scripts/split_series.py`, logged in `sort-moves.tsv`); item ids kept.
-- `VideoGame Issue 01` deleted; 11 undated issues dated (`scripts/fill_undated.py`); `/review` hides misreads that neighbouring issues disprove (`meta.disproved`, "Show all" brings them back).
+- `VideoGame Issue 01` and 125 other issues in Spanish, Portuguese and Japanese deleted; 11 undated issues dated (`scripts/fill_undated.py`); `/review` hides misreads that neighbouring issues disprove (`meta.disproved`, "Show all" brings them back).
 
 ## Current State
 - World Radio History's first listing is still running since 2026-12-22 19:35 (one-off on LXC 305, several hours is possible; this run prints nothing until it is done): `journalctl -u magazine-wrh-first`. If it failed: `systemctl start magazine-source-catalog` (that one reports progress every 5 minutes).
@@ -24,4 +24,4 @@
 
 ## Next Step
 1. When the World Radio History listing is in: check the magazine names and dates it gives on `/browse` (genre "Electronics & radio"); fix `wrh_name` in `magindex/sources/sites.py` if needed.
-2. For the user: pick the better scan of 13 duplicates, decide about 125 issues in Spanish, Portuguese and Japanese (Xtreme PC, Next Level, Next Level Extra and two loose ones), `/review`, and try OPDS in a reader app. Details in `TASKS.md`.
+2. For the user: pick the better scan of 13 duplicates, `/review`, and try OPDS in a reader app. Details in `TASKS.md`.

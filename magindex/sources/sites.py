@@ -601,32 +601,34 @@ def crawl_mz(site):
 
 # ---------- sailplaneandgliding.co.uk: every British gliding magazine since 1930 ----------
 
-SG_FILES = "https://bga-sg-uploads.s3.amazonaws.com/uploads"
+SG_HOSTS = r"(?:(?:d1w8o7bvg4u42y|d4q3mclxn4qzu)\.cloudfront\.net|bga-sg-uploads\.s3\.amazonaws\.com)"     # idents start with the host
 SG_NAMES = {"sailplane-gliding": "Sailplane & Gliding", "sailplane-glider": "Sailplane and Glider", "gliding": "Gliding",
             "soaring-pilot": "Soaring Pilot", "vgc-newsletter": "VGC Newsletter"}
-SG_SKIP_RE = re.compile(r"\bindex\b|loose pages|championship|supplement", re.I)
+SG_SKIP_RE = re.compile(r"\bindex\b|loose pages|championship|supplement|^pictures\b", re.I)
 
 
 def crawl_sg(site):
     """The lists have the names; the address of the file is on the issue's own page."""
     for code, name in SG_NAMES.items():
-        path = f"archive/{code}"
+        path, seen = f"archive/{code}", set()
         for n in range(1, 50):
+            before = len(seen)
             text = site.get(path if n == 1 else f"{path}/page/{n}").text
             for href, label in re.findall(r'<a href="([^"]*/archive-item/[^"]*)">.*?<p class="title">(.*?)</p>', text, re.S):
                 p, label = site.path_of(html.unescape(href)), _text(label)
-                if not p or SG_SKIP_RE.search(label):
+                if not p or p in seen or SG_SKIP_RE.search(label):
                     continue
+                seen.add(p)
                 try:
                     page = site.get(p).text
                 except urllib.error.HTTPError as e:
                     if e.code != 404:
                         raise
                     continue
-                if pdf := re.search(rf'"{re.escape(SG_FILES)}/([^"]+\.pdf)"', page, re.I):
+                if pdf := re.search(rf'href="https://({SG_HOSTS}/[^"]+\.pdf)"', page, re.I):
                     yield Entry(urllib.parse.unquote(html.unescape(pdf[1])), name, read(re.sub(r"[\s-]*pdf$", "", label)))
-            if not re.search(rf"{path}/page/{n + 1}\b", text):
-                break
+            if len(seen) == before or not re.search(rf"{path}/page/{n + 1}\b", text):
+                break       # there is always a next page, with the same list again
 
 
 # ---------- magazine.glidingaustralia.org ----------
@@ -676,7 +678,7 @@ SITES = {s.NAME: s for s in (
     Site("tpug.ca", "https://www.tpug.ca", crawl_tpug, pause=2, genre="Computers"),
     Site("muzines.co.uk", "https://www.muzines.co.uk", crawl_mz, pause=2, downloads=False, genre="Music & audio"),
     Site("sailplaneandgliding.co.uk", "https://sailplaneandgliding.co.uk", crawl_sg, pause=2, days=90,
-         genre="Cars, trains, planes & boats", files=SG_FILES),
+         genre="Cars, trains, planes & boats", files="https:/"),
     Site("glidingaustralia.org", "https://magazine.glidingaustralia.org", crawl_ga, pause=2,
          genre="Cars, trains, planes & boats"),
     Site("telecomerfgoed.nl", "https://www.telecomerfgoed.nl", crawl_ptt, pause=2, genre="Electronics & radio",

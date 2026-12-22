@@ -202,13 +202,18 @@ def test_sailplane_and_gliding():
     entry = '<a href="{0}{1}"><div><p class="title">{2}</p></div></a>'
     first = entry.format(item, "a", "Volume 61 No 2 April-May 2010 pdf") + entry.format(item, "i", "Index To Volume 57")
     pages = {"archive/sailplane-gliding": first + '<a href="https://sailplaneandgliding.co.uk/archive/sailplane-gliding/page/2">2</a>',
-             "archive/sailplane-gliding/page/2": entry.format(item, "b", "Volume 1 No. 10 Nov 7 1930"),
-             "archive-item/a": f'<a href="{sites.SG_FILES}/2021/01/Volume-61.pdf">Download</a>',
-             "archive-item/b": f'<a href="{sites.SG_FILES}/2016/02/Vol-1.pdf">Download</a>'}
+             "archive/sailplane-gliding/page/2": entry.format(item, "b", "Volume 1 No. 10 Nov 7 1930") + first
+             + '<a href="https://sailplaneandgliding.co.uk/archive/sailplane-gliding/page/3">3</a>',
+             "archive/sailplane-gliding/page/3": first + '<a href="https://sailplaneandgliding.co.uk/archive/sailplane-gliding/page/4">4</a>',
+             "archive-item/a": '<iframe src="https://sailplaneandgliding.co.uk/pdf-viewer?file=x.pdf"></iframe>'
+                               '<a href="https://d4q3mclxn4qzu.cloudfront.net/uploads/2021/01/Volume-61.pdf">Download</a>',
+             "archive-item/b": '<a href="https://d1w8o7bvg4u42y.cloudfront.net/S & G 9.32GB/Vol 1.pdf">Download</a>'}
     pages |= {f"archive/{c}": "" for c in sites.SG_NAMES if c != "sailplane-gliding"}
     assert [e[:2] for e in crawl("sailplaneandgliding.co.uk", pages)] == [
-        ("2021/01/Volume-61.pdf", "Sailplane & Gliding Vol. 61 No. 2 (April 2010)"),
-        ("2016/02/Vol-1.pdf", "Sailplane & Gliding Vol. 1 No. 10 (7 November 1930)")]
+        ("d4q3mclxn4qzu.cloudfront.net/uploads/2021/01/Volume-61.pdf", "Sailplane & Gliding Vol. 61 No. 2 (April 2010)"),
+        ("d1w8o7bvg4u42y.cloudfront.net/S & G 9.32GB/Vol 1.pdf", "Sailplane & Gliding Vol. 1 No. 10 (7 November 1930)")]
+    assert sites.SITES["sailplaneandgliding.co.uk"].file_url("d1w8o7bvg4u42y.cloudfront.net/S & G 9.32GB/Vol 1.pdf") == \
+        "https://d1w8o7bvg4u42y.cloudfront.net/S%20&%20G%209.32GB/Vol%201.pdf"
 
 
 def test_studieblad_ptt():

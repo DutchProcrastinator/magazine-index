@@ -10,7 +10,7 @@
 - Six more sources (`magindex/sources/catalog.py`, `sites.py`): World Radio History, VintageApple, Bitsavers, Pix's Origin Adventures, MSX Computer Magazine and RetroMags (look only). Used by `/find`, `/available` and the download queue. Fetching was tried against each site; nothing was filed into the library from them yet.
 
 ## Current State
-- World Radio History's first listing was started 2026-12-22 19:38 as a one-off on LXC 305 (about an hour or more): `journalctl -u magazine-wrh-first`. If it failed: `systemctl start magazine-source-catalog`.
+- World Radio History's first listing was started 2026-12-22 19:35 as a one-off on LXC 305 (about an hour or more): `journalctl -u magazine-wrh-first`. If it failed: `systemctl start magazine-source-catalog`.
 - 117 tests pass. Everything is deployed, committed and pushed.
 - The nightly index update was run once by hand (6,306 changes); its first timer run is 2026-12-23 around 02:00. Log: `journalctl -u magazine-source-index`.
 - The library mount in LXC 305 is writable, but the app and scan services stay read-only (`ProtectSystem=strict`). Only `magazine-download` may write there. Its night pause (03:00–06:00) hasn't been seen live yet.

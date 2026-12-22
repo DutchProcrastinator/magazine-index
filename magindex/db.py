@@ -112,6 +112,24 @@ CREATE TABLE IF NOT EXISTS job (
     finished_at TEXT
 );
 CREATE INDEX IF NOT EXISTS job_status ON job(kind, status);
+-- Issues offered by outside sites (magindex/sources). Whether one is missing is computed live.
+CREATE TABLE IF NOT EXISTS source_item (
+    id INTEGER PRIMARY KEY,
+    source TEXT NOT NULL,           -- archive.org
+    series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+    ident TEXT NOT NULL,            -- item id at the source
+    file TEXT NOT NULL DEFAULT '',  -- file inside a multi-issue item
+    title TEXT NOT NULL,
+    url TEXT NOT NULL,
+    size INTEGER,
+    issue TEXT,
+    volume INTEGER,
+    year INTEGER,
+    month INTEGER,
+    region TEXT,                    -- us | uk, if the title says so
+    seen_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (source, series_id, ident, file)
+);
 CREATE TABLE IF NOT EXISTS scan_log (
     id INTEGER PRIMARY KEY,
     library_id INTEGER,

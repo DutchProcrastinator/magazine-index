@@ -37,6 +37,7 @@ Organise and search a personal library of PC/video game magazines (CBZ/CBR/PDF).
 - Live job status: `jobs.overview()` → `/api/jobs/status` → `static/jobstatus.js`.
 - Books libraries (`library.kind='books'`) use the folder view (`_folder_view`, `folder.html`); magazines use series → years.
 - OPDS 1.2 + PSE: `magindex/opds.py` at `/opds`; originals at `/file/{id}`.
+- Outside sources: `magindex/sources/` (one module per site, `archive_org.py`) → `source_item`; `sources.compare()` works out live what the library lacks (`/gaps`, `/available/{series_id}`). It never downloads. Weekly `magazine-sources.timer`; by hand: `python -m magindex.sources --series ID`. One request per second, never in parallel.
 - Series genres: `series.genres` (comma-separated), suggested vocabulary in `db.GENRES`.
 
 ## Cold start

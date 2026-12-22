@@ -36,6 +36,7 @@
     {%- if gaps.unknown_year %}, {{ gaps.unknown_year }} without year{% endif %}.
     <span class="small">(specials, annuals and supplements not counted)</span></p>
   {% endif %}
+  {% if available %}<p><a href="/available/{{ series.id }}">{{ available }} issue{{ "" if available == 1 else "s" }} you don’t have on archive.org</a></p>{% endif %}
 
   <details class="edit">
     <summary>Edit series details</summary>

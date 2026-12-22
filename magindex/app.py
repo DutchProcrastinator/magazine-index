@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db, jobs, meta, ocr, pages, scan, wiki
+from . import db, jobs, meta, ocr, pages, scan, sources, wiki
 from .parse import natural_key
 
 HERE = Path(__file__).parent
@@ -239,7 +239,8 @@ def _series_view(request, series_id, sort="date", desc=0, q="", kind="", year=""
             years.setdefault(it["year"], []).append(it)
     view = {"sort": sort, "desc": desc, "q": q, "kind": kind, "year": year, "filtered": filtered}
     return render(request, "series.html", series=s, years=years, items=items, count=len(all_items),
-                  shown=len(items), gaps=meta.series_gaps(all_items), derived=derived, form=form, view=view, SORTS=SORTS,
+                  shown=len(items), gaps=meta.series_gaps(all_items),
+                  available=len(sources.compare(con(), series_id)["missing"]), derived=derived, form=form, view=view, SORTS=SORTS,
                   all_years=sorted({it["year"] for it in all_items if it["year"]}),
                   kinds=sorted({it["kind"] or "regular" for it in all_items}))
 
@@ -473,8 +474,18 @@ def gaps(request: Request, lib: int | None = None):
         items = con().execute("SELECT issue, volume, year, kind FROM item WHERE series_id=? AND missing=0",
                               (s["id"],)).fetchall()
         if items:
-            out.append((s, len(items), meta.series_gaps(items)))
-    return render(request, "gaps.html", lib=lib_row, rows=out)
+            out.append((s, len(items), meta.series_gaps(items), len(sources.compare(con(), s["id"])["missing"])))
+    checked = con().execute("SELECT MAX(seen_at) FROM source_item").fetchone()[0]
+    return render(request, "gaps.html", lib=lib_row, rows=out, checked=checked)
+
+
+@app.get("/available/{series_id}")
+def available(request: Request, series_id: int):
+    """Issues other sites offer that the library lacks."""
+    series = con().execute("SELECT * FROM series WHERE id=?", (series_id,)).fetchone()
+    if not series:
+        raise HTTPException(404, "no such series")
+    return render(request, "available.html", series=series, **sources.compare(con(), series_id))
 
 
 @app.get("/review")

@@ -6,15 +6,16 @@
   <span class="muted">{{ rows|length }} series</span>
   <label class="muted small"><input type="checkbox" id="onlygaps"> only series with gaps</label>
 </div>
-<p class="muted small">Numbered regular issues only (specials, annuals and supplements are skipped). “Missing” is every number between the lowest and highest issue you have.</p>
+<p class="muted small">Numbered regular issues only (specials, annuals and supplements are skipped). “Missing” is every number between the lowest and highest issue you have.{% if checked %} “Available” counts issues found on archive.org that you don’t have, also outside that range (checked {{ checked[:10] }}).{% endif %}</p>
 <table class="gaps">
-<tr><th>Series</th><th>Files</th><th>Range</th><th>Missing</th><th>Dupes</th><th>No number</th><th>No year</th></tr>
-{% for s, n, g in rows %}
-<tr data-gaps="{{ 1 if g.missing or g.dupes or g.unknown_year else 0 }}">
+<tr><th>Series</th><th>Files</th><th>Range</th><th>Missing</th><th>Available</th><th>Dupes</th><th>No number</th><th>No year</th></tr>
+{% for s, n, g, avail in rows %}
+<tr data-gaps="{{ 1 if g.missing or g.dupes or g.unknown_year or avail else 0 }}">
   <td><a href="/series/{{ s.id }}">{{ s.name }}</a>{% if s.language %} <span class="muted small">{{ s.language }}</span>{% endif %}</td>
   <td>{{ n }}</td>
   <td>{% if g.have %}{{ g.first }}–{{ g.last }}{% endif %}</td>
   <td>{% if g.missing %}<span class="warn">{{ g.missing|length }}</span> <span class="muted small">{{ g.missing_text|truncate(120) }}</span>{% elif g.have %}✓{% endif %}</td>
+  <td>{% if avail %}<a href="/available/{{ s.id }}">{{ avail }}</a>{% endif %}</td>
   <td>{{ g.dupes|join(', ') }}</td>
   <td>{{ g.no_issue or '' }}</td>
   <td>{{ g.unknown_year or '' }}</td>

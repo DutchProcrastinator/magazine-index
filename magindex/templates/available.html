@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Available · {{ series.name }}{% endblock %}
+{% macro links(offers) %}{% for o in offers %}<div><a href="{{ o.url }}" target="_blank" rel="noopener">{{ o.title }}</a>
+  <span class="muted small">{{ o.source }}{% if o.file %}, part of a set{% endif %}{% if o.size %} · {{ o.size|size }}{% endif %}</span></div>{% endfor %}{% endmacro %}
+{% block content %}
+<div class="bar">
+  <h1>Available elsewhere · <a href="/series/{{ series.id }}">{{ series.name }}</a></h1>
+  <span class="muted">{{ missing|length }} issues you don’t have</span>
+</div>
+<p class="muted small">Matched by issue number and date. A size for a single issue is the whole archive.org item, including its derived files.</p>
+{% if missing %}
+<table class="gaps">
+<tr><th>Issue</th><th>Found</th></tr>
+{% for label, offers in missing %}<tr><td>{{ label }}</td><td>{{ links(offers) }}</td></tr>
+{% endfor %}
+</table>
+{% else %}<p>Nothing found that you don’t already have.</p>{% endif %}
+{% if unsure %}
+<details><summary>{{ unsure|length }} that couldn’t be matched (no clear number, date or edition)</summary>{{ links(unsure) }}</details>
+{% endif %}
+{% endblock %}

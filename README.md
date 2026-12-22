@@ -30,6 +30,8 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
 - Dates from issue numbers for series without dates in their file names: give one known issue
   and the issues per year, preview, apply.
 - Collection gaps: missing and duplicate issue numbers per series (`/gaps`).
+- Issues available elsewhere: `python -m magindex.sources` (weekly timer) looks up every title on archive.org;
+  `/gaps` and `/available/<series id>` list the issues you don't have, with links. It downloads nothing.
 - Series details from Wikipedia (English or Dutch): pick the article, empty fields are filled
   from its summary and infobox.
 - Cover reading by an LLM (`worker/cover_vision.py`): fills cover story, cover lines and

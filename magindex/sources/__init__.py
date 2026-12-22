@@ -1,0 +1,180 @@
+"""Outside sources: what other sites offer, compared with the library.
+
+One module per site with `search(series_name, language) -> list[Offer]`. Offers are stored in
+`source_item`; whether an issue is missing is worked out live by `compare()`, so it follows
+the library. Nothing is downloaded here.
+CLI: python -m magindex.sources [--series ID ...]
+"""
+import argparse
+import re
+import time
+from dataclasses import dataclass
+
+from .. import db
+from ..parse import MONTH_ALT, MONTH_NAMES, parse_path
+
+REGIONS = {"usa": "us", "us": "us", "uk": "uk", "gb": "uk"}
+REGION_RE = re.compile(r"\b(USA?|UK|GB)\b")
+OTHER_REGION_RE = re.compile(
+    r"\b(aus|australian?|brazil|brasil|german[y]?|deutsch\w*|french|france|spanish|espa\w+|ital\w+|swedish|sweden"
+    r"|russian?|polish|polska|greek|greece|turkish|turkey|japan(?:ese)?|korean?|portug\w+|norw\w+|danish|finnish"
+    r"|czech|hungar\w+|india)\b", re.I)
+BUNDLE_RE = re.compile(r"\b(collection|complete|jaargang(?:en)?|archive|full run|magazines|issues|volumes|pack)\b", re.I)
+DISC_RE = re.compile(r"\b(?:cd[- ]?roms?|(?:cover ?)?(?:cds?|dis[ck]s?|dvds?)|floppy)\b", re.I)
+# What may directly follow the magazine's name. Anything else is another title ("PLAY Meter").
+FOLLOW_RE = re.compile(
+    r"^(?:$|\d|['’#№]|(?:issues?|iss|numbers?|nr|no|n|vol|volume|v|jaargang(?:en)?|collection|complete|archive|full run|magazines"
+    r"|january|" + MONTH_ALT + r")(?![a-z]))", re.I)
+
+
+@dataclass
+class Offer:
+    ident: str            # item id at the source
+    file: str             # file inside a bundle, '' for a single-issue item
+    title: str
+    url: str              # page to look at
+    size: int | None
+    issue: str | None
+    volume: int | None
+    year: int | None
+    month: int | None
+    region: str | None
+
+
+def base_name(name: str) -> tuple[str, str | None]:
+    """'PC Gamer USA' -> ('PC Gamer', 'us')."""
+    m = re.fullmatch(r"(.+?)\s+\(?(USA|US|UK)\)?", name)
+    return (m.group(1), REGIONS[m.group(2).lower()]) if m else (name, None)
+
+
+def _squash(s: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[_:,\-–—.()\[\]/|]+", " ", s)).strip()
+
+
+def title_rest(title: str, name: str) -> str | None:
+    """The part of a title after the magazine's name; None if it is another magazine."""
+    t, n = _squash(title), _squash(name)
+    m = re.match(r"(?:the )?" + re.escape(re.sub(r"^the ", "", n, flags=re.I)) + r"(?!\w)", t, re.I)
+    if not m or OTHER_REGION_RE.search(t) or DISC_RE.search(t[m.end():]):
+        return None
+    rest = t[m.end():].strip()
+    while True:
+        r = re.sub(r"^(?:magazine|USA?|UK|GB|the)(?!\w)\s*", "", rest, flags=re.I)
+        if r == rest:
+            break
+        rest = r
+    return rest if FOLLOW_RE.match(rest) else None
+
+
+def region_of(title: str) -> str | None:
+    m = REGION_RE.search(_squash(title))
+    return REGIONS[m.group(1).lower()] if m else None
+
+
+def parse_offer(name: str, text: str):
+    """(issue, volume, year, month, kind) from a title or file name, with the magazine's name taken out."""
+    text = re.sub(r"\.(?:pdf|cb[rz7]|zip|rar)$", "", text, flags=re.I)
+    text = re.sub(r"^\s*(?:the )?" + re.escape(name) + r"(?!\w)", "", text, flags=re.I)
+    text = re.sub(r"(?<!\d)((?:19|20)\d\d)[_ ](0[1-9]|1[0-2])(?!\d)", r"\1-\2", text)   # 1989_08
+    p = parse_path(f"! x/x/x {text}.pdf")
+    return p.issue, p.volume, p.year, p.month, p.kind
+
+
+# ---------- storage and comparison ----------
+
+def store(con, source: str, series_id: int, offers) -> None:
+    con.execute("DELETE FROM source_item WHERE source=? AND series_id=?", (source, series_id))
+    con.executemany(
+        "INSERT OR IGNORE INTO source_item (source, series_id, ident, file, title, url, size, issue, volume, year,"
+        " month, region) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        [(source, series_id, o.ident, o.file, o.title, o.url, o.size, o.issue, o.volume, o.year, o.month, o.region)
+         for o in offers])
+    con.commit()
+
+
+def _status(offer, items, own_region, siblings) -> str:
+    """have | missing | unsure. Only says 'missing' when neither number nor date is in the library."""
+    if own_region and offer["region"] and offer["region"] != own_region:
+        return "other"
+    nums = {(i["issue"] or "").lstrip("0").lower() for i in items}
+    volnums = {(i["volume"], (i["issue"] or "").lstrip("0").lower()) for i in items}
+    dates = {(i["year"], i["month"]) for i in items if i["year"] and i["month"]}
+    num = (offer["issue"] or "").lstrip("0").lower() or None
+    date = (offer["year"], offer["month"]) if offer["year"] and offer["month"] else None
+    if date and date in dates:
+        return "have"
+    if num and offer["volume"]:   # numbering restarts per volume: a bare number proves nothing
+        if (offer["volume"], num) in volnums:
+            return "have"
+        return "missing" if date else "unsure"
+    if num and num in nums:
+        same = [i for i in items if (i["issue"] or "").lstrip("0").lower() == num]
+        years = [i["year"] for i in same if i["year"]]
+        # The same number years apart is a restarted numbering or a namesake.
+        if offer["year"] and years and all(abs(y - offer["year"]) > 1 for y in years):
+            return "unsure"
+        return "have"
+    if not num and not date:
+        return "unsure"
+    if siblings and not offer["region"]:   # PC Gamer without US/UK
+        return "unsure"
+    return "missing"
+
+
+def compare(con, series_id: int) -> dict:
+    """Offers for a series that the library lacks: {'missing': [(label, [offers])], 'unsure': [...]}."""
+    series = con.execute("SELECT * FROM series WHERE id=?", (series_id,)).fetchone()
+    base, region = base_name(series["name"])
+    names = [r[0] for r in con.execute("SELECT name FROM series WHERE library_id=? AND id<>?",
+                                       (series["library_id"], series_id))]
+    siblings = any(base_name(n)[0].lower() == base.lower() for n in names)
+    items = con.execute("SELECT issue, volume, year, month FROM item WHERE series_id=? AND missing=0",
+                        (series_id,)).fetchall()
+    groups, unsure = {}, []
+    for o in con.execute("SELECT * FROM source_item WHERE series_id=? ORDER BY year IS NULL, year, month,"
+                         " CAST(issue AS INTEGER), title", (series_id,)):
+        st = _status(o, items, region, siblings)
+        if st == "missing":
+            num = (o["issue"] or "").lstrip("0")
+            key = (o["volume"], num) if num else (o["year"], o["month"], "date")
+            groups.setdefault(key, []).append(o)
+        elif st == "unsure":
+            unsure.append(o)
+    out = []
+    for offers in groups.values():
+        o = max(offers, key=lambda o: (bool(o["issue"]), bool(o["month"]), bool(o["year"])))
+        date = " ".join(str(x) for x in (MONTH_NAMES[o["month"] or 0], o["year"]) if x)
+        num = (f"Vol. {o['volume']} " if o["volume"] else "") + (f"#{o['issue']}" if o["issue"] else "")
+        out.append((" · ".join(x for x in (num.strip(), date) if x), offers))
+    out.sort(key=lambda g: min(int(re.match(r"\d+", o["issue"] or "")[0]) if re.match(r"\d+", o["issue"] or "")
+                               else 10**6 for o in g[1]))
+    return {"missing": out, "unsure": unsure}
+
+
+def main():
+    from . import archive_org
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--series", type=int, nargs="*", help="only these series ids")
+    a = ap.parse_args()
+    db.init()
+    con = db.connect()
+    rows = con.execute(
+        "SELECT series.id, series.name, series.language FROM series JOIN library ON library.id=series.library_id"
+        " WHERE library.kind='magazines' AND EXISTS (SELECT 1 FROM item WHERE series_id=series.id AND missing=0)"
+        " ORDER BY series.name COLLATE NOCASE").fetchall()
+    rows = [r for r in rows if not a.series or r["id"] in a.series]
+    failed = 0
+    for n, s in enumerate(rows, 1):
+        t = time.time()
+        try:
+            offers = archive_org.search(base_name(s["name"])[0], s["language"])
+        except Exception as e:   # keep the previous offers of this series
+            failed += 1
+            print(f"[{n}/{len(rows)}] {s['name']}: failed: {e}", flush=True)
+            continue
+        store(con, archive_org.NAME, s["id"], offers)
+        c = compare(con, s["id"])
+        print(f"[{n}/{len(rows)}] {s['name']}: {len(offers)} offered, {len(c['missing'])} missing here,"
+              f" {len(c['unsure'])} unsure ({time.time() - t:.0f}s)", flush=True)
+    if failed:
+        raise SystemExit(f"{failed} series failed")

@@ -63,6 +63,12 @@
 - [x] Genres (`series.genres`, vocabulary `db.GENRES`): checkboxes in series details, Select → add/remove genre on the title overview, genre chips filter (in URL hash) + sort, series matches in search; 257 series pre-filled by `scripts/set_genres.py` (first guesses; 7 unknown small ones left empty)
 - [x] Group specials: specials, annuals and supplements shown in their own group after the regular issues (per year when sorted by date)
 
+## Downloader
+- [x] Report-only first version (2026-12-22): archive.org offers matched against the library, on `/gaps` and `/available/{series_id}`, weekly refresh
+- [ ] Make the 6TB mount writable for LXC 305 (`mp0` has `ro=1` on the Proxmox host; needs the user's OK for host access and a restart of the container). The app and scan services stay read-only through `ProtectSystem=strict`; only the downloader gets `ReadWritePaths`
+- [ ] Download worker: pick issues on `/available`, fetch one at a time (resumable, size check), file into the library without overwriting, log in `sort-moves.tsv`; not during the Drive backup
+- [ ] More sources: RetroMags, Gaming Alexandria, VGHF (check whether each allows automated access)
+
 ## Later
 - [ ] Downloader: compare the library against sites like retromags.com, archive.org and the Video Game History Foundation archive (https://archive.gamehistory.org/folder/9a193e8c-67e0-45ff-98d2-a33e85721cc4), Gaming Alexandria magazine sets (https://www.gamingalexandria.com/wp/magazine-sets/) to find missing issues, download them and sort them into the library
   - More candidates (unverified): archive.org "Game and Gamer Magazines" + computer magazine collections, Amiga Magazine Rack (https://amr.abime.net), 8+bit Magazine Rack directory (https://sites.google.com/view/retromagz/northern), oldgamemags.com, Pix's Origin Adventures PC Zone/PC Review scans (https://www.pixsoriginadventures.co.uk/pc-review-scans), Spectrum Computing / RetroPDF, Atarimania

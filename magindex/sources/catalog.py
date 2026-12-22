@@ -388,6 +388,8 @@ class Site:
 
     def open_file(self, ident: str, file: str, offset: int = 0, timeout: int = 60):
         self._check(ident)
+        if self.query_files:
+            offset = 0      # a download script: telecomerfgoed.nl answers 500 to a range, so start over
         return self._open(self.file_url(ident), timeout, headers={"Range": f"bytes={offset}-"} if offset else None)
 
 

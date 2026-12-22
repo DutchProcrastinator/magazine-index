@@ -257,3 +257,13 @@ def test_militaire_spectator_file_name_beats_wrong_month():
         + row.format(d="1970-12-01", n=13, f="1970-0000-01-0002.PDF")
     assert [e[1] for e in crawl("militairespectator.nl", {"uitgaven?page=0": page})] == [
         "Militaire Spectator Issue 6 (June 1940)", "Militaire Spectator Issue 1 (October 1945)"]
+
+
+def test_resume_only_where_the_site_can(monkeypatch):
+    sent = {}
+    for name, ident in (("telecomerfgoed.nl", "index.php/x?download=57:1946-01"), ("usmodernist.org", "AR/AR-1950-01.pdf")):
+        site = sites.SITES[name]
+        monkeypatch.setattr(site, "_check", lambda path: None)
+        monkeypatch.setattr(site, "_open", lambda url, timeout, headers=None, n=name: sent.update({n: headers}))
+        site.open_file(ident, "x.pdf", 1000)
+    assert sent == {"telecomerfgoed.nl": None, "usmodernist.org": {"Range": "bytes=1000-"}}

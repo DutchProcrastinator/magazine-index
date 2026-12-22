@@ -5,7 +5,8 @@ Organise and search a personal magazine library (CBZ/CBR/PDF). Mostly PC/video g
 ## Library
 - Root: `~/mnt/6tb/! Magazines/` (rclone mount of `data1-smb:storage/6tb`; originally `/run/media/user/6TB`).
 - Sorted: `! English/<Title>/` (year subfolders for big series: EDGE, PC Gamer UK/USA, GamePro, Game Informer, OXM, OPM, PSM, Tips & Tricks, Next Generation), `! Dutch/`.
-- Unsorted pile: `! 2 Sort/`. Strategy guides go to `~/mnt/6tb/! Guides/Strategy Guides (from Magazines)/`.
+- Unsorted pile: `! 2 Sort/`. Strategy guides go to `~/mnt/6tb/! Guides/Strategy Guides/`.
+- `! Guides/`: `Strategy Guides/` (one game per book, game name first, `Title, The - Publisher`), `Cheats & Tips/` (many games per book), a folder each for recurring titles (`Tips & Tricks/<year>/`, `S.W.A.T.Pro/`, `Game Player's Strategy Guides/`), `Game Books & Fiction/`, `Gamespot_Gamefaqs_TXTs/` (never indexed), `.collection files/` (lists, covers and metadata of the original sets, hidden from the app). `! RPG/<system>/`, Call of Cthulhu by type with the product code at the end of the name. Sorted by `scripts/sort_books.py` (makes a plan first, `--apply` carries it out).
 - Keep only English and Dutch magazines, on any subject. Never delete or reject a magazine because it isn't about games.
 
 ## Rules

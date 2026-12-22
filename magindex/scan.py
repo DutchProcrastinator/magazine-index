@@ -111,6 +111,8 @@ def scan_library(con, lib, progress=None) -> dict:
     for rel, r in existing.items():
         if rel not in seen:
             gone.setdefault(r["phash"], []).append(r)
+    for rows in gone.values():  # pop() takes the last: items that were live before long-deleted copies
+        rows.sort(key=lambda r: not r["missing"])
     for rel, st, ph in new_files:
         p = parse_path(rel)
         sid = series_id(con, cache, lib["id"], p.series, p.language)

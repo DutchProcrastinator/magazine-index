@@ -87,5 +87,6 @@
   - More candidates (unverified): archive.org "Game and Gamer Magazines" + computer magazine collections, Amiga Magazine Rack (https://amr.abime.net), 8+bit Magazine Rack directory (https://sites.google.com/view/retromagz/northern), oldgamemags.com, Pix's Origin Adventures PC Zone/PC Review scans (https://www.pixsoriginadventures.co.uk/pc-review-scans), Spectrum Computing / RetroPDF, Atarimania
   - Private sources (links not for the public repo): see `SOURCES.local.md` (gitignored)
   - Dutch: no source found yet for Power Unlimited / Computer Idee scans; check VOGONS threads and archive.org
-- [ ] Sort `! Guides/` (strategy guides)
-- [ ] Sort `! RPG/` books
+- [x] Sort `! Guides/` and `! RPG/` (2026-12-22, `scripts/sort_books.py`): 2,861 files moved, logged in `sort-moves.tsv`
+- [ ] 7 guides named `… - Prima (2)` (Ghostbusters, Tomb Raider Anniversary, Mafia, Red Faction, Sims, Sims 3, Street Fighter IV): check whether they are duplicates or other editions
+- [ ] Optional: EPUB support; 87 EPUBs in `! Guides/Game Books & Fiction/` don't show in the app

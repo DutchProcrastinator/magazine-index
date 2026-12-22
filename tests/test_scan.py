@@ -65,3 +65,23 @@ def test_few_deletes_are_flagged_missing(tmp_path, monkeypatch):
     scan.scan_library(con, lib)
     (root / "! English" / "EDGE" / "EDGE Issue 001.cbz").unlink()
     assert scan.scan_library(con, lib)["missing"] == 1
+
+
+def test_move_keeps_live_item_not_a_deleted_copy(tmp_path, monkeypatch):
+    con, scan, lib, root = _scan_db(tmp_path, monkeypatch)
+    d = root / "! English" / "EDGE"
+    for order in ("ab", "ba"):  # whichever of the two rows is older
+        first, second = (d / f"EDGE {order} {n}.cbz" for n in order)
+        data = order.encode()
+        first.write_bytes(data)
+        second.write_bytes(data)
+        scan.scan_library(con, lib)
+        ids = {r["relpath"].rsplit("/", 1)[1]: r["id"] for r in con.execute("SELECT id, relpath FROM item")}
+        live, dead = d / f"EDGE {order} a.cbz", d / f"EDGE {order} b.cbz"
+        dead.unlink()
+        scan.scan_library(con, lib)
+        live.rename(d / f"EDGE {order} moved.cbz")
+        stats = scan.scan_library(con, lib)
+        assert stats["moved"] == 1 and stats["missing"] == 0
+        row = con.execute("SELECT id, missing FROM item WHERE relpath LIKE ?", (f"%{order} moved.cbz",)).fetchone()
+        assert (row["id"], row["missing"]) == (ids[live.name], 0)

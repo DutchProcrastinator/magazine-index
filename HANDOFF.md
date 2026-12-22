@@ -15,7 +15,6 @@
 - Guides and RPG books sorted into fixed folders (`scripts/sort_books.py`, 2,861 moves). The scan had a bug that this brought up: a moved file could take over the entry of a long-deleted identical copy, and its own entry was flagged missing. Fixed in `scan.py`, and 584 entries got their old ids back.
 
 ## Current State
-- The 500-delete limit is out of `scripts/backup-magazines-gdrive`, but the copy on the Proxmox host (`/usr/local/bin/`) still has to be replaced (ask first).
 - The Drive backup of 2026-12-23 03:00 has the moved guides to process: it should rename them on Drive (`--track-renames`), not upload them again. Not checked yet; log on the Proxmox host (ask first).
 - `/var/lib/magazine-index/magindex.before-idfix.sqlite` on LXC 305 is the DB from before the id repair; it can go once everything looks right.
 - World Radio History's listing is in (2026-12-22): 85,260 issues, about 790 magazine names, 454 issues without a year. Names come from the site's folders (`wrh_name` in `sites.py`); after changing that rule run `scripts/wrh_rename.py --apply` on LXC 305 instead of crawling again.

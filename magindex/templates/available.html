@@ -1,21 +1,66 @@
 {% extends "base.html" %}
 {% block title %}Available · {{ series.name }}{% endblock %}
-{% macro links(offers) %}{% for o in offers %}<div><a href="{{ o.url }}" target="_blank" rel="noopener">{{ o.title }}</a>
-  <span class="muted small">{{ o.source }}{% if o.file %}, part of a set{% endif %}{% if o.size %} · {{ o.size|size }}{% endif %}</span></div>{% endfor %}{% endmacro %}
+{% macro state(o) %}{% set d = downloads.get((o.source, o.ident, o.file)) %}{% if d %}
+  {% if d.status == 'running' %}<span class="st-running small">downloading{% if d.size %} {{ (100 * d.bytes_done / d.size)|int }}%{% endif %}</span>
+  {% elif d.status == 'queued' %}<span class="small">queued</span>
+  {% elif d.status == 'done' %}<span class="muted small">downloaded</span>
+  {% elif d.status == 'error' %}<span class="st-error small">failed: {{ d.error }}</span>{% endif %}
+{% endif %}{% endmacro %}
+{% macro offer(o) %}{% set d = downloads.get((o.source, o.ident, o.file)) %}<div><a href="{{ o.url }}" target="_blank" rel="noopener">{{ o.title }}</a>
+  <span class="muted small">{{ o.source }}{% if o.file %}, part of a set{% endif %}{% if o.size %} · {{ o.size|size }}{% endif %}</span>
+  {% if not d or d.status not in ('queued', 'running') %}<button class="mini" name="one" value="{{ [o.source, o.ident, o.file]|tojson|forceescape }}">Download</button>{% endif %}
+  {{ state(o) }}</div>{% endmacro %}
 {% block content %}
 <div class="bar">
   <h1>Available elsewhere · <a href="/series/{{ series.id }}">{{ series.name }}</a></h1>
   <span class="muted">{{ missing|length }} issues you don’t have</span>
 </div>
-<p class="muted small">Matched by issue number and date. A size for a single issue is the whole archive.org item, including its derived files.</p>
+<p class="muted small">Matched by issue number and date. A size for a single issue is the whole archive.org item, including its derived files, so the download is usually smaller. The checkbox takes the largest copy up to 1 GB; use a Download button to choose another one. Downloads are filed in the series’ folder and listed under <a href="/jobs">Jobs</a>.</p>
+<form method="post" action="/available/{{ series.id }}/download" id="dl">
 {% if missing %}
+<div class="bar dlbar">
+  <label><input type="checkbox" id="all"> all</label>
+  <button id="go" disabled>Download selected</button> <span id="sum" class="muted small"></span>
+</div>
 <table class="gaps">
-<tr><th>Issue</th><th>Found</th></tr>
-{% for label, offers in missing %}<tr><td>{{ label }}</td><td>{{ links(offers) }}</td></tr>
+<tr><th></th><th>Issue</th><th>Found</th></tr>
+{% for label, offers in missing %}{% set best = best_offer(offers) %}
+{% set busy = active(offers) %}
+<tr><td>{% if not busy %}<input type="checkbox" name="pick" value="{{ [best.source, best.ident, best.file]|tojson|forceescape }}" data-size="{{ best.size or 0 }}" aria-label="{{ label }}">{% endif %}</td>
+  <td>{{ label }}</td><td>{% for o in offers %}{{ offer(o) }}{% endfor %}</td></tr>
 {% endfor %}
 </table>
 {% else %}<p>Nothing found that you don’t already have.</p>{% endif %}
 {% if unsure %}
-<details><summary>{{ unsure|length }} that couldn’t be matched (no clear number, date or edition)</summary>{{ links(unsure) }}</details>
+<details><summary>{{ unsure|length }} that couldn’t be matched (no clear number, date or edition, or probably another magazine): check before downloading</summary>{% for o in unsure %}{{ offer(o) }}{% endfor %}</details>
 {% endif %}
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const boxes = [...document.querySelectorAll('input[name=pick]')], all = document.getElementById('all');
+  const go = document.getElementById('go'), sum = document.getElementById('sum');
+  const picked = () => boxes.filter(b => b.checked);
+  const gb = () => (picked().reduce((n, b) => n + +b.dataset.size, 0) / 2 ** 30).toFixed(1);
+  function update() {
+    const n = picked().length;
+    go.disabled = !n;
+    sum.textContent = n ? `${n} selected, at most ${gb()} GB` : '';
+    all.checked = n > 0 && n === boxes.length;
+  }
+  if (all) {
+    all.onchange = () => { boxes.forEach(b => b.checked = all.checked); update(); };
+    boxes.forEach(b => b.onchange = update);
+    go.onclick = e => {
+      if (picked().length > 20 && !confirm(`Download ${picked().length} issues, at most ${gb()} GB?`)) e.preventDefault();
+    };
+    update();
+  }
+  {% if busy_count %}
+  // Follow the queue, but don't throw away a selection.
+  setInterval(() => { if (!picked().length && !document.hidden && !document.querySelector('details[open]')) location.reload(); }, 15000);
+  {% endif %}
+})();
+</script>
 {% endblock %}

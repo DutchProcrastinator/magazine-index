@@ -1,4 +1,5 @@
 """archive.org: search by magazine title; list the files of multi-issue items."""
+import contextlib
 import fcntl
 import json
 import os
@@ -20,17 +21,22 @@ ISSUE_FILE_RE = re.compile(r"\.(?:pdf|cbz|cbr|cb7)$", re.I)
 FIND_ROWS = 2000
 
 
-def _fetch(url: str, timeout: int):
-    """One request at a time with a pause in between, also across processes (web app, weekly check)."""
+@contextlib.contextmanager
+def _turn():
+    """One request at a time with a pause in between, also across processes (web app, weekly check, downloads)."""
     with open(db.DATA_DIR / "archive_org.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         wait = os.stat(lock.fileno()).st_mtime + PAUSE - time.time()
         time.sleep(min(max(0, wait), PAUSE))
         try:
-            with urllib.request.urlopen(url, timeout=timeout) as r:
-                return json.load(r)
+            yield
         finally:
             os.utime(lock.fileno())
+
+
+def _fetch(url: str, timeout: int):
+    with _turn(), urllib.request.urlopen(url, timeout=timeout) as r:
+        return json.load(r)
 
 
 def _get(url: str, attempts: int = 4, timeout: int = 60):
@@ -73,6 +79,47 @@ def files(ident: str):
         if stem not in best or name.lower().endswith(".pdf"):
             best[stem] = (name, int(f.get("size") or 0))
     return sorted(best.values())
+
+
+def pick_file(ident: str, file: str, name: str, issue, volume, year, month) -> dict:
+    """The file to download for an offer: {name, size, md5}. LookupError when there is no clear choice."""
+    listed = _get(f"https://archive.org/metadata/{urllib.parse.quote(ident)}/files").get("result", [])
+    listed = [f for f in listed if ISSUE_FILE_RE.search(f.get("name", "")) and str(f.get("private")) != "true"]
+    if file:
+        found = [f for f in listed if f["name"] == file]
+    else:
+        best = {}
+        for f in listed:   # like files(): the uploaded PDF wins over a CBZ/CBR copy
+            stem = f["name"].rsplit(".", 1)[0].lower()
+            if f.get("source") == "original" and (stem not in best or f["name"].lower().endswith(".pdf")):
+                best[stem] = f
+        found = list(best.values())
+        if len(found) > 1:
+            def same(f):
+                i, v, y, m, _ = parse_offer(name, f["name"].rsplit("/", 1)[-1].replace("_", " "))
+                if issue and i:
+                    return i.lstrip("0") == issue.lstrip("0") and (not volume or not v or v == volume)
+                return bool(year and month) and (y, m) == (year, month)
+            matching = [f for f in found if same(f)]
+            if len(matching) != 1:
+                raise LookupError(f"holds {len(found)} files and it isn't clear which one is this issue")
+            found = matching
+        if not found:   # uploaded as page images: the site makes a PDF of those
+            found = [f for f in listed if f["name"].lower().endswith(".pdf")
+                     and not re.search(r"_(?:text|bw)\.pdf$", f["name"], re.I)]
+    if len(found) != 1:
+        raise LookupError("no downloadable PDF, CBZ or CBR at archive.org")
+    f = found[0]
+    return {"name": f["name"], "size": int(f.get("size") or 0) or None, "md5": f.get("md5")}
+
+
+def open_file(ident: str, file: str, offset: int = 0, timeout: int = 60):
+    """Open response for a file, from byte `offset`. Only opening it takes a turn, so searches aren't held up."""
+    req = urllib.request.Request(f"https://archive.org/download/{urllib.parse.quote(ident)}/{urllib.parse.quote(file)}")
+    if offset:
+        req.add_header("Range", f"bytes={offset}-")
+    with _turn():
+        return urllib.request.urlopen(req, timeout=timeout)
 
 
 def offers_from(doc, name: str, list_files=files) -> list[Offer]:

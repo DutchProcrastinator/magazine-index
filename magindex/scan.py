@@ -141,6 +141,31 @@ def scan_library(con, lib, progress=None) -> dict:
     return stats
 
 
+def add_file(con, lib, rel: str) -> int:
+    """Index one new file right away (the hourly scan would find it too). Returns the item id."""
+    full = os.path.join(lib["root"], *rel.split("/"))
+    st, ph, p = os.stat(full), partial_hash(full, os.path.getsize(full)), parse_path(rel)
+    con.commit()
+    con.execute("BEGIN IMMEDIATE")   # waits for a running scan, which may have added it already
+    try:
+        row = con.execute("SELECT id FROM item WHERE library_id=? AND relpath=?", (lib["id"], rel)).fetchone()
+        if row:
+            con.execute("UPDATE item SET size=?, mtime=?, phash=?, missing=0, format=NULL, pages=NULL, page_count=NULL"
+                        " WHERE id=?", (st.st_size, st.st_mtime, ph, row["id"]))
+            item_id = row["id"]
+        else:
+            item_id = con.execute(
+                "INSERT INTO item (library_id, series_id, relpath, title, size, mtime, phash) VALUES (?,?,?,?,?,?,?)",
+                (lib["id"], series_id(con, {}, lib["id"], p.series, p.language), rel, p.title, st.st_size, st.st_mtime,
+                 ph)).lastrowid
+        meta.apply(con, item_id)
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+    return item_id
+
+
 def scan_all(names=None, progress=None) -> dict:
     db.init()
     con = db.connect()

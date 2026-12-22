@@ -66,7 +66,8 @@
 ## Downloader
 - [x] Report-only first version (2026-12-22): archive.org offers matched against the library, on `/gaps` and `/available/{series_id}`, weekly refresh
 - [x] 6TB mount writable for LXC 305 (2026-12-22: `ro=1` removed from `mp0`; backup of the config on the Proxmox host: `/root/305.conf.bak-20261222`). The app and scan services stay read-only through `ProtectSystem=strict`; only the downloader gets `ReadWritePaths`
-- [ ] Download worker: pick issues on `/available`, fetch one at a time (resumable, size check), file into the library without overwriting, log in `sort-moves.tsv`; not during the Drive backup
+- [x] Download worker (2026-12-22): `magindex/download.py`, `magazine-download.service`; pick issues on `/available`, progress/cancel/retry on `/jobs`. Logs to `sort-downloads.tsv` (`sort-moves.tsv` isn't writable from the LXC)
+- [ ] Issues without a date (e.g. EDGE #184 and up) are filed in the series folder, not a year folder, unless the numbers around them share a year
 - [x] Search across the added sources for any magazine (`/find`, `magindex/sources/find.py`, 2026-12-22): title, year, language and source filters, grouped per title, checked against the library
 - [x] Local index of archive.org's magazine collection behind `/find`, nightly update (2026-12-22)
 - [ ] Download from `/find`: results go to the same download queue as `/available`; a title not in the library yet gets a new `! English/<Title>/` or `! Dutch/<Title>/` folder and series (`source_item.series_id` is NOT NULL, so the queue can't depend on it). Whole-year sets need their files listed first (`archive_org.files`)

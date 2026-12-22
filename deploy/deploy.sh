@@ -11,13 +11,13 @@ id magindex >/dev/null 2>&1 || useradd --system --home /var/lib/magazine-index -
 cd /opt/magazine-index
 [ -d .venv ] || python3 -m venv .venv
 .venv/bin/pip install -q -r requirements.txt
-install -m644 deploy/magazine-index.service deploy/magazine-scan.service deploy/magazine-scan.timer \
+install -m644 deploy/magazine-index.service deploy/magazine-download.service deploy/magazine-scan.service deploy/magazine-scan.timer \
   deploy/magazine-sources.service deploy/magazine-sources.timer \
   deploy/magazine-source-index.service deploy/magazine-source-index.timer /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable -q magazine-index
+systemctl enable -q magazine-index magazine-download
 systemctl enable -q --now magazine-scan.timer magazine-sources.timer magazine-source-index.timer
-systemctl restart magazine-index
+systemctl restart magazine-index magazine-download
 sleep 2
-systemctl is-active magazine-index
+systemctl is-active magazine-index magazine-download
 REMOTE

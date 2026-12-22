@@ -1,0 +1,219 @@
+import hashlib
+import io
+import os
+import urllib.error
+from types import SimpleNamespace
+
+import pytest
+
+from magindex import db, download, scan, sources
+from magindex.sources import archive_org
+
+PDF = b"%PDF-1.4 " + b"x" * 5000
+
+
+class Response(io.BytesIO):
+    def __init__(self, data, status=200, start=0, cut=None):
+        super().__init__(data[start:cut])
+        self.status = status
+        self.headers = {"Content-Length": str(len(data) - start)}
+        if status == 206:
+            self.headers["Content-Range"] = f"bytes {start}-{len(data) - 1}/{len(data)}"
+
+
+@pytest.fixture
+def lib(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(db, "CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "data" / "t.sqlite")
+    monkeypatch.setattr(download, "QUIET", "")
+    monkeypatch.setattr(download, "KEEP_FREE", 0)
+    monkeypatch.setattr(download, "RETRY_PAUSE", 0)
+    root = tmp_path / "lib"
+    for rel in ("! English/EDGE/1997/EDGE Issue 042 (February 1997).pdf", "! English/EDGE/1998/EDGE-055-FEB-1998.pdf",
+                "! English/PC Zone/PC Zone Issue 041 (August 1996).cbz"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_bytes(rel.encode())
+    db.init()
+    con = db.connect()
+    con.execute("DELETE FROM library WHERE id>1")
+    con.execute("UPDATE library SET root=?", (str(root),))
+    con.commit()
+    scan.scan_library(con, con.execute("SELECT * FROM library").fetchone())
+    sid = con.execute("SELECT id FROM series WHERE name='EDGE'").fetchone()[0]
+    return SimpleNamespace(con=con, root=root, sid=sid)
+
+
+def offer(lib, *titles, sid=None):
+    offers = [o for t in titles for o in archive_org.offers_from({"identifier": t.replace(" ", "_"), "title": t}, "EDGE",
+                                                                 lambda i: [])]
+    sources.store(lib.con, archive_org.NAME, sid or lib.sid, offers)
+    return [(archive_org.NAME, o.ident, o.file) for o in offers]
+
+
+def serve(monkeypatch, *responses, data=PDF, md5=None, name="scan.pdf"):
+    """Each response is called with the requested offset."""
+    calls, todo = [], list(responses) or [lambda off: Response(data)]
+    monkeypatch.setattr(archive_org, "pick_file", lambda *a: {
+        "name": name, "size": len(data), "md5": md5 or hashlib.md5(data).hexdigest()})
+
+    def open_file(ident, file, offset=0):
+        calls.append(offset)
+        return todo.pop(0)(offset)
+    monkeypatch.setattr(archive_org, "open_file", open_file)
+    return calls
+
+
+def last(lib):
+    return lib.con.execute("SELECT * FROM download ORDER BY id DESC").fetchone()
+
+
+def test_download_files_and_indexes(lib, monkeypatch):
+    picks = offer(lib, "Edge Issue 43 (March 1997)")
+    assert download.enqueue(lib.con, lib.sid, picks) == 1
+    assert download.enqueue(lib.con, lib.sid, picks) == 0
+    serve(monkeypatch)
+    assert download.run_next(lib.con)
+    rel = "! English/EDGE/1997/EDGE Issue 043 (March 1997).pdf"
+    assert (last(lib)["status"], last(lib)["relpath"], last(lib)["error"]) == ("done", rel, None)
+    assert (lib.root / rel).read_bytes() == PDF
+    assert os.listdir(lib.root / "! English/EDGE/1997") and not list(lib.root.rglob(".*"))
+    item = lib.con.execute("SELECT * FROM item WHERE relpath=?", (rel,)).fetchone()
+    assert (item["series_id"], item["issue"], item["year"], item["month"]) == (lib.sid, "43", 1997, 3)
+    assert sources.compare(lib.con, lib.sid)["missing"] == []
+    assert rel in (lib.root / download.LOG_NAME).read_text()
+    assert not list(download.part_dir().iterdir())
+    assert not download.run_next(lib.con)
+    assert download.listing(lib.con)[0]["item_id"] == item["id"]
+    stats = scan.scan_library(lib.con, lib.con.execute("SELECT * FROM library").fetchone())
+    assert (stats["new"], stats["updated"]) == (0, 0)
+
+
+def test_resumes_after_a_broken_connection(lib, monkeypatch):
+    download.enqueue(lib.con, lib.sid, offer(lib, "Edge Issue 43 (March 1997)"))
+    calls = serve(monkeypatch, lambda off: Response(PDF, cut=1000), lambda off: Response(PDF, 206, off))
+    download.run_next(lib.con)
+    assert calls == [0, 1000] and last(lib)["status"] == "done"
+    assert (lib.root / last(lib)["relpath"]).read_bytes() == PDF
+
+
+def test_server_that_ignores_the_offset(lib, monkeypatch):
+    download.enqueue(lib.con, lib.sid, offer(lib, "Edge Issue 43 (March 1997)"))
+    serve(monkeypatch, lambda off: Response(PDF, cut=1000), lambda off: Response(PDF))
+    download.run_next(lib.con)
+    assert (lib.root / last(lib)["relpath"]).read_bytes() == PDF
+
+
+def test_failures_leave_the_library_alone(lib, monkeypatch):
+    download.enqueue(lib.con, lib.sid, offer(lib, "Edge Issue 43 (March 1997)"))
+    before = sorted(lib.root.rglob("*"))
+
+    def refuse(off):
+        raise urllib.error.HTTPError("u", 403, "Forbidden", {}, None)
+    for args, error in ((dict(md5="0" * 32), "damaged"), (dict(data=b"<html>" * 100), "not a real pdf")):
+        serve(monkeypatch, **args)
+        download.run_next(lib.con)
+        assert last(lib)["status"] == "error" and error in last(lib)["error"]
+        assert not list(download.part_dir().iterdir())
+        assert download.retry(lib.con, last(lib)["id"])
+    calls = serve(monkeypatch, refuse)
+    download.run_next(lib.con)
+    assert "403" in last(lib)["error"] and calls == [0]
+    assert sorted(lib.root.rglob("*")) == before
+
+
+def test_never_overwrites(lib, monkeypatch):
+    download.enqueue(lib.con, lib.sid, offer(lib, "Edge Issue 43 (March 1997)"))
+    there = lib.root / "! English/EDGE/1997/edge issue 043 (march 1997).PDF"   # NTFS ignores case
+    there.write_bytes(b"mine")
+    serve(monkeypatch)
+    download.run_next(lib.con)
+    assert "already exists" in last(lib)["error"] and there.read_bytes() == b"mine"
+    assert len(list(there.parent.iterdir())) == 2
+
+
+def test_cancel_while_running(lib, monkeypatch):
+    download.enqueue(lib.con, lib.sid, offer(lib, "Edge Issue 43 (March 1997)"))
+
+    def cancel_midway(off):
+        download.cancel(lib.con, last(lib)["id"])
+        return Response(PDF)
+    serve(monkeypatch, cancel_midway)
+    download.run_next(lib.con)
+    assert last(lib)["status"] == "cancelled" and last(lib)["relpath"] is None
+    download.clean_parts(lib.con)
+    assert not list(download.part_dir().iterdir())
+
+
+def test_quiet_hours(lib, monkeypatch):
+    download.enqueue(lib.con, lib.sid, offer(lib, "Edge Issue 43 (March 1997)"))
+    at = lambda h, m: (2026, 12, 22, h, m, 0, 0, 0, 0)
+    monkeypatch.setattr(download, "QUIET", "03:00-06:00")
+    assert [download.quiet_until(at(*t)) for t in ((2, 59), (3, 0), (5, 59), (6, 0))] == [None, "06:00", "06:00", None]
+    monkeypatch.setattr(download, "QUIET", "23:00-06:00")
+    assert [download.quiet_until(at(*t)) for t in ((22, 0), (23, 30), (1, 0), (6, 0))] == [None, "06:00", "06:00", None]
+    monkeypatch.setattr(download, "quiet_until", lambda now=None: "06:00")
+    assert not download.run_next(lib.con) and last(lib)["status"] == "queued"
+    assert "06:00" in download.overview(lib.con)["note"]
+
+
+def test_unmounted_library(lib, monkeypatch):
+    download.enqueue(lib.con, lib.sid, offer(lib, "Edge Issue 43 (March 1997)"))
+    serve(monkeypatch)
+    lib.con.execute("UPDATE library SET root=?", (str(lib.root / "empty"),))
+    download.run_next(lib.con)
+    assert "not found" in last(lib)["error"] and not (lib.root / "empty").exists()
+
+
+def test_folder_and_name(lib):
+    zone = lib.con.execute("SELECT id FROM series WHERE name='PC Zone'").fetchone()[0]
+    assert download.folder(lib.con, lib.sid, 1999) == "! English/EDGE/1999"
+    assert download.folder(lib.con, lib.sid, None) == "! English/EDGE"
+    assert download.folder(lib.con, zone, 1999) == "! English/PC Zone"
+    row = dict(issue="5", volume=2, year=1990, month=None, title="x")
+    assert download.file_name("Zero: the Mag", row, "a/B.CBR") == "Zero the Mag Vol. 2 Issue 005 (1990).cbr"
+    row = dict(issue=None, volume=None, year=None, month=None, title="Edge_Preview.pdf")
+    assert download.file_name("EDGE", row, "a.pdf") == "Edge Preview.pdf"
+
+
+def test_year_between():
+    items = [dict(issue=str(n), year=y) for n, y in ((40, 1997), (42, 1997), (50, 1998), (0, None))]
+    at = lambda n, **kw: download.year_between(items, dict(dict(issue=n, volume=None, year=None), **kw))
+    assert (at("41"), at("45"), at("51"), at("41", volume=2), at("45", year=2001)) == (1997, None, None, None, 2001)
+
+
+def test_best_offer():
+    o = lambda size: {"size": size}
+    assert download.best_offer([o(5), o(2**29), o(2**31)]) == o(2**29)
+    assert download.best_offer([o(2**33), o(2**31), o(None)]) == o(None)
+
+
+@pytest.mark.parametrize("file,name,other", [
+    ("070.pdf", "Power Unlimited", False),
+    ("sub/YourSinclair-087.pdf", "Your Sinclair", False),
+    ("EGM_012 (July 1990).cbz", "Electronic Gaming Monthly", False),
+    ("Edge-119.pdf", "EDGE", False),
+    ("AtariUserIssue3july1985.cbr", "Atari User", False),
+    ("Ahoy! - 04 (1984-04).pdf", "RETRO", True),
+    ("Retro Gamer 04 (01-2013).pdf", "RETRO", True),
+    ("4 Wheel Thunder (2000)(U).cbr", "RETRO", True),
+    ("Compute_Gazette_Issue_44_1987_Feb.pdf", "COMPUTE!", True),
+])
+def test_names_other(file, name, other):
+    assert sources.names_other(file, name) == other
+
+
+def test_pick_file(monkeypatch):
+    f = lambda name, source="original", **kw: {"name": name, "source": source, "size": "10", "md5": "m", **kw}
+
+    def pick(files, file="", issue="13", year=None, month=None):
+        monkeypatch.setattr(archive_org, "_get", lambda url: {"result": files})
+        return archive_org.pick_file("x", file, "EDGE", issue, None, year, month)["name"]
+    assert pick([f("a.cbz"), f("a.pdf"), f("a_text.pdf", "derivative"), f("a_jp2.zip", "derivative")]) == "a.pdf"
+    assert pick([f("a.cbz"), f("a.pdf", "derivative")]) == "a.cbz"
+    assert pick([f("a_images.zip"), f("a.pdf", "derivative"), f("a_text.pdf", "derivative")]) == "a.pdf"
+    assert pick([f("Edge 012.pdf"), f("Edge 013.pdf")]) == "Edge 013.pdf"
+    assert pick([f("s/1.pdf"), f("s/2.pdf")], file="s/2.pdf") == "s/2.pdf"
+    for files, kw in (([f("one.pdf"), f("two.pdf")], {}), ([f("a.pdf", private="true")], {}), ([f("1.pdf")], {"file": "9.pdf"})):
+        with pytest.raises(LookupError):
+            pick(files, **kw)

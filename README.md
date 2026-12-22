@@ -31,7 +31,9 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
   and the issues per year, preview, apply.
 - Collection gaps: missing and duplicate issue numbers per series (`/gaps`).
 - Issues available elsewhere: `python -m magindex.sources` (weekly timer) looks up every title on archive.org;
-  `/gaps` and `/available/<series id>` list the issues you don't have, with links. It downloads nothing.
+  `/gaps` and `/available/<series id>` list the issues you don't have, with links and download buttons.
+- Downloads: chosen issues go into a queue (`/jobs`); `magazine-download.service` fetches them one at a time,
+  checks them and files them in the series' folder. It never overwrites a file and pauses during the nightly backup.
 - Search other sites for any magazine (`/find`): by title, year and language, grouped per magazine, showing which
   issues you already have. Sources are modules in `magindex/sources/` (archive.org so far).
   archive.org is searched in a local index of its magazine collection (English, Dutch and unlabelled items),

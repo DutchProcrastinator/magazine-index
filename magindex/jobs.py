@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from . import db, ocr
+from . import db, download, ocr
 
 KINDS = ("ocr", "summary")
 IDLE_SLEEP = 5
@@ -187,6 +187,7 @@ def overview(con) -> dict:
         out[kind] = {"running": running, "queued": counts.get("queued", 0), "held": counts.get("held", 0),
                      "done_today": counts.get("done", 0), "failed_today": counts.get("error", 0),
                      "eta_minutes": eta}
+    out["download"] = download.overview(con)
     return out
 
 

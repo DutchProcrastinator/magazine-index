@@ -130,6 +130,30 @@ CREATE TABLE IF NOT EXISTS source_item (
     seen_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (source, series_id, ident, file)
 );
+-- Download queue (magindex/download.py). Keeps its own copy of the offer: source_item is refilled weekly.
+CREATE TABLE IF NOT EXISTS download (
+    id INTEGER PRIMARY KEY,
+    source TEXT NOT NULL,
+    ident TEXT NOT NULL,
+    file TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    url TEXT NOT NULL,
+    series_id INTEGER REFERENCES series(id) ON DELETE SET NULL,
+    issue TEXT,
+    volume INTEGER,
+    year INTEGER,
+    month INTEGER,
+    region TEXT,
+    status TEXT NOT NULL DEFAULT 'queued',  -- queued | running | done | error | cancelled
+    bytes_done INTEGER NOT NULL DEFAULT 0,
+    size INTEGER,                   -- of the file itself, known once it starts
+    error TEXT,
+    relpath TEXT,                   -- where it was filed, relative to the library root
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    started_at TEXT,
+    finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS download_status ON download(status);
 CREATE TABLE IF NOT EXISTS scan_log (
     id INTEGER PRIMARY KEY,
     library_id INTEGER,

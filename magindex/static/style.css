@@ -144,3 +144,5 @@ label.chk { display:inline-flex; flex-direction:row; align-items:center; gap:.2r
 details.found { border-top:1px solid #2a2d33; padding:.6rem 0; }
 details.found summary { cursor:pointer; }
 details.found .grid { margin:.7rem 0; }
+button.mini { padding:.05rem .45rem; font-size:.8rem; }
+.dlbar { position:sticky; top:0; background:var(--bg); padding:.4rem 0; z-index:1; }

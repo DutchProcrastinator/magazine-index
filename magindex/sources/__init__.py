@@ -2,7 +2,7 @@
 
 One module per site with `search(series_name, language) -> list[Offer]`. Offers are stored in
 `source_item`; whether an issue is missing is worked out live by `compare()`, so it follows
-the library. Nothing is downloaded here.
+the library. Nothing is downloaded here (see `magindex/download.py`).
 CLI: python -m magindex.sources [--series ID ...]
 """
 import argparse
@@ -80,6 +80,35 @@ def parse_offer(name: str, text: str):
     return p.issue, p.volume, p.year, p.month, p.kind
 
 
+MONTH_START_RE = re.compile(r"\s*\d+[\s\-_.(]*(?:" + MONTH_ALT + r")\b", re.I)
+NOISE_RE = re.compile(r"\b(?:the|magazine|mag|usa?|uk|gb|issues?|iss|numbers?|nr|no|n|vol|volume|v|jaargang(?:en)?|scan|part"
+                      r"|" + MONTH_ALT + r")\b|[^\w\s]", re.I)
+
+
+def _letters(s: str) -> str:
+    return re.sub(r"[\W\d_]+", "", s).lower()
+
+
+def names_other(file: str, name: str) -> bool:
+    """A file in a set that seems to belong to another magazine: mixed bundles hold several.
+    Files without a name ("070.pdf"), with this magazine's name or with its initials are fine."""
+    stem = file.rsplit("/", 1)[-1].rsplit(".", 1)[0].replace("_", " ")
+    base = _letters(re.sub(r"^the ", "", name, flags=re.I))
+    own = _letters(re.sub(r"^the ", "", _squash(stem), flags=re.I))
+    if base and own.startswith(base):   # "Retro" is not "RetroMagazine 45", but "EDGE" is "EDGEmagazine 45"
+        return title_rest(stem, name) is None and not re.match(
+            re.escape(base) + r"(?:$|magazine|issue|vol|no|nr|uk|us|" + MONTH_ALT + ")", own)
+    lead = _letters(NOISE_RE.sub(" ", re.split(r"\d", _squash(stem), maxsplit=1)[0]))
+    if not lead:
+        lead = _letters(NOISE_RE.sub(" ", re.sub(r"\d+", " ", stem)))
+        return len(lead) > 3 and base not in lead and bool(re.match(r"\s*\d", stem)) \
+            and not MONTH_START_RE.match(stem)
+    words = re.findall(r"\w+", name)
+    initials = {"".join(w[0] for w in words).lower(),
+                "".join(w[0] for w in words if w.lower() not in ("the", "of", "and")).lower()}
+    return base not in lead and lead not in initials
+
+
 # ---------- storage and comparison ----------
 
 def store(con, source: str, series_id: int, offers) -> None:
@@ -134,6 +163,8 @@ def compare(con, series_id: int) -> dict:
     for o in con.execute("SELECT * FROM source_item WHERE series_id=? ORDER BY year IS NULL, year, month,"
                          " CAST(issue AS INTEGER), title", (series_id,)):
         st = _status(o, items, region, siblings)
+        if st == "missing" and o["file"] and names_other(o["file"], base):
+            st = "unsure"
         if st == "missing":
             num = (o["issue"] or "").lstrip("0")
             key = (o["volume"], num) if num else (o["year"], o["month"], "date")

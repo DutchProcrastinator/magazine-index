@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db, jobs, meta, ocr, pages, scan, sources, wiki
+from . import db, download, jobs, meta, ocr, pages, scan, sources, wiki
 from .parse import natural_key
 from .sources import find as source_search
 
@@ -488,7 +488,40 @@ def available(request: Request, series_id: int):
     series = con().execute("SELECT * FROM series WHERE id=?", (series_id,)).fetchone()
     if not series:
         raise HTTPException(404, "no such series")
-    return render(request, "available.html", series=series, **sources.compare(con(), series_id))
+    states = download.states(con(), series_id)
+
+    def active(offers):
+        return any((d := states.get((o["source"], o["ident"], o["file"]))) and d["status"] in ("queued", "running")
+                   for o in offers)
+    return render(request, "available.html", series=series, downloads=states, active=active,
+                  busy_count=sum(d["status"] in ("queued", "running") for d in states.values()),
+                  best_offer=download.best_offer, **sources.compare(con(), series_id))
+
+
+@app.post("/available/{series_id}/download")
+async def available_download(request: Request, series_id: int):
+    """Queue the chosen offers: `one` (a Download button) or else every checked `pick`."""
+    form = await request.form()
+    try:
+        picks = [json.loads(v) for v in form.getlist("one") or form.getlist("pick")]
+        if not all(isinstance(p, list) and len(p) == 3 and all(isinstance(x, str) for x in p) for p in picks):
+            raise ValueError
+    except ValueError:
+        raise HTTPException(400, "bad selection")
+    download.enqueue(con(), series_id, picks)
+    return back(request, f"/available/{series_id}")
+
+
+@app.post("/downloads/{download_id}/cancel")
+def download_cancel(request: Request, download_id: int):
+    download.cancel(con(), download_id)
+    return back(request, "/jobs")
+
+
+@app.post("/downloads/{download_id}/retry")
+def download_retry(request: Request, download_id: int):
+    download.retry(con(), download_id)
+    return back(request, "/jobs")
 
 
 @app.get("/find")
@@ -630,7 +663,7 @@ def jobs_status():
 @app.get("/jobs")
 def jobs_page(request: Request):
     jobs.fail_orphan_summaries(con())
-    return render(request, "jobs.html", jobs=jobs.listing(con(), 200))
+    return render(request, "jobs.html", jobs=jobs.listing(con(), 200), downloads=download.listing(con()))
 
 
 @app.post("/jobs/{job_id}/cancel")

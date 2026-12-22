@@ -7,8 +7,29 @@
   <span class="muted">{{ q|selectattr('kind', 'equalto', 'ocr')|list|length }} OCR and {{ q|selectattr('kind', 'equalto', 'summary')|list|length }} summaries queued</span>
 </div>
 <p class="muted small">OCR runs in the app, one issue at a time. Summaries are written by the worker on the small scripts host once an issue's OCR is done.
-Queue several issues with Select on a series page.</p>
+Queue several issues with Select on a series page. Downloads are fetched one at a time; start them from <a href="/gaps">Gaps</a>.</p>
 <div id="jobs-live"></div>
+{% if downloads %}
+<h2>Downloads</h2>
+<table class="gaps">
+  <tr><th>Issue</th><th>Status</th><th>Size</th><th>Queued</th><th>Finished</th><th></th></tr>
+  {% for d in downloads %}
+  <tr>
+    <td>{% if d.item_id %}<a href="/item/{{ d.item_id }}">{{ d.label }}</a>{% else %}{{ d.label }}{% endif %}
+      <a class="muted small" href="{{ d.url }}" target="_blank" rel="noopener">{{ d.source }}</a></td>
+    <td class="st-{{ d.status }}">{{ d.status }}
+      {%- if d.error %} <span class="muted small">{{ d.error }}</span>{% endif %}
+      {%- if d.status == 'done' and d.relpath %} <span class="muted small">{{ d.relpath }}</span>{% endif %}</td>
+    <td class="muted">{% if d.size %}{{ d.size|size }}{% endif %}</td>
+    <td class="muted">{{ d.created_local[5:16] }}</td>
+    <td class="muted">{{ (d.finished_local or '')[5:16] }}</td>
+    <td>{% if d.status in ('queued', 'running') %}<form method="post" action="/downloads/{{ d.id }}/cancel" class="inline"><button>Cancel</button></form>
+      {%- elif d.status in ('error', 'cancelled') and d.series_id %}<form method="post" action="/downloads/{{ d.id }}/retry" class="inline"><button>Retry</button></form>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+<h2>OCR and summaries</h2>
+{% endif %}
 {% if jobs %}
 <table class="gaps">
   <tr><th>Issue</th><th>Job</th><th>Status</th><th>Queued</th><th>Finished</th><th></th></tr>
@@ -28,5 +49,5 @@ Queue several issues with Select on a series page.</p>
 {% else %}<p class="muted">No jobs yet.</p>{% endif %}
 {% endblock %}
 {% block scripts %}
-{% if jobs|selectattr('status', 'in', ['queued', 'running'])|list %}<script>setTimeout(() => location.reload(), 30000);</script>{% endif %}
+{% if (jobs|list + downloads)|selectattr('status', 'in', ['queued', 'running'])|list %}<script>setTimeout(() => location.reload(), 30000);</script>{% endif %}
 {% endblock %}

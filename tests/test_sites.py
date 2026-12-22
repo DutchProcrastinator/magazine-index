@@ -217,8 +217,10 @@ def test_studieblad_ptt():
     got = crawl("telecomerfgoed.nl", {
         root: f'<a href="/{year}">Studieblad PTT 1946</a>',
         year: f'<a href="/{year}?download=57:1946-01">1946 01.pdf</a><a href="/{year}?download=57:1946-01">Download</a>'
-              f'<a href="/{year}?download=62:1946-05-middenblad">1946 05 middenblad.pdf</a>'})
-    assert got == [(f"{year}?download=57:1946-01", "Studieblad PTT (January 1946)", "Dutch")]
+              f'<a href="/{year}?download=62:1946-05-middenblad">1946 05 middenblad.pdf</a>'
+              f'<a href="/{year}?download=63:1946-06-07">1946 06 07.pdf</a>'})
+    assert got == [(f"{year}?download=57:1946-01", "Studieblad PTT (January 1946)", "Dutch"),
+                   (f"{year}?download=63:1946-06-07", "Studieblad PTT (June 1946)", "Dutch")]
     s = sites.SITES["telecomerfgoed.nl"]
     assert s.file_url(got[0][0]) == f"https://www.telecomerfgoed.nl/{year}?download=57:1946-01"
 

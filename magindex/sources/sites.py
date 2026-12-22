@@ -632,7 +632,9 @@ def crawl_ptt(site):
         for href, text in site.get(path).links():
             query = urllib.parse.urlsplit(href).query
             if query.startswith("download=") and FILE_RE.search(text) and "middenblad" not in text.lower():
-                yield Entry(f"{path}?{urllib.parse.unquote(query)}", "Studieblad PTT", read(FILE_RE.sub("", text)), "Dutch")
+                r = read(FILE_RE.sub("", text))
+                r.day = None        # '1997 06 07' is June/July
+                yield Entry(f"{path}?{urllib.parse.unquote(query)}", "Studieblad PTT", r, "Dutch")
 
 
 SITES = {s.NAME: s for s in (

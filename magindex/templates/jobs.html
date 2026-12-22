@@ -7,7 +7,7 @@
   <span class="muted">{{ q|selectattr('kind', 'equalto', 'ocr')|list|length }} OCR and {{ q|selectattr('kind', 'equalto', 'summary')|list|length }} summaries queued</span>
 </div>
 <p class="muted small">OCR runs in the app, one issue at a time. Summaries are written by the worker on the small scripts host once an issue's OCR is done.
-Queue several issues with Select on a series page. Downloads are fetched one at a time; start them from <a href="/gaps">Gaps</a>.</p>
+Queue several issues with Select on a series page. Downloads are fetched one at a time; start them from <a href="/gaps">Gaps</a>, <a href="/find">Find</a> or <a href="/browse">Browse</a>.</p>
 <div id="jobs-live"></div>
 {% if downloads %}
 <h2>Downloads</h2>
@@ -24,7 +24,7 @@ Queue several issues with Select on a series page. Downloads are fetched one at 
     <td class="muted">{{ d.created_local[5:16] }}</td>
     <td class="muted">{{ (d.finished_local or '')[5:16] }}</td>
     <td>{% if d.status in ('queued', 'running') %}<form method="post" action="/downloads/{{ d.id }}/cancel" class="inline"><button>Cancel</button></form>
-      {%- elif d.status in ('error', 'cancelled') and d.series_id %}<form method="post" action="/downloads/{{ d.id }}/retry" class="inline"><button>Retry</button></form>{% endif %}</td>
+      {%- elif d.status in ('error', 'cancelled') and (d.series_id or d.name) %}<form method="post" action="/downloads/{{ d.id }}/retry" class="inline"><button>Retry</button></form>{% endif %}</td>
   </tr>
   {% endfor %}
 </table>

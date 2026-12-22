@@ -72,3 +72,14 @@ def test_kind_from_names():
     assert p("Game Players Nintendo Guide Issue 15 (June-July 1990).cbz", "! English/Game Players").kind is None
     assert p("Arcade - The Videogame Magazine 04 (Mar 1999) Football Special.pdf", "! English/Arcade").kind is None
     assert p("EDGE Issue 042 (February 1997).cbz", "! English/EDGE/1997").kind is None
+
+
+def test_full_dates():
+    from magindex.parse import day_of
+    assert [day_of(t) for t in ("Billboard 1960-01-04", "Radio Times January 4, 1960", "Billboard (14 Jan 1960)",
+                                "x 19600104", "Edge 043 (March 1997)", "BYTE 1985-09", "May 1985", None)] \
+        == [4, 4, 14, 4, None, None, None, None]
+    p = parse_path("! English/Radio Times/Radio Times January 4, 1960.pdf")
+    assert (p.issue, p.year, p.month) == (None, 1960, 1)
+    p = parse_path("! English/Radio News/Radio News Issue 003 (March 1923).pdf")
+    assert (p.issue, p.year, p.month) == ("3", 1923, 3)

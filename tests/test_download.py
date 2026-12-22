@@ -217,3 +217,76 @@ def test_pick_file(monkeypatch):
     for files, kw in (([f("one.pdf"), f("two.pdf")], {}), ([f("a.pdf", private="true")], {}), ([f("1.pdf")], {"file": "9.pdf"})):
         with pytest.raises(LookupError):
             pick(files, **kw)
+
+
+# ---------- picks from /find and /browse ----------
+
+@pytest.fixture
+def listed(lib, monkeypatch):
+    from magindex.sources import find, index
+    ix = index.connect()
+    doc = lambda ident, title, **kw: {"identifier": ident, "title": title, **kw}
+    index.upsert(ix, [doc("e43", "Edge Issue 43 (March 1997)"), doc("e42", "Edge 042 (February 1997)"),
+                      doc("k1", "Kijk 1985-03", language="dut", item_size=10), doc("k1b", "Kijk Maart 1985", item_size=20),
+                      doc("k2", "Kijk 1985-04"), doc("ks", "Kijk Special 3 1985"), doc("set", "Kijk Jaargang 1986"),
+                      doc("w1", "Radio Week January 4, 1930"), doc("w2", "Radio Week January 11, 1930")], 1)
+    ix.commit()
+    ix.close()
+    monkeypatch.setattr(find, "_cache", {})
+    monkeypatch.setattr(archive_org, "files", lambda i: [("Kijk 1986-01.pdf", 5), ("Kijk 1986-02.pdf", 6), ("Panorama 12.pdf", 7)])
+
+    def gone(ident):
+        raise LookupError("not at archive.org")
+    monkeypatch.setattr(archive_org, "doc_of", gone)
+    return lambda name, *idents, language="English": download.enqueue_offers(
+        lib.con, [i if isinstance(i, tuple) else (archive_org.NAME, i, "") for i in idents], name, language)
+
+
+def test_new_magazine(lib, listed, monkeypatch):
+    (lib.root / "! Dutch").mkdir()
+    r = listed("Kijk", "k1", "k1b", "k2", "nope", language="Dutch")
+    assert (r["queued"], r["name"], r["new"]) == (2, "Kijk", True)
+    assert ["another copy" in s or "not at" in s for s in r["skipped"]] == [True, True]
+    assert listed("Kijk", "k1b", language="Dutch")["queued"] == 0
+    serve(monkeypatch, *[lambda off: Response(PDF)] * 2)
+    assert "Kijk" in download.listing(lib.con)[0]["label"]
+    assert download.run_next(lib.con) and download.run_next(lib.con)
+    rows = lib.con.execute("SELECT * FROM download ORDER BY id").fetchall()
+    assert [(r["status"], r["relpath"]) for r in rows] == [
+        ("done", "! Dutch/Kijk/Kijk (March 1985).pdf"), ("done", "! Dutch/Kijk/Kijk (April 1985).pdf")]
+    series = lib.con.execute("SELECT * FROM series WHERE name='Kijk'").fetchone()
+    assert series["language"] == "Dutch" and {r["series_id"] for r in rows} == {series["id"]}
+    r = listed("kijk", "k1", "ks", language="Dutch")   # now an ordinary series
+    assert (r["queued"], r["name"], r["new"]) == (1, "Kijk", False) and "already" in r["skipped"][0]
+    serve(monkeypatch)
+    download.run_next(lib.con)
+    assert last(lib)["relpath"] == "! Dutch/Kijk/Kijk Special 3 1985.pdf"   # not "Issue 003"
+
+
+def test_picks_for_an_existing_series(lib, listed):
+    r = listed("The Edge", "e43", "e42")
+    assert (r["queued"], r["name"], last(lib)["series_id"]) == (1, "EDGE", lib.sid)
+    for name, language in (("", "English"), ("..", "English"), ("1997", "English"), ("Kijk", "German")):
+        with pytest.raises(ValueError):
+            listed(name, "k1", language=language)
+
+
+def test_weeklies_and_sets(lib, listed, monkeypatch):
+    assert listed("Radio Week", "w1", "w2")["queued"] == 2
+    serve(monkeypatch, *[lambda off: Response(PDF)] * 2)
+    assert download.run_next(lib.con) and download.run_next(lib.con)
+    assert sorted(p.name for p in (lib.root / "! English/Radio Week").iterdir()) == [
+        "Radio Week (11 January 1930).pdf", "Radio Week (4 January 1930).pdf"]
+    from magindex.sources import find
+    s = find.list_set(lib.con, "set")
+    assert [(o.year, o.month, st) for o, st in s["rows"]] == [(1986, 1, "new"), (1986, 2, "new"), (1986, None, "other")]
+    assert listed("Kijk", (archive_org.NAME, "set", "Kijk 1986-02.pdf"), (archive_org.NAME, "set", "x.pdf"))["queued"] == 1
+    assert (last(lib)["file"], last(lib)["month"]) == ("Kijk 1986-02.pdf", 2)
+
+
+def test_new_magazine_needs_the_library_disk(lib, listed, monkeypatch):
+    listed("Kijk", "k1", language="Dutch")   # there is no "! Dutch" here
+    serve(monkeypatch)
+    download.run_next(lib.con)
+    assert "not found" in last(lib)["error"] and not (lib.root / "! Dutch").exists()
+    assert download.retry(lib.con, last(lib)["id"])

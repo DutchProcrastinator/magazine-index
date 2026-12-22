@@ -166,6 +166,14 @@ def search(name: str, language: str | None) -> list[Offer]:
     return out
 
 
+def doc_of(ident: str) -> dict:
+    """One item, asked from the site. LookupError if it doesn't exist."""
+    res = _get(f"https://archive.org/metadata/{urllib.parse.quote(ident)}", attempts=2, timeout=30)
+    if not res.get("metadata"):
+        raise LookupError(f"not at {NAME}")
+    return dict(res["metadata"], identifier=ident, item_size=res.get("item_size"))
+
+
 def _languages(doc) -> list[str]:
     """['English'] for 'eng'; other languages stay as they are, unknown ones are left out."""
     langs = doc.get("language") or []

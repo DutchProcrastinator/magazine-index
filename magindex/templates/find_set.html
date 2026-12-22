@@ -1,18 +1,23 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}{% endblock %}
-{% set LABELS = {"have": "in library", "missing": "not in library", "unsure": "maybe in library"} %}
+{% set LABELS = {"have": "in library", "missing": "not in library", "unsure": "maybe in library", "other": "maybe another magazine"} %}
+{% set STATES = {"queued": "download queued", "running": "downloading", "done": "downloaded", "error": "download failed"} %}
 {% block content %}
 <div class="bar"><h1>{{ title }}</h1><span class="muted">{{ rows|length }} file{{ '' if rows|length == 1 else 's' }}</span></div>
 <p><a class="btn ghost" href="https://archive.org/details/{{ ident|urlencode }}" target="_blank" rel="noopener noreferrer">Open at archive.org</a></p>
+{% if series %}<p class="small muted">Your library: {% for s in series %}<a href="/series/{{ s.id }}"><u>{{ s.name }}</u></a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 {% if error %}<p class="warn">archive.org didn’t answer: {{ error }}</p>
-{% elif not rows %}<p>No PDF or comic files in this item.</p>
 {% else %}
+<form class="picks">
+{% include "_pick_bar.html" %}
 <table class="gaps">
-<tr><th>File</th><th>Date</th><th>Size</th><th></th></tr>
-{% for o, status in rows %}<tr><td>{{ o.title }}</td>
+<tr><th></th><th>File</th><th>Date</th><th>Size</th><th></th></tr>
+{% for o, status in rows %}{% set d = downloads.get(('archive.org', o.ident, o.file)) %}<tr class="offer"><td>{% if status != 'have' and not (d and d.status in ('queued', 'running', 'done')) %}<input type="checkbox" name="pick" value="{{ ['archive.org', o.ident, o.file]|tojson|forceescape }}" data-size="{{ o.size or 0 }}"{% if status in ('unsure', 'other') %} data-unsure{% endif %} aria-label="Select {{ o.title }}">{% endif %}</td><td>{{ o.title }}</td>
   <td>{{ [month_name(o.month) if o.year else '', o.year or '']|select|join(' ') }}</td>
-  <td>{{ o.size|size }}</td><td class="muted">{{ LABELS.get(status, '') }}</td></tr>
+  <td>{% if o.size %}{{ o.size|size }}{% endif %}</td><td class="muted">{{ LABELS.get(status, '') }} <span class="state{% if d and d.status == 'error' %} st-error{% endif %}">{% if d and d.status in STATES %}{{ STATES[d.status] }}{% endif %}</span></td></tr>
 {% endfor %}
 </table>
+</form>
 {% endif %}
 {% endblock %}
+{% block scripts %}{% include "_pick_scripts.html" %}{% endblock %}

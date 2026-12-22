@@ -24,13 +24,17 @@
 <details class="found" {% if loop.first or res.groups|length <= 3 %}open{% endif %}>
   <summary><b>{{ g.name }}</b> <span class="muted">{{ g.rows|length }}{% if g.years %} · {{ g.years[0] }}{% if g.years[1] != g.years[0] %}–{{ g.years[1] }}{% endif %}{% endif %}{% if g.have %} · {{ g.have }} in library{% endif %}</span></summary>
   {% if g.series %}<p class="small muted">Your library: {% for s in g.series %}<a href="/series/{{ s.id }}"><u>{{ s.name }}</u></a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  <form class="picks">
+  {% set file_as = g.file_as %}{% include "_pick_bar.html" %}
   <div class="grid">
   {% for h, status in g.rows %}{% set o = h.offer %}
     {% include "_offer_card.html" %}
   {% endfor %}
   </div>
+  </form>
 </details>
 {% endfor %}
-{% if res.groups %}<p class="muted small">Archive.org’s sizes are for the whole item, including its derived files.</p>{% endif %}
+{% if res.groups %}<p class="muted small">Archive.org’s sizes are for the whole item, including its derived files, so a download is usually smaller. Of several copies of an issue only the largest up to 1 GB is taken.</p>{% endif %}
 {% endif %}
 {% endblock %}
+{% block scripts %}{% include "_pick_scripts.html" %}{% endblock %}

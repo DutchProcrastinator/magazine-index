@@ -145,7 +145,7 @@ details.found { border-top:1px solid #2a2d33; padding:.6rem 0; }
 details.found summary { cursor:pointer; }
 details.found .grid { margin:.7rem 0; }
 button.mini { padding:.05rem .45rem; font-size:.8rem; }
-.dlbar { position:sticky; top:0; background:var(--bg); padding:.4rem 0; z-index:1; }
+.dlbar { position:sticky; top:3.35rem; background:var(--bg); padding:.4rem 0; z-index:1; }
 
 /* browsing other sites */
 .genres { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:.8rem; }
@@ -157,3 +157,9 @@ button.mini { padding:.05rem .45rem; font-size:.8rem; }
 .pager a { text-decoration:underline; }
 nav.years a.on { background:var(--accent); color:#000; }
 h2[id] { scroll-margin-top:4rem; }
+.offer { position:relative; min-width:0; }
+.offer > input[name=pick] { position:absolute; top:.4rem; left:.4rem; width:1.3rem; height:1.3rem; margin:0; cursor:pointer; accent-color:var(--accent); }
+.offer:has(> input:checked) .card img { outline:3px solid var(--accent); }
+.dlbar .sum a { text-decoration:underline; }
+.dlbar .sum details { display:inline-block; margin-left:.4rem; }
+.dlbar .sum ul { margin:.3rem 0; padding-left:1.2rem; max-height:12rem; overflow:auto; }

@@ -106,3 +106,8 @@ def test_identical_removed_files_all_flagged_missing(con, tmp_path):
     assert stats["missing"] == 2 and stats["moved"] == 0
     (tmp_path / "C.cbz").write_bytes(b"same")  # same content as a missing one: a move
     assert scan.scan_library(con, lib)["moved"] == 1
+
+
+def test_genres_have_no_commas():
+    from magindex import db
+    assert not [g for gs in db.GENRES.values() for g in gs if "," in g]

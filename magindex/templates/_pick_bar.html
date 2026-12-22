@@ -1,0 +1,8 @@
+{# Bar of a form.picks: download the ticked offers. Needs file_as and pick_context(). #}
+<div class="bar dlbar">
+  <label class="chk"><input type="checkbox" class="all"> all</label>
+  <label class="chk">File as <input name="name" list="series-names" value="{{ file_as.name }}" size="28" placeholder="{{ 'choose the edition' if not file_as.name else 'Magazine title' }}" required></label>
+  <select name="language" aria-label="Language">{% for l in LANGS %}<option {% if l == file_as.language %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <button class="go" disabled>Download selected</button>
+  <span class="sum muted small" role="status"></span>
+</div>

@@ -188,6 +188,9 @@ COLUMNS = [
     ("item", "cover_lines", "TEXT"),   # JSON list
     ("item", "tags", "TEXT"),          # comma-separated
     ("item", "notes", "TEXT"),
+    # A magazine that isn't in the library yet, while series_id is NULL.
+    ("download", "name", "TEXT"),
+    ("download", "language", "TEXT"),
     ("series", "publisher", "TEXT"),
     ("series", "country", "TEXT"),
     ("series", "frequency", "TEXT"),
@@ -203,6 +206,11 @@ GENRES = {
                  "Apple & Mac", "Sinclair", "Handheld", "Arcade", "3DO & other"],
     "Type": ["News & reviews", "Official magazine", "Tips & cheats", "Retro", "Trade & industry",
              "Developer", "Company newsletter", "Computing", "Online & internet"],
+    # Other subjects. No commas: series.genres is comma-separated.
+    "Subject": ["Electronics & radio", "Music & audio", "Film & television", "Photography", "Science", "History",
+                "Comics & manga", "Board games & role-playing", "Cars & transport", "Sports",
+                "News & politics", "Business", "Nature & travel", "House & garden", "Food", "Health & fitness",
+                "Fashion & lifestyle", "Art & design", "Children", "Hobby & outdoors", "Humour", "Literature"],
 }
 
 

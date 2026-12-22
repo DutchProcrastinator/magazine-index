@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass
 
 from .. import db
-from ..parse import MONTH_ALT, MONTH_NAMES, parse_path
+from ..parse import MONTH_ALT, MONTH_NAMES, day_of, parse_path
 
 REGIONS = {"usa": "us", "us": "us", "uk": "uk", "gb": "uk"}
 REGION_RE = re.compile(r"\b(USA?|UK|GB)\b")
@@ -139,26 +139,43 @@ def store(con, source: str, series_id: int, offers) -> None:
     con.commit()
 
 
+def _number(s) -> str:
+    return (s or "").lstrip("0").lower()
+
+
+def _same_issue(offer, item) -> bool:
+    """For two issues of the same month: weeklies have several, told apart by day or by number."""
+    days = day_of(offer["title"]), day_of(item["title"])
+    if all(days):
+        return days[0] == days[1]
+    a, b = _number(offer["issue"]), _number(item["issue"])
+    if a.isdigit() and b.isdigit() and offer["volume"] == item["volume"]:
+        # Further apart it is another way of numbering the same issue.
+        return not 1 <= abs(int(a) - int(b)) <= 4
+    return True
+
+
 def _status(offer, items, own_region, siblings) -> str:
     """have | missing | unsure. Only says 'missing' when neither number nor date is in the library."""
     if own_region and offer["region"] and offer["region"] != own_region:
         return "other"
-    nums = {(i["issue"] or "").lstrip("0").lower() for i in items}
-    volnums = {(i["volume"], (i["issue"] or "").lstrip("0").lower()) for i in items}
-    dates = {(i["year"], i["month"]) for i in items if i["year"] and i["month"]}
-    num = (offer["issue"] or "").lstrip("0").lower() or None
+    nums = {_number(i["issue"]) for i in items}
+    volnums = {(i["volume"], _number(i["issue"])) for i in items}
+    num = _number(offer["issue"]) or None
     date = (offer["year"], offer["month"]) if offer["year"] and offer["month"] else None
-    if date and date in dates:
+    if date and any((i["year"], i["month"]) == date and _same_issue(offer, i) for i in items):
         return "have"
     if num and offer["volume"]:   # numbering restarts per volume: a bare number proves nothing
         if (offer["volume"], num) in volnums:
             return "have"
         return "missing" if date else "unsure"
     if num and num in nums:
-        same = [i for i in items if (i["issue"] or "").lstrip("0").lower() == num]
+        same = [i for i in items if _number(i["issue"]) == num]
         years = [i["year"] for i in same if i["year"]]
-        # The same number years apart is a restarted numbering or a namesake.
-        if offer["year"] and years and all(abs(y - offer["year"]) > 1 for y in years):
+        # The same number years apart is a restarted numbering or a namesake. One year off is usually a sloppy date,
+        # but a low number can also be next year's ("Kijk 2010 9").
+        slack = 0 if num.isdigit() and int(num) <= 13 else 1
+        if offer["year"] and years and all(abs(y - offer["year"]) > slack for y in years):
             return "unsure"
         return "have"
     if not num and not date:
@@ -175,9 +192,9 @@ def compare(con, series_id: int) -> dict:
     names = [r[0] for r in con.execute("SELECT name FROM series WHERE library_id=? AND id<>?",
                                        (series["library_id"], series_id))]
     siblings = any(base_name(n)[0].lower() == base.lower() for n in names)
-    items = con.execute("SELECT issue, volume, year, month FROM item WHERE series_id=? AND missing=0",
+    items = con.execute("SELECT title, issue, volume, year, month FROM item WHERE series_id=? AND missing=0",
                         (series_id,)).fetchall()
-    groups, unsure = {}, []
+    groups, unsure, days = {}, [], {}
     for o in con.execute("SELECT * FROM source_item WHERE series_id=?"
                          " AND source NOT IN (SELECT source FROM source_off) ORDER BY year IS NULL, year, month,"
                          " CAST(issue AS INTEGER), title", (series_id,)):
@@ -186,10 +203,17 @@ def compare(con, series_id: int) -> dict:
             st = "unsure"
         if st == "missing":
             num = (o["issue"] or "").lstrip("0")
-            key = (o["volume"], num) if num else (o["year"], o["month"], "date")
-            groups.setdefault(key, []).append(o)
+            if num:
+                groups.setdefault((o["volume"], num), []).append(o)
+            else:
+                days.setdefault((o["year"], o["month"]), {}).setdefault(day_of(o["title"]), []).append(o)
         elif st == "unsure":
             unsure.append(o)
+    for date, by_day in days.items():
+        if len([d for d in by_day if d]) > 1:   # a weekly
+            groups.update({(*date, "date", d or 0): offers for d, offers in by_day.items()})
+        else:
+            groups[(*date, "date")] = [o for offers in by_day.values() for o in offers]
     # One site gives only a date, another also the number: the same issue, unless a month has several.
     by_date = {}
     for key, offers in groups.items():
@@ -203,7 +227,8 @@ def compare(con, series_id: int) -> dict:
     out = []
     for offers in groups.values():
         o = max(offers, key=lambda o: (bool(o["issue"]), bool(o["month"]), bool(o["year"])))
-        date = " ".join(str(x) for x in (MONTH_NAMES[o["month"] or 0], o["year"]) if x)
+        day = day_of(o["title"]) if o["month"] and not o["issue"] else None
+        date = " ".join(str(x) for x in (day, MONTH_NAMES[o["month"] or 0], o["year"]) if x)
         num = (f"Vol. {o['volume']} " if o["volume"] else "") + (f"#{o['issue']}" if o["issue"] else "")
         out.append((" · ".join(x for x in (num.strip(), date) if x), offers))
     out.sort(key=lambda g: min(int(re.match(r"\d+", o["issue"] or "")[0]) if re.match(r"\d+", o["issue"] or "")

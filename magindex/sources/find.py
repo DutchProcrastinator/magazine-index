@@ -6,10 +6,13 @@ live results are cached in memory for a while.
 """
 import re
 import time
-from dataclasses import asdict, dataclass
+import urllib.parse
+from collections import Counter
+from dataclasses import asdict, dataclass, replace
 
 from ..parse import MONTH_ALT
-from . import BUNDLE_RE, OTHER_REGION_RE, Offer, _squash, _status, archive_org, base_name, index, name_key, parse_offer, region_of, switched_off, title_rest
+from . import (BUNDLE_RE, OTHER_REGION_RE, Offer, _squash, _status, archive_org, base_name, index, name_key, names_other,
+               parse_offer, region_of, switched_off, title_rest)
 
 LANGUAGES = {"": "English + Dutch", "English": "English", "Dutch": "Dutch", "any": "Any language"}
 CACHE_SECONDS = 900
@@ -92,22 +95,99 @@ def is_set(offer: Offer) -> bool:
     return bool(BUNDLE_RE.search(offer.title)) or (offer.issue is None and offer.month is None)
 
 
+def _set_offers(ident: str, title: str, name: str) -> list[tuple[Offer, str | None]]:
+    """[(offer, kind)] for the issue files inside an archive.org item."""
+    page = f"https://archive.org/details/{urllib.parse.quote(ident)}"
+    region, year, files, out = region_of(title), YEAR_RE.search(title), index.files(ident), []
+    for fname, size in files:
+        # A lone file is the issue in the item's title, whatever the file is called.
+        stem = title if len(files) == 1 else fname.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        issue, volume, y, month, kind = parse_offer(name, stem.replace("_", " "))
+        out.append((Offer(ident, fname, stem, page, size, issue, volume, y or (int(year[1]) if year else None), month,
+                          region_of(stem) or region), kind))
+    return out
+
+
 def list_set(con, ident: str) -> dict:
-    """The issue files inside an archive.org item, checked against the library."""
-    title = index.title_of(ident) or ident
+    """The issue files inside an archive.org item, checked against the library. Status 'other': a file that seems to
+    belong to another magazine."""
+    title = title_of(ident) or ident
     lib, rows = _Library(con), []
     base = lib.match(title)
-    region = region_of(title)
-    year = YEAR_RE.search(title)
-    for fname, size in index.files(ident):
-        stem = fname.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-        name = base or magazine_name(title)
-        issue, volume, y, month, kind = parse_offer(name, stem.replace("_", " "))
-        o = Offer(ident, fname, stem, "", size, issue, volume, y or (int(year[1]) if year else None), month,
-                  region_of(stem) or region)
-        status = ("unsure" if kind else lib.status(base, o)) if base else "new"
+    name = base or magazine_name(title)
+    offers = _set_offers(ident, title, name)
+    for o, kind in offers:
+        if len(offers) > 1 and names_other(o.file, name):
+            status = "other"
+        else:
+            status = ("unsure" if kind else lib.status(base, o)) if base else "new"
         rows.append((o, status))
-    return {"title": title, "rows": rows}
+    if not rows:   # uploaded as page images: the site makes a PDF of those
+        o = next((h.offer for h in _cached() if h.offer.ident == ident), None) or archive_hit(ident).offer
+        rows.append((o, lib.status(base, o) if base else "new"))
+    return {"title": title, "rows": rows, "series": [s for s, _ in lib.bases[base]] if base else [], "name": name}
+
+
+def _cached() -> list:
+    """Hits of recent live searches, which may be missing from the index."""
+    return [h for _, (hits, _) in list(_cache.values()) for h in hits if h.source == archive_org.NAME]
+
+
+def archive_hit(ident: str) -> Hit:
+    """One archive.org item: from the index, a recent live search or the site itself. LookupError if it isn't there."""
+    if doc := index.doc_of(ident):
+        return archive_org.hit_from(doc)
+    if hit := next((h for h in _cached() if h.offer.ident == ident), None):
+        return hit
+    return archive_org.hit_from(archive_org.doc_of(ident))
+
+
+def title_of(ident: str) -> str | None:
+    try:
+        return archive_hit(ident).offer.title
+    except LookupError:
+        return None
+
+
+def offer_of(source: str, ident: str, file: str, name: str, sets: dict | None = None) -> Offer:
+    """What a pick on the pages stands for, to be filed as the magazine `name`. Specials and the like lose their number:
+    it isn't a regular issue number. `sets` remembers the files of sets between calls. LookupError if it isn't listed (any more)."""
+    if source != archive_org.NAME:
+        if source not in SOURCES:
+            raise LookupError(f"unknown source {source}")
+        return SOURCES[source].offer_of(ident)
+    o = archive_hit(ident).offer
+    if file:
+        sets = {} if sets is None else sets
+        if ident not in sets:
+            sets[ident] = {f.file: f for f, _ in _set_offers(ident, o.title, magazine_name(o.title))}
+        o = sets[ident].get(file)
+        if not o:
+            raise LookupError("this file isn't in the set")
+    kind = parse_offer(name, o.title.replace("_", " "))[4]
+    return replace(o, issue=None, volume=None, month=None) if kind else o
+
+
+def target(con, name: str, language: str):
+    """The library's series with this name (preferably in this language), or None: then it is a new magazine."""
+    rows = con.execute("SELECT series.* FROM series JOIN library ON library.id=series.library_id"
+                       " WHERE library.kind='magazines'").fetchall()
+    low, key = name.strip().lower(), name_key(name)
+    found = [s for s in rows if s["name"].lower() == low] or [s for s in rows if key and name_key(s["name"]) == key]
+    return min(found, key=lambda s: s["language"] != language, default=None)
+
+
+def series_names(con) -> list[str]:
+    return [r[0] for r in con.execute("SELECT DISTINCT series.name FROM series JOIN library ON library.id=series.library_id"
+                                      " WHERE library.kind='magazines' ORDER BY series.name COLLATE NOCASE")]
+
+
+def file_as(name: str, series, languages) -> dict:
+    """Suggested name and language for filing: the library's own name, or none when it has several editions."""
+    if series:
+        return {"name": series[0]["name"] if len(series) == 1 else "", "language": series[0]["language"]}
+    n = Counter(l for l in languages if l in archive_org.LANGS).most_common(1)
+    return {"name": name, "language": n[0][0] if n else "English"}
 
 
 class _Library:
@@ -116,7 +196,7 @@ class _Library:
     def __init__(self, con):
         self.con, self.bases, self.items = con, {}, {}
         for s in con.execute(
-                "SELECT series.id, series.name FROM series JOIN library ON library.id=series.library_id"
+                "SELECT series.id, series.name, series.language FROM series JOIN library ON library.id=series.library_id"
                 " WHERE library.kind='magazines' AND EXISTS"
                 " (SELECT 1 FROM item WHERE series_id=series.id AND missing=0)"):
             base, region = base_name(s["name"])
@@ -136,7 +216,7 @@ class _Library:
         for s, region in series:
             if s["id"] not in self.items:
                 self.items[s["id"]] = self.con.execute(
-                    "SELECT issue, volume, year, month FROM item WHERE series_id=? AND missing=0", (s["id"],)).fetchall()
+                    "SELECT title, issue, volume, year, month FROM item WHERE series_id=? AND missing=0", (s["id"],)).fetchall()
             found.add(_status(o, self.items[s["id"]], region, len(series) > 1))
         found.discard("other")
         if not found:
@@ -212,6 +292,7 @@ def find(con, q: str, source: str = "", language: str = "", years=None, hide_hav
         g["rows"].sort(key=lambda r: _order(r[0]))
         ys = [h.offer.year for h, _ in g["rows"] if h.offer.year]
         g["years"] = (min(ys), max(ys)) if ys else None
+        g["file_as"] = file_as(g["name"], g["series"], [l for h, _ in g["rows"] for l in h.languages])
         g["have"] = sum(st == "have" for _, st in g["rows"])
     return {"groups": out, "shown": sum(len(g["rows"]) for g in out), "capped": capped, "errors": errors,
             "index": indexed}

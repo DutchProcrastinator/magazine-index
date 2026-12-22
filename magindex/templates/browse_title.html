@@ -11,10 +11,14 @@
   {% for y, n in years %}<a href="?year={{ y or 'none' }}" {% if year == (y or 'none')|string %}class="on"{% endif %} title="{{ n }} issue{{ 's' if n != 1 }}">{{ y or 'no date' }}</a>{% endfor %}
 </nav>{% endif %}
 {{ pager() }}
+<form class="picks">
+{% include "_pick_bar.html" %}
 <div class="grid">
 {% for h, status in rows %}{% set o = h.offer %}
     {% include "_offer_card.html" %}
 {% endfor %}
 </div>
+</form>
 {{ pager() }}
 {% endblock %}
+{% block scripts %}{% include "_pick_scripts.html" %}{% endblock %}

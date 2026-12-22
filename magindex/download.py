@@ -16,10 +16,12 @@ import sys
 import time
 import urllib.error
 from collections import Counter
+from dataclasses import asdict
 
 from . import db, meta, scan, sources
-from .parse import MONTH_NAMES
+from .parse import MONTH_NAMES, day_of, parse_path
 
+LANGUAGES = ("English", "Dutch")   # the library has a folder for each: "! English"
 IDLE_SLEEP = 5
 ATTEMPTS = 5                # in a row without receiving anything
 KEEP_FREE = 3 * 2**30       # on the local disk and on the library disk
@@ -49,26 +51,77 @@ def enqueue(con, series_id: int, picks) -> int:
     for source, ident, file in picks:
         o = con.execute("SELECT * FROM source_item WHERE series_id=? AND source=? AND ident=? AND file=?",
                         (series_id, source, ident, file)).fetchone()
-        if not o or source in off or not can_download(source):
-            continue
-        # The same file, or another copy of the same issue, is already on its way.
-        if con.execute("SELECT 1 FROM download WHERE status IN ('queued','running') AND series_id=?1 AND"
-                       " ((source=?2 AND ident=?3 AND file=?4) OR ((?5 IS NOT NULL OR ?8 IS NOT NULL) AND issue IS ?5"
-                       " AND volume IS ?6 AND year IS ?7 AND month IS ?8))",
-                       (series_id, source, ident, file, o["issue"], o["volume"], o["year"], o["month"])).fetchone():
-            continue
-        old = con.execute("SELECT id FROM download WHERE status IN ('error','cancelled') AND series_id=? AND source=?"
-                          " AND ident=? AND file=? ORDER BY id DESC", (series_id, source, ident, file)).fetchone()
-        if old:
-            n += retry(con, old["id"])
-            continue
-        con.execute("INSERT INTO download (source, ident, file, title, url, series_id, issue, volume, year, month, region)"
-                    " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                    (source, ident, file, o["title"], o["url"], series_id, o["issue"], o["volume"], o["year"],
-                     o["month"], o["region"]))
-        n += 1
+        if o and source not in off and can_download(source):
+            n += _add(con, source, o, series_id)
     con.commit()
     return n
+
+
+def _same(a, b) -> bool:
+    """Two copies of one issue."""
+    if not (a["issue"] or a["month"]):
+        return False
+    return all(a[f] == b[f] for f in ("issue", "volume", "year", "month")) and (
+        bool(a["issue"]) or day_of(a["title"]) == day_of(b["title"]))
+
+
+def _add(con, source: str, o, series_id: int | None, name: str | None = None, language: str | None = None) -> bool:
+    """Put one offer in the queue. False when it, or another copy of the same issue, is already on its way."""
+    mine = con.execute("SELECT * FROM download WHERE series_id IS ? AND name IS ? AND language IS ? ORDER BY id DESC",
+                       (series_id, name, language)).fetchall()
+
+    def exact(d):
+        return (d["source"], d["ident"], d["file"]) == (source, o["ident"], o["file"])
+    if any(d["status"] in ("queued", "running") and (exact(d) or _same(o, d)) for d in mine):
+        return False
+    if old := next((d for d in mine if d["status"] in ("error", "cancelled") and exact(d)), None):
+        return retry(con, old["id"])
+    con.execute("INSERT INTO download (source, ident, file, title, url, series_id, name, language, issue, volume, year,"
+                " month, region) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (source, o["ident"], o["file"], o["title"], o["url"], series_id, name, language, o["issue"], o["volume"],
+                 o["year"], o["month"], o["region"]))
+    return True
+
+
+def enqueue_offers(con, picks, name: str, language: str) -> dict:
+    """Queue what was picked while searching or browsing, to be filed under `name`: a series of the library or a new
+    magazine. Of several copies of an issue only the best one is taken.
+    Returns {'queued': n, 'skipped': [reasons], 'name': where it goes, 'new': bool}. ValueError for a bad name."""
+    from .sources import find
+    if language not in LANGUAGES:
+        raise ValueError("Choose English or Dutch.")
+    series = find.target(con, name, language)
+    # "!" marks the language folders; a year or "jaargang 3" would be read as a subfolder.
+    clean = clean_name(name).lstrip("! ")
+    if not series and (not re.search(r"\w", clean) or parse_path(f"! x/{clean}/x.pdf").series != clean):
+        raise ValueError(f"“{name.strip()}” can’t be used as a folder name.")
+    base, region = sources.base_name(series["name"]) if series else (clean, None)
+    items = con.execute("SELECT title, issue, volume, year, month FROM item WHERE series_id=? AND missing=0"
+                        " AND COALESCE(kind, 'regular')='regular'", (series["id"],)).fetchall() if series else []
+    off, offers, skipped, sets = sources.switched_off(con), [], [], {}
+    for source, ident, file in dict.fromkeys(map(tuple, picks)):
+        try:
+            if source in off or not can_download(source):
+                raise LookupError(f"{source} has no downloads here")
+            o = dict(asdict(find.offer_of(source, ident, file, base, sets)), source=source)
+        except (LookupError, OSError) as e:   # URLError is an OSError
+            skipped.append(f"{file or ident}: {str(e) or type(e).__name__}")
+            continue
+        status = sources._status(o, items, region, False)
+        if status in ("have", "other"):
+            skipped.append(f"{o['title']}: " + ("already in the library" if status == "have" else "another edition"))
+        else:
+            offers.append(o)
+    queued = 0
+    for o in offers:
+        if any(o is not other and _same(o, other) and best_offer([o, other]) is other for other in offers):
+            skipped.append(f"{o['title']}: another copy was taken")
+        elif _add(con, o["source"], o, series and series["id"], None if series else clean, None if series else language):
+            queued += 1
+        else:
+            skipped.append(f"{o['title']}: already queued")
+    con.commit()
+    return {"queued": queued, "skipped": skipped, "name": series["name"] if series else clean, "new": not series}
 
 
 def cancel(con, download_id: int) -> bool:
@@ -86,10 +139,11 @@ def retry(con, download_id: int) -> bool:
     return cur.rowcount > 0
 
 
-def states(con, series_id: int) -> dict:
-    """{(source, ident, file): latest download row}"""
+def states(con, series_id: int | None = None) -> dict:
+    """{(source, ident, file): latest download row}, of one series or of all."""
+    where, args = ("WHERE series_id=?", (series_id,)) if series_id else ("", ())
     return {(r["source"], r["ident"], r["file"]): r
-            for r in con.execute("SELECT * FROM download WHERE series_id=? ORDER BY id", (series_id,))}
+            for r in con.execute(f"SELECT * FROM download {where} ORDER BY id", args)}
 
 
 def can_download(source: str) -> bool:
@@ -106,8 +160,14 @@ def best_offer(offers):
     return max((o for o in offers if can_download(o["source"])), key=rank, default=None)
 
 
+def _date(row) -> str:
+    """The day only matters without an issue number: that is how weeklies are told apart."""
+    day = day_of(row["title"]) if row["month"] and not row["issue"] else None
+    return " ".join(str(x) for x in (day, MONTH_NAMES[row["month"] or 0], row["year"]) if x)
+
+
 def label(row, series: str | None) -> str:
-    date = " ".join(str(x) for x in (MONTH_NAMES[row["month"] or 0], row["year"]) if x)
+    date = _date(row)
     num = (f"Vol. {row['volume']} " if row["volume"] else "") + (f"#{row['issue']}" if row["issue"] else "")
     if not series or not (num or row["month"]):
         return row["title"]
@@ -126,7 +186,7 @@ def quiet_until(now=None) -> str | None:
 
 def listing(con, limit=200) -> list[dict]:
     rows = con.execute("""
-        SELECT d.*, s.name AS series, i.id AS item_id, datetime(d.created_at, 'localtime') AS created_local,
+        SELECT d.*, COALESCE(s.name, d.name) AS series, i.id AS item_id, datetime(d.created_at, 'localtime') AS created_local,
                datetime(d.finished_at, 'localtime') AS finished_local
         FROM download d LEFT JOIN series s ON s.id=d.series_id
         LEFT JOIN item i ON i.relpath=d.relpath AND i.library_id=s.library_id
@@ -139,7 +199,7 @@ def overview(con) -> dict:
     """Same shape as the job kinds in jobs.overview()."""
     running = [{"name": label(r, r["series"]), "url": r["url"], "bytes_done": r["bytes_done"], "size": r["size"],
                 "seconds": r["seconds"]} for r in con.execute(
-        "SELECT d.*, s.name AS series, CAST(strftime('%s','now') - strftime('%s', d.started_at) AS INTEGER) AS seconds"
+        "SELECT d.*, COALESCE(s.name, d.name) AS series, CAST(strftime('%s','now') - strftime('%s', d.started_at) AS INTEGER) AS seconds"
         " FROM download d LEFT JOIN series s ON s.id=d.series_id WHERE d.status='running'")]
     counts = dict(con.execute("SELECT status, COUNT(*) FROM download WHERE status='queued'"
                               " OR finished_at > datetime('now', '-1 day') GROUP BY status").fetchall())
@@ -159,7 +219,7 @@ def clean_name(s: str) -> str:
 
 def file_name(series: str, row, remote: str) -> str:
     ext = remote.rsplit(".", 1)[-1].lower()
-    date = " ".join(str(x) for x in (MONTH_NAMES[row["month"] or 0], row["year"]) if x)
+    date = _date(row)
     if row["issue"] or row["month"]:
         num = re.match(r"(\d*)(.*)", row["issue"] or "")
         name = series + (f" Vol. {row['volume']}" if row["volume"] else "")
@@ -184,8 +244,18 @@ def year_between(items, row) -> int | None:
     return None
 
 
-def folder(con, series_id: int, year: int | None) -> str:
-    """Where the series keeps its regular issues of that year, relative to the library root."""
+def new_folder(root: str, name: str, language: str) -> str:
+    """The folder for a magazine without one. A folder that differs only in case is used as it is."""
+    top, name = f"! {language}", clean_name(name)
+    try:
+        there = os.listdir(os.path.join(root, top))
+    except FileNotFoundError:   # an unmounted disk leaves an empty folder: don't fill the container's own disk
+        raise Failed(f"library folder not found: {top}")
+    return f"{top}/" + next((d for d in there if d.lower() == name.lower()), name)
+
+
+def folder(con, series_id: int, year: int | None) -> str | None:
+    """Where the series keeps its regular issues of that year, relative to the library root. None if it has no folder."""
     dirs, same_year = Counter(), Counter()
     for r in con.execute("SELECT relpath, year FROM item WHERE series_id=? AND missing=0"
                          " AND COALESCE(kind, 'regular')='regular'", (series_id,)):
@@ -196,7 +266,7 @@ def folder(con, series_id: int, year: int | None) -> str:
         if year and r["year"] == year:
             same_year[tuple(parts)] += 1
     if not dirs:
-        raise Failed("the series has no folder in the library yet")
+        return None
     if same_year:
         return "/".join(same_year.most_common(1)[0][0])
     tops = Counter()
@@ -346,19 +416,25 @@ def register(con, lib, rel: str, row) -> int:
 
 def run(con, row) -> str:
     """Download and file one row; returns its path relative to the library root."""
-    series = con.execute("SELECT * FROM series WHERE id=?", (row["series_id"],)).fetchone()
-    if not series:
+    from .sources.find import target
+    # A new magazine is an ordinary series once its first issue is in.
+    series = con.execute("SELECT * FROM series WHERE id=?", (row["series_id"],)).fetchone() if row["series_id"] \
+        else row["name"] and target(con, row["name"], row["language"])
+    if not series and not row["name"]:
         raise Failed("the series is no longer in the library")
-    lib = con.execute("SELECT * FROM library WHERE id=?", (series["library_id"],)).fetchone()
-    base, region = sources.base_name(series["name"])
-    items = con.execute("SELECT issue, volume, year, month FROM item WHERE series_id=? AND missing=0"
-                        " AND COALESCE(kind, 'regular')='regular'", (series["id"],)).fetchall()
+    name, language = (series["name"], series["language"]) if series else (row["name"], row["language"])
+    lib = con.execute("SELECT * FROM library WHERE id=?", (series["library_id"],)).fetchone() if series else \
+        con.execute("SELECT * FROM library WHERE kind='magazines' ORDER BY id").fetchone()
+    base, region = sources.base_name(name)
+    items = con.execute("SELECT title, issue, volume, year, month FROM item WHERE series_id=? AND missing=0"
+                        " AND COALESCE(kind, 'regular')='regular'", (series["id"],)).fetchall() if series else []
     if sources._status(row, items, region, False) == "have":
         raise Failed("already in the library")
     row = dict(row, year=year_between(items, row))
-    where = folder(con, series["id"], row["year"])
-    # An unmounted disk leaves an empty folder: don't fill the container's own disk.
-    if not os.path.isdir(os.path.join(lib["root"], *where.split("/")[:2])):
+    where = series and folder(con, series["id"], row["year"])
+    if not where:
+        where = new_folder(lib["root"], name, language or "English")
+    elif not os.path.isdir(os.path.join(lib["root"], *where.split("/")[:2])):   # unmounted
         raise Failed(f"library folder not found: {where}")
     src = _source(row["source"])
     try:
@@ -369,7 +445,7 @@ def run(con, row) -> str:
     con.commit()
     part = part_dir() / f"{row['id']}.part"
     fetch(con, src, row, remote, part)
-    rel = f"{where}/{file_name(series['name'], row, remote['name'])}"
+    rel = f"{where}/{file_name(name, row, remote['name'])}"
     place(part, lib["root"], rel)
     con.execute("UPDATE download SET relpath=? WHERE id=?", (rel, row["id"]))
     con.commit()
@@ -380,7 +456,10 @@ def run(con, row) -> str:
     except OSError as e:
         print(f"couldn't write {LOG_NAME}: {e}", file=sys.stderr, flush=True)
     try:
-        register(con, lib, rel, row)
+        item_id = register(con, lib, rel, row)
+        con.execute("UPDATE download SET series_id=(SELECT series_id FROM item WHERE id=?) WHERE id=?",
+                    (item_id, row["id"]))
+        con.commit()
     except sqlite3.OperationalError as e:   # the file is in place: the hourly scan adds it
         print(f"not indexed yet ({e}): {rel}", file=sys.stderr, flush=True)
     return rel

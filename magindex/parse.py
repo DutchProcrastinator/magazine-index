@@ -24,10 +24,13 @@ MONTHS = {
 MONTH_ALT = "|".join(sorted(MONTHS, key=len, reverse=True))
 MONTH_RE = re.compile(r"\b(" + MONTH_ALT + r")\b", re.I)
 YEAR_RE = re.compile(r"\b(19[6-9]\d|20[0-4]\d)\b")
+# Between brackets a year can also be an older one; elsewhere 1942 may be anything.
+OLD_YEAR_RE = re.compile(r"\b(1[89]\d\d|20[0-4]\d)\b")
+OLD_DATE_RE = re.compile(r"\b(?:" + MONTH_ALT + r")\b\.?,?\s+(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?(1[89]\d\d)\b", re.I)
 SHORT_YEAR_RE = re.compile(r"['’‘`](\d\d)\b")
 ISSUE_RE = re.compile(r"(?:\bIssue|\bIss\.|\bNo\.?|\bNumber|#)\s*0*(\d+[A-Za-z]?)\b", re.I)
 # "XBox Nation 08 (June 2003)": a bare number right before the date group
-BARE_ISSUE_RE = re.compile(r"\s0*(\d{1,4})\s*\((?=[^()]*\b(?:19|20)\d\d\b)")
+BARE_ISSUE_RE = re.compile(r"\s0*(\d{1,4})\s*\((?=[^()]*\b(?:18|19|20)\d\d\b)")
 # "PC Gamer 2008-05"
 YM_RE = re.compile(r"\b((?:19|20)\d\d)[-_.](0[1-9]|1[0-2])\b")
 # last resort: any standalone 1-4 digit number ("cgw 167", "Retro Gamer 272", "EDGE-077-AUT-1999", "№44")
@@ -70,10 +73,10 @@ def title_from_filename(stem: str) -> str:
 
 def parse_date(text: str):
     """Find (year, month, label) in a filename stem. Prefers the last (...) group with a year."""
-    groups = [g for g in re.findall(r"\(([^()]*)\)", text) if YEAR_RE.search(g)]
+    groups = [g for g in re.findall(r"\(([^()]*)\)", text) if OLD_YEAR_RE.search(g)]
     label = groups[-1].strip() if groups else None
     hay = label or text
-    years = YEAR_RE.findall(hay)
+    years = (OLD_YEAR_RE if label else YEAR_RE).findall(hay) or OLD_DATE_RE.findall(hay)
     year = int(years[0]) if years else None
     if year is None:
         # "PCZONE - 052 (July '97)": month plus a two-digit year with an apostrophe
@@ -91,6 +94,22 @@ def parse_date(text: str):
         mm = re.search(r"(?:\b(" + MONTH_ALT + r")\b[\s,-]*)?\b" + str(year) + r"\b", text, re.I)
         label = mm.group(0).strip() if mm else str(year)
     return year, month, label
+
+
+_Y = r"((?:18|19|20)\d\d)"
+_DAYS = [re.compile(p, re.I) for p in (
+    rf"(?<!\d){_Y}(?P<sep>[-_. ]?)(?P<m>0[1-9]|1[0-2])(?P=sep)(?P<d>0[1-9]|[12]\d|3[01])(?!\d)",
+    rf"\b(?P<m>{MONTH_ALT})\b\.?\s*(?P<d>[12]?\d|3[01])(?:st|nd|rd|th)?\s*,?\s+{_Y}\b",
+    rf"(?<!\d)(?P<d>[12]?\d|3[01])(?:st|nd|rd|th)?\s+(?P<m>{MONTH_ALT})\b\.?,?\s+{_Y}\b")]
+
+
+def day_of(text: str | None, sure: bool = False) -> int | None:
+    """Day of the month in a title with a full date ("1960-01-04", "January 4, 1960", "4 Jan 1960"): weeklies need it.
+    `sure` leaves out the last form, because "PC Zone 10 January 1994" is number 10."""
+    for rx in _DAYS[:2] if sure else _DAYS:
+        if m := rx.search(text or ""):
+            return int(m["d"]) or None
+    return None
 
 
 def parse_path(relpath: str) -> Parsed:
@@ -132,8 +151,11 @@ def parse_path(relpath: str) -> Parsed:
     if issue is None and vn and volume is None:
         volume, issue = int(vn.group(1)), vn.group(2)
     if issue is None and not ym:
+        day = str(day_of(stem, sure=True))   # "January 4, 1960" is not number 4
         for n in LOOSE_NUM_RE.findall(stem):
-            if not (len(n) == 4 and YEAR_RE.fullmatch(n)) and not (vol_m and n == vol_m.group(1)):
+            if n == day:
+                continue
+            if not (len(n) == 4 and (YEAR_RE.fullmatch(n) or n == str(year))) and not (vol_m and n == vol_m.group(1)):
                 issue = n
                 break
     if year is None:

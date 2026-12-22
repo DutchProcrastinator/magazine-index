@@ -314,6 +314,16 @@ class Site:
         return Offer(r["ident"], "", r["title"], self.url(r["ident"]), None, r["issue"], r["volume"], r["year"],
                      r["month"], region_of(r["title"]))
 
+    def offer_of(self, ident: str) -> Offer:
+        con = connect()
+        try:
+            r = con.execute("SELECT * FROM web_offer WHERE source=? AND ident=?", (self.NAME, ident)).fetchone()
+        finally:
+            con.close()
+        if not r:
+            raise LookupError(f"no longer listed at {self.NAME}")
+        return self._offer(r)
+
     def search(self, name: str, language: str | None) -> list[Offer]:
         con = connect()
         try:

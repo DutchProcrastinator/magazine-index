@@ -502,14 +502,37 @@ def available(request: Request, series_id: int):
 async def available_download(request: Request, series_id: int):
     """Queue the chosen offers: `one` (a Download button) or else every checked `pick`."""
     form = await request.form()
+    download.enqueue(con(), series_id, _picks(form.getlist("one") or form.getlist("pick")))
+    return back(request, f"/available/{series_id}")
+
+
+def _picks(values) -> list:
+    """Offers from a form: JSON lists [source, ident, file]."""
     try:
-        picks = [json.loads(v) for v in form.getlist("one") or form.getlist("pick")]
+        picks = [json.loads(v) for v in values]
         if not all(isinstance(p, list) and len(p) == 3 and all(isinstance(x, str) for x in p) for p in picks):
             raise ValueError
     except ValueError:
         raise HTTPException(400, "bad selection")
-    download.enqueue(con(), series_id, picks)
-    return back(request, f"/available/{series_id}")
+    return picks
+
+
+def pick_context() -> dict:
+    """What the pages with outside offers need to let the user download them (_pick_bar.html, _offer_card.html)."""
+    return {"is_set": source_search.is_set, "can_download": download.can_download, "downloads": download.states(con()),
+            "series_names": source_search.series_names(con()), "LANGS": download.LANGUAGES}
+
+
+@app.post("/downloads")
+async def downloads_add(request: Request):
+    """Queue the picked offers under a series or a new magazine: {'queued', 'skipped', 'name', 'new'}."""
+    form = await request.form()
+    picks = _picks(form.getlist("pick"))
+    try:   # may ask archive.org about an item, so not on the event loop
+        return await anyio.to_thread.run_sync(lambda: download.enqueue_offers(
+            con(), picks, str(form.get("name") or ""), str(form.get("language") or "")))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.post("/downloads/{download_id}/cancel")
@@ -537,7 +560,7 @@ def find_page(request: Request, q: str = "", source: str = "", language: str = "
             error = str(e)
     return render(request, "find.html", fq=q, source=source, language=language, year=year, hide=hide, live=live, res=res,
                   error=error, SOURCES=source_search.enabled(con()), LANGUAGES=source_search.LANGUAGES,
-                  is_set=source_search.is_set)
+                  **pick_context())
 
 
 @app.get("/find/set/{ident}")
@@ -550,8 +573,10 @@ def find_set(request: Request, ident: str):
     try:
         res, error = source_search.list_set(con(), ident), None
     except Exception as e:
-        res, error = {"title": ident, "rows": []}, str(e) or type(e).__name__
-    return render(request, "find_set.html", ident=ident, error=error, **res)
+        res, error = {"title": ident, "rows": [], "series": [], "name": ident}, str(e) or type(e).__name__
+    languages = source_search.archive_hit(ident).languages if res["rows"] else []
+    return render(request, "find_set.html", ident=ident, error=error, **res, **pick_context(),
+                  file_as=source_search.file_as(res["name"], res["series"], languages))
 
 
 @app.get("/browse")
@@ -580,7 +605,8 @@ def browse_title(request: Request, key: str, year: str = "", page: int = 1):
     if not res:
         raise HTTPException(404, "not listed at the sources that are switched on")
     rows, series = source_search.check(con(), res.pop("hits"))
-    return render(request, "browse_title.html", rows=rows, series=series, is_set=source_search.is_set, **res)
+    return render(request, "browse_title.html", rows=rows, series=series, **res, **pick_context(),
+                  file_as=source_search.file_as(res["mag"]["name"], series, [res["mag"]["language"]]))
 
 
 @app.get("/review")

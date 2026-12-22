@@ -250,11 +250,11 @@ def find(words, years=None, language: str = "", limit: int = archive_org.FIND_RO
     return [archive_org.hit_from(_doc(r)) for r in rows], total
 
 
-def title_of(ident: str) -> str | None:
+def doc_of(ident: str) -> dict | None:
     con = connect()
     try:
-        r = con.execute("SELECT title FROM offer WHERE ident=?", (ident,)).fetchone()
-        return r and r[0]
+        r = con.execute("SELECT * FROM offer WHERE ident=?", (ident,)).fetchone()
+        return r and _doc(r)
     finally:
         con.close()
 

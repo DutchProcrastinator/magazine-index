@@ -130,6 +130,10 @@ def test_pages(con, listed, monkeypatch):  # noqa: F811
     page = c.get("/browse/title/edge").text
     assert "Edge 043" in page and "in library" in page
     assert c.get("/browse/title/nothing").status_code == 404
+    assert page.count('name="pick"') == 2 and 'value="EDGE"' in page   # #43 and #44; #42 is in the library, #45 not downloadable
+    r = c.post("/downloads", data={"pick": '["archive.org","e1",""]', "name": "EDGE", "language": "English"})
+    assert r.json()["queued"] == 1 and "download queued" in c.get("/find?q=edge").text
+    assert c.post("/downloads", data={"pick": "x", "name": "EDGE", "language": "English"}).status_code == 400
     c.post("/settings/sources", data={"on": ["archive.org"]})
     assert "retromags.com" not in c.get("/browse/title/edge").text
     c.post("/settings/sources", data={})

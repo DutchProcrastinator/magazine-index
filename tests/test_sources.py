@@ -61,3 +61,18 @@ def test_region_siblings(con):  # noqa: F811
     c = sources.compare(con, us)
     assert [label for label, _ in c["missing"]] == ["#5"]
     assert [o["title"] for o in c["unsure"]] == ["PC Gamer Issue 7"]
+
+
+def test_status_of_weeklies_and_yearly_numbers():
+    def row(title, issue=None, volume=None, year=None, month=None):
+        return dict(title=title, issue=issue, volume=volume, year=year, month=month, region=None)
+
+    def status(offer, *items):
+        return sources._status(offer, items, None, False)
+    jan4, jan11 = (row(f"Radio Week (January {d}, 1930)", year=1930, month=1) for d in (4, 11))
+    assert (status(jan11, jan4), status(jan4, jan4)) == ("missing", "have")
+    assert status(row("Radio Week January 1930", year=1930, month=1), jan4) == "have"
+    n1, n2 = row("x", "2101", None, 1984, 5), row("y", "2102", None, 1984, 5)
+    assert (status(n2, n1), status(row("z", "5", None, 1984, 5), n1)) == ("missing", "have")
+    assert status(row("Kijk 2010 9", "9", None, 2010), row("k", "9", None, 2009)) == "unsure"
+    assert status(row("Edge 90", "90", None, 2001), row("e", "90", None, 2000)) == "have"

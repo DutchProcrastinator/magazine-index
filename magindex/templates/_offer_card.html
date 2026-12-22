@@ -1,8 +1,15 @@
-{# An issue at an outside source: h (find.Hit), o (its offer), status, is_set #}
+{# An issue at an outside source: h (find.Hit), o (its offer), status, and pick_context() #}
 {% set LABELS = {"have": "in library", "missing": "not in library", "unsure": "maybe in library"} %}
-    <a class="card{% if status == 'have' %} read{% endif %}" {% if h.source == 'archive.org' and is_set(o) %}href="/find/set/{{ o.ident|urlencode }}"{% else %}href="{{ o.url }}" target="_blank" rel="noopener noreferrer"{% endif %} title="{{ o.title }}">
+{% set STATES = {"queued": "download queued", "running": "downloading", "done": "downloaded", "error": "download failed"} %}
+{% set set_page = h.source == 'archive.org' and is_set(o) %}
+{% set d = downloads.get((h.source, o.ident, o.file)) %}
+  <div class="offer">
+    <a class="card{% if status == 'have' %} read{% endif %}" {% if set_page %}href="/find/set/{{ o.ident|urlencode }}"{% else %}href="{{ o.url }}" target="_blank" rel="noopener noreferrer"{% endif %} title="{{ o.title }}">
       <img loading="lazy" src="{% if h.thumb and not (mag is defined and mag.genre == 'Adult') %}{{ h.thumb }}{% else %}/static/nocover.svg{% endif %}" referrerpolicy="no-referrer" alt="">
       <span class="t">{{ o.title }}</span>
       <span class="s">{{ [month_name(o.month) if o.year else '', o.year or '']|select|join(' ') or 'no date' }}{% if o.size %} · {{ o.size|size }}{% endif %}</span>
       <span class="s">{{ h.source }}{% if status in LABELS %} · {{ LABELS[status] }}{% endif %}{% if not h.languages %} · language unknown{% endif %}</span>
+      <span class="s state{% if d and d.status == 'error' %} st-error{% endif %}">{% if d and d.status in STATES %}{{ STATES[d.status] }}{% elif set_page %}open to see the files{% endif %}</span>
     </a>
+    {% if not set_page and status != 'have' and can_download(h.source) and not (d and d.status in ('queued', 'running', 'done')) %}<input type="checkbox" name="pick" value="{{ [h.source, o.ident, o.file]|tojson|forceescape }}" data-size="{{ o.size or 0 }}"{% if status == 'unsure' %} data-unsure{% endif %} title="Select for download" aria-label="Select {{ o.title }}">{% endif %}
+  </div>

@@ -9,7 +9,7 @@ import time
 from dataclasses import asdict, dataclass
 
 from ..parse import MONTH_ALT
-from . import BUNDLE_RE, Offer, _squash, _status, archive_org, base_name, index, parse_offer, region_of, title_rest
+from . import BUNDLE_RE, OTHER_REGION_RE, Offer, _squash, _status, archive_org, base_name, index, name_key, parse_offer, region_of, title_rest
 
 LANGUAGES = {"": "English + Dutch", "English": "English", "Dutch": "Dutch", "any": "Any language"}
 CACHE_SECONDS = 900
@@ -119,12 +119,15 @@ class _Library:
                 " (SELECT 1 FROM item WHERE series_id=series.id AND missing=0)"):
             base, region = base_name(s["name"])
             self.bases.setdefault(base, []).append((s, region))
+        self.keys = {k: b for b in self.bases if (k := name_key(b))}
         self.prefixes = sorted(((re.sub(r"^the ", "", _squash(b).lower()), b) for b in self.bases),
                                key=lambda p: -len(p[0]))
 
     def match(self, title: str) -> str | None:
         t = re.sub(r"^the ", "", _squash(title).lower())
-        return next((b for p, b in self.prefixes if t.startswith(p) and title_rest(title, b) is not None), None)
+        found = next((b for p, b in self.prefixes if t.startswith(p) and title_rest(title, b) is not None), None)
+        # Written differently: "PC World" for PCWorld, "Tips Tricks" for Tips & Tricks.
+        return found or (self.keys.get(name_key(magazine_name(title))) if not OTHER_REGION_RE.search(title) else None)
 
     def status(self, base: str, offer: Offer) -> str:
         series, o, found = self.bases[base], asdict(offer), set()

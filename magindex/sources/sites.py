@@ -17,7 +17,7 @@ WRH_DEPTH = 2           # home page > magazine > decade
 # Books, catalogs, ratings and the like; INTERNATIONAL holds magazines in other languages.
 WRH_SKIP_RE = re.compile(r"bookshelf|catalog|INTERNATIONAL/|ratings|annuals?\b|yearbook|directory|directories|schematic"
                          r"|patents|manuals|callbook|logs-lists|station-albums", re.I)
-WRH_PERIOD_RE = re.compile(r"(?:\d0'?s|(?:18|19|20)\d\d(?:[-_ ].*)?|(?:18|19|20)?\d0s?[-_ ].*|issues?|pdf)", re.I)
+WRH_PERIOD_RE = re.compile(r"(?:(?:18|19|20)?\d0'?s|(?:18|19|20)\d\d(?:[-_ ].*)?|(?:18|19|20)?\d0s?[-_ ].*|issues?|pdf)", re.I)
 WRH_MIXED_RE = re.compile(r"assorted|misc|other|magazines|archive-all|^UK$|^hd2$", re.I)
 
 
@@ -150,6 +150,8 @@ def rm_entry(path: str) -> Entry | None:
         return None
     r = read(text)
     name = pretty(text[:r.start])
+    if r.issue is None and (n := re.fullmatch(r"(.*\D) (\d{2,4})", name)):   # 'cd rom today 006 may 1994'
+        name, r.issue = n[1], str(int(n[2]))
     return Entry(path, " ".join(w.upper() if len(w) < 4 and w not in ("the", "of", "and", "for", "fun", "pro", "one", "in")
                                 else w.capitalize() for w in name.split()), r, None)
 

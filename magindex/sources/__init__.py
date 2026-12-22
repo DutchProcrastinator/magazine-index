@@ -66,6 +66,11 @@ def title_rest(title: str, name: str) -> str | None:
     return rest if FOLLOW_RE.match(rest) else None
 
 
+def name_key(name: str) -> str:
+    """'The PC World Magazine' and 'PCWorld' are the same magazine, and so are 'Tips & Tricks' and 'Tips Tricks'."""
+    return re.sub(r"[\W_]+", "", re.sub(r"^the | magazine$", "", name.strip().lower()))
+
+
 def region_of(title: str) -> str | None:
     m = REGION_RE.search(_squash(title))
     return REGIONS[m.group(1).lower()] if m else None

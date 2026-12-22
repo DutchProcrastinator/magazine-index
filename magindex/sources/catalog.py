@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 
 from .. import db
 from ..parse import MONTH_ALT, MONTH_NAMES, MONTHS
-from . import Offer, index, title_rest
+from . import Offer, index, name_key, region_of, title_rest
 
 AGENT = "Mozilla/5.0 (compatible; library-catalog/1.0)"
 MAX_PAGE = 20 * 2**20
@@ -129,11 +129,6 @@ def read(text: str) -> Read:
 
 def pretty(s: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[_\-]+", " ", s)).strip(" .,(")
-
-
-def name_key(name: str) -> str:
-    """'The PC World Magazine' and 'PCWorld' are the same magazine."""
-    return re.sub(r"[\W_]+", "", re.sub(r"^the | magazine$", "", name.strip().lower()))
 
 
 @dataclass
@@ -316,7 +311,7 @@ class Site:
 
     def _offer(self, r) -> Offer:
         return Offer(r["ident"], "", r["title"], self.url(r["ident"]), None, r["issue"], r["volume"], r["year"],
-                     r["month"], None)
+                     r["month"], region_of(r["title"]))
 
     def search(self, name: str, language: str | None) -> list[Offer]:
         con = connect()

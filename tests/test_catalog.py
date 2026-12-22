@@ -37,6 +37,7 @@ def test_robots():
     ("UK/Personal-Computer-World/80s/PCW-1982-07-S-OCR.pdf", "Personal Computer World"),
     ("Archive-Electronics-Illustrated/Electronics-Illustrated-1960-01.pdf", "Electronics Illustrated"),
     ("Archive-All-Audio/Sound-on-Sound-UK/1995/Sound-on-Sound-1995-06.pdf", "Sound on Sound"),
+    ("Archive-All-Music/Billboard/1900s/BB-1905-04-01.pdf", "Billboard"),
     ("Archive-Early-Radio-Assorted/Wireless-Review-1935-04-S-OCR.pdf", "Wireless Review"),
 ])
 def test_wrh_name(path, name):
@@ -129,3 +130,19 @@ def test_look_only(con, site):  # noqa: F811
     assert download.enqueue(con, 1, pick) == 1
     with pytest.raises(LookupError):
         site.pick_file("private/x.pdf", "", "EDGE", "43", None, 1997, 3)
+
+
+def test_find_knows_other_spelling(con, site):  # noqa: F811
+    s = con.execute("INSERT INTO series (library_id, name, language) VALUES (1, 'Tips & Tricks', 'English')").lastrowid
+    con.execute("INSERT INTO item (library_id, series_id, relpath, title, issue, size, mtime, phash)"
+                " VALUES (1, ?, 'tt5', 'x', '5', 1, 1, 'h')", (s,))
+    con.commit()
+    site.crawl = entries("Tips Tricks Issue 5 (June 1995)", "Tips Tricks Issue 6 (July 1995)")
+    site.refresh()
+    r = find.find(con, "tips tricks", source="example.org")
+    assert [(g["name"], [st for _, st in g["rows"]]) for g in r["groups"]] == [("Tips & Tricks", ["have", "missing"])]
+
+
+def test_number_stuck_to_the_name():
+    e = sites.rm_entry("files/file/1-cd-rom-today-006-june-1994/")
+    assert (e.name, e.read.issue) == ("CD ROM Today", "6")

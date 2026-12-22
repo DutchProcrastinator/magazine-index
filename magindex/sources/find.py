@@ -67,10 +67,6 @@ def magazine_name(title: str) -> str:
     return re.sub(r"\s+", " ", name) or t
 
 
-def _key(name: str) -> str:
-    return re.sub(r"^the | magazine$", "", _squash(name).lower())
-
-
 def _search(source: str, words, years):
     if source != archive_org.NAME:   # searched locally, nothing to save
         return SOURCES[source].find(words, years)
@@ -182,11 +178,11 @@ def find(con, q: str, source: str = "", language: str = "", years=None, hide_hav
         if hide_have and status == "have":
             continue
         name = base or magazine_name(o.title)
-        g = groups.setdefault((bool(base), _key(name)), {
+        g = groups.setdefault((bool(base), name_key(name)), {
             "name": name, "series": [s for s, _ in lib.bases[base]] if base else [], "rows": []})
         g["rows"].append((h, status))
-    exact = _key(" ".join(words))
-    out = sorted(groups.values(), key=lambda g: (_key(g["name"]) != exact, -len(g["rows"]), g["name"].lower()))
+    exact = name_key(" ".join(words))
+    out = sorted(groups.values(), key=lambda g: (name_key(g["name"]) != exact, -len(g["rows"]), g["name"].lower()))
     for g in out:
         g["rows"].sort(key=lambda r: _order(r[0]))
         ys = [h.offer.year for h, _ in g["rows"] if h.offer.year]

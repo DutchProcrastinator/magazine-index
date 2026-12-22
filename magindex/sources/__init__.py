@@ -67,8 +67,8 @@ def title_rest(title: str, name: str) -> str | None:
 
 
 def name_key(name: str) -> str:
-    """'The PC World Magazine' and 'PCWorld' are the same magazine, and so are 'Tips & Tricks' and 'Tips Tricks'."""
-    return re.sub(r"[\W_]+", "", re.sub(r"^the | magazine$", "", name.strip().lower()))
+    """'The PC World Magazine' and 'PCWorld' are the same magazine, and so are 'Tips & Tricks', 'Tips and Tricks' and 'Tips Tricks'."""
+    return re.sub(r"[\W_]+", "", re.sub(r"^the | magazine$|\band\b", "", name.strip().lower()))
 
 
 def region_of(title: str) -> str | None:

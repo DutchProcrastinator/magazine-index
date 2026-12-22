@@ -143,6 +143,11 @@ def test_find_knows_other_spelling(con, site):  # noqa: F811
     assert [(g["name"], [st for _, st in g["rows"]]) for g in r["groups"]] == [("Tips & Tricks", ["have", "missing"])]
 
 
+def test_name_key():
+    assert len({sources.name_key(n) for n in ("Tips & Tricks", "Tips and Tricks Magazine", "The Tips Tricks")}) == 1
+    assert sources.name_key("Android World") == "androidworld"
+
+
 def test_number_stuck_to_the_name():
     e = sites.rm_entry("files/file/1-cd-rom-today-006-june-1994/")
     assert (e.name, e.read.issue) == ("CD ROM Today", "6")

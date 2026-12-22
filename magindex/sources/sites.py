@@ -258,6 +258,19 @@ def um_name(title: str) -> str:
     return re.sub(r"\s+Magazine$|\s+\((?:AJ|ID)\)$", "", name, flags=re.I)
 
 
+# Magazines that changed their name, on one page of the site: file prefix, first month, name from then on.
+UM_RENAMED = (("AA/AA-", 0, "Arts & Architecture"), ("PA/PA-", 0, "Progressive Architecture"),
+              ("PA/PANR-", 0, "Progressive Architecture News Report"), ("AJ/AIARAD-", 0, "AIA Research & Design"),
+              ("AJ/A-", 0, "Architecture (AIA)"), ("AJ/A-", 200610, "Architect (AIA)"))
+
+
+def um_renamed(path: str, name: str, r: Read) -> str:
+    for prefix, since, new in UM_RENAMED:
+        if path.startswith(prefix) and (r.year or 0) * 100 + (r.month or 0) >= since:
+            name = new
+    return name
+
+
 def crawl_um(site):
     pages = dict.fromkeys(p for h, _ in site.get("library.htm").links()
                           if (p := site.path_of(h, "library.htm")) and re.fullmatch(r"index-\w+\.htm", p))
@@ -275,7 +288,8 @@ def crawl_um(site):
         for href, text in page.links():
             p = site.path_of(href, path)
             if p and FILE_RE.search(p):
-                yield Entry(p, name, um_read(_stem(p), text))
+                r = um_read(_stem(p), text)
+                yield Entry(p, um_renamed(p, name, r), r)
 
 
 # ---------- luminist.org: science fiction, pulps, counterculture ----------
@@ -499,13 +513,16 @@ def crawl_ms(site):
         text = site.get("uitgaven", f"page={n}").text
         for row in text.split('class="views-row"')[1:]:
             pdf = [h for h in re.findall(r'href="([^"]+\.pdf)"', row, re.I)
-                   if not re.search(r"inhoudsopga|register|bijlage", h, re.I)]
+                   if not re.search(r"inhoudsopga|register|bijlage|/\d{4}-\d{4}-\d\d-\d{4}\.pdf$", h, re.I)]     # the last: registers too
             date = re.search(r'datetime="(\d{4})-(\d\d)-(\d\d)', row)
             num = re.search(r"Nummer:\s*(\d+)", row)
             if pdf and date and (p := site.path_of(html.unescape(pdf[-1]))):
                 year, month = int(date[1]), int(date[2])
                 if month == 1 and year > 1900 and num and 1 < int(num[1]) <= 12:    # only the year is right there
                     month = int(num[1])
+                file = re.search(r"(\d{4})-0?(\d+)\.pdf$", p)
+                if file and num and file.groups() == (date[1], num[1]) and 1884 < year != 1945 and int(num[1]) <= 12:
+                    month = int(num[1])         # number = month, except in 1945, which started in October
                 yield Entry(p, "Militaire Spectator", Read(num and num[1], None, year, month), "Dutch")
         if 'rel="next"' not in text:
             return

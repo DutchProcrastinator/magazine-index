@@ -230,3 +230,25 @@ def test_gliding_australia():
                     ("GA-77a", "GA53", "GlidingAustralia-Issue-s-5", "GlidingAustralia_issue-8-", "GFA-Training-Guide"))
     assert [e[1] for e in crawl("glidingaustralia.org", {"past-issues": links})] == [
         f"Gliding Australia Issue {n}" for n in (77, 53, 5, 8)]
+
+
+@pytest.mark.parametrize("path,ym,want", [
+    ("PA/PP-1930-02.pdf", (1930, 2), "Old"),
+    ("PA/PA-1945-01.pdf", (1945, 1), "Progressive Architecture"),
+    ("PA/PANR-1960-02.pdf", (1960, 2), "Progressive Architecture News Report"),
+    ("AA/CAA-1937-07.pdf", (1937, 7), "Old"),
+    ("AA/AA-1950-07.pdf", (1950, 7), "Arts & Architecture"),
+    ("AJ/AJ-1945-09.pdf", (1945, 9), "Old"),
+    ("AJ/A-1990-09.pdf", (1990, 9), "Architecture (AIA)"),
+    ("AJ/A-2010-09.pdf", (2010, 9), "Architect (AIA)"),
+])
+def test_usmodernist_renamed(path, ym, want):
+    assert sites.um_renamed(path, "Old", sites.Read(None, None, *ym)) == want
+
+
+def test_militaire_spectator_file_name_beats_wrong_month():
+    row = '<div class="views-row"><time datetime="{d}T12:00:00Z">x</time> Nummer: {n} <a href="/f/{f}">x</a></div>'
+    page = row.format(d="1940-12-01", n=6, f="MS 1940-06.pdf") + row.format(d="1945-10-01", n=1, f="MS 1945-01.pdf") \
+        + row.format(d="1970-12-01", n=13, f="1970-0000-01-0002.PDF")
+    assert [e[1] for e in crawl("militairespectator.nl", {"uitgaven?page=0": page})] == [
+        "Militaire Spectator Issue 6 (June 1940)", "Militaire Spectator Issue 1 (October 1945)"]

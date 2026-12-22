@@ -28,6 +28,7 @@ from . import Offer, index, name_key, region_of, title_rest
 AGENT = "Mozilla/5.0 (compatible; library-catalog/1.0)"
 MAX_PAGE = 20 * 2**20
 MAX_PAUSE = 30.0
+PROGRESS_SECONDS = 300
 SHRINK = 0.6            # a listing that lost more than 40% is probably a broken read: keep the old one
 FIND_ROWS = 2000
 FILE_RE = re.compile(r"\.(?:pdf|cbz|cbr|cb7)$", re.I)
@@ -205,6 +206,7 @@ class Site:
     genre: str | None = None     # for the browser (browse.GENRES), when archive.org doesn't know the magazine
     note: str = ""
     _robots: Robots | None = field(default=None, repr=False)
+    _pages: int = field(default=0, repr=False)
 
     # --- requests
 
@@ -274,14 +276,19 @@ class Site:
         def load():
             with self._open(self.url(path) + (f"?{query}" if query else "")) as r:
                 return r.read(MAX_PAGE).decode("utf-8", "replace")
-        return Page(path, self._retry(load))
+        page = Page(path, self._retry(load))
+        self._pages += 1
+        return page
 
     # --- the listing
 
     def refresh(self) -> int:
         """Read the site's listing and replace the stored one."""
-        found = {}
+        found, shown = {}, time.monotonic()
         for e in self.crawl(self):
+            if time.monotonic() - shown > PROGRESS_SECONDS:   # a big site takes hours
+                shown = time.monotonic()
+                print(f"{self.NAME}: {self._pages} pages read, {len(found)} issues so far", flush=True)
             if e.usable and self.robots.allows("/" + e.ident):
                 found.setdefault(e.ident, e)
         con = connect()

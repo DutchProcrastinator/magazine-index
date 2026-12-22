@@ -30,7 +30,7 @@
 - [x] Cover vision worker (`magazine-vision` on 192.168.0.42, codex) + `/review` for conflicts; started 2026-12-19
 - [ ] Check the cover run: `/review` conflicts, quality of filled years (PU, CGW); tune prompt/filter if needed
 - [x] Fill series details from Wikipedia for the main series (15+ issues: 34 filled, `scripts/wiki_fill.py` + `scripts/wiki_map.tsv`, empty fields only; 18 without a match, e.g. EGM2, Next Level, PSExtreme)
-- [ ] Check the pre-filled genres and Wikipedia details for smaller series; 7 series without genre (filter chip "none")
+- [ ] Check the pre-filled genres and Wikipedia details for smaller series; 1 series without genre (Grey Matters)
 - [x] Metadata pass 2026-12-20: PU years from jaargang, CGW #1–268 dates, PC Gamer UK/USA issue numbers, PC Zone/SCROLL/NP/NMS dates, auto type (special/annual/supplement) from names
 - [ ] Power Unlimited months for jaargang 1 and 29–32 (10 or fewer issues, no month known); 44 PU month conflicts left in `/review`
 - [x] `PC Gamer UK/2011/PC Gamer 2011-03.pdf` was a partial copy (41 pages) of US #211 (Future US imprint): moved to `PC Gamer USA/2011/... (partial).pdf`
@@ -54,7 +54,8 @@
 - [x] Favicon for the web app
 - [x] Dedupe 2026-12-20: 863 byte-identical copies and 184 worse scans deleted (`scripts/dedupe_*.py`, logged in sort-deletes.tsv)
 - [ ] 13 duplicate issues left where the better scan has fewer pages (GamePro 40/53/75, Ultra Game Players 89/90/100, CGW 232/233, PC Zone 41/65, inCite 9, Electronic Fun 1, EDGE 66): pick by hand
-- [ ] Same-number items that are really different magazines: Game Players (Nintendo Guide / PC Entertainment / Sega Guide), PLAY UK vs US, Video Games vs Video Games Player, Dreamcast Magazine vs Dreamcast Monthly, PlayStation Plus vs Pro: split into their own series
+- [x] Same-number items that are really different magazines (2026-12-22, `scripts/split_series.py`, 66 files moved): Game Players Nintendo Guide / PC Entertainment / Sega Guide, Dreamcast Monthly, Play (UK), PlayStation Plus, PlayStation Solutions and Video Games Player have their own folder and series
+- [ ] `Video Games/VideoGame Issue 01 (March 1991).cbr` is a Brazilian magazine in Portuguese (only English and Dutch are kept): user decides whether it goes
 - [x] EDGE 066 cbz moved to `EDGE/1998` as Christmas 1998 (still a duplicate of the 1998 PDF, see the 13 duplicates)
 - [x] Scheduled incremental scan: `magazine-scan.timer` on LXC 305, hourly (was daily 13:00) (scan + thumbs for new items, ~2 s when nothing changed); a scan that would flag >200 items and >20% of a library missing flags nothing (empty mount guard)
 - [x] Arrow keys to browse magazines: previous/next issue on the issue page and across issue boundaries in the reader, arrow-key navigation in cover grids
@@ -72,8 +73,8 @@
 - [x] Local index of archive.org's magazine collection behind `/find`, nightly update (2026-12-22)
 - [x] Sources can be switched on/off in the settings (2026-12-22)
 - [x] Browser over the stored listings (`/browse`): genre → magazine → issues (2026-12-22)
-- [ ] Download from `/find` and `/browse`: results go to the same download queue as `/available`; a title not in the library yet gets a new `! English/<Title>/` or `! Dutch/<Title>/` folder and series (`source_item.series_id` is NOT NULL, so the queue can't depend on it). Whole-year sets need their files listed first (`archive_org.files`)
-- [ ] The prompts in `worker/cover_vision.py` and `worker/summarize.py` say "video game and computer magazine": make them neutral, and add non-game genres to `db.GENRES`
+- [x] Download from `/find`, item sets and `/browse` (2026-12-22): same queue as `/available`; a title not in the library yet gets its own folder and series
+- [x] Neutral prompts in `worker/cover_vision.py` and `worker/summarize.py`, genres for other subjects in `db.GENRES` (2026-12-22; prompts not tried on a model yet, codex is out until 2027-01-13)
 - [x] More sources (2026-12-22): World Radio History, VintageApple, Bitsavers, Pix's Origin Adventures (PC Zone, PC Review), MSX Computer Magazine (Dutch), RetroMags (look only)
 - [ ] Possible further sources: vtda.org/pubs (open folders, but robots.txt asks 60 s between requests), Amiga Magazine Rack (page images only). Not possible: see DECISIONS.md
 

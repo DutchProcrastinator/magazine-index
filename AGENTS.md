@@ -37,7 +37,8 @@ Organise and search a personal magazine library (CBZ/CBR/PDF). Mostly PC/video g
 - Live job status: `jobs.overview()` → `/api/jobs/status` → `static/jobstatus.js`.
 - Books libraries (`library.kind='books'`) use the folder view (`_folder_view`, `folder.html`); magazines use series → years.
 - OPDS 1.2 + PSE: `magindex/opds.py` at `/opds`; originals at `/file/{id}`.
-- Outside sources: `magindex/sources/` (one module per site, `archive_org.py`) → `source_item`; `sources.compare()` works out live what the library lacks (`/gaps`, `/available/{series_id}`). It never downloads. Weekly `magazine-sources.timer`; by hand: `python -m magindex.sources --series ID`. One request per second, never in parallel.
+- Outside sources: `magindex/sources/` (one module per site, `archive_org.py`) → `source_item`; `sources.compare()` works out live what the library lacks (`/gaps`, `/available/{series_id}`). It never downloads. Weekly `magazine-sources.timer`; by hand: `python -m magindex.sources --series ID`. One request per second, never in parallel (file lock `archive_org.lock` in the data dir, shared by the app and the weekly check).
+- Search at other sites: `/find` → `magindex/sources/find.py`, live, cached 15 min, nothing stored. A new source needs a module with `find(words, years) -> (hits, total)` (and `search()` for the weekly check) plus an entry in `find.SOURCES`.
 - Series genres: `series.genres` (comma-separated), suggested vocabulary in `db.GENRES`.
 
 ## Cold start

@@ -139,3 +139,8 @@ label.chk { display:inline-flex; flex-direction:row; align-items:center; gap:.2r
 .live { background:var(--panel); border-radius:6px; padding:.6rem .8rem; margin:.5rem 0; }
 .live-row { display:flex; gap:.75rem; align-items:center; margin-top:.3rem; }
 .live-row progress { width:14rem; accent-color:var(--accent); }
+
+/* search at other sites */
+details.found { border-top:1px solid #2a2d33; padding:.6rem 0; }
+details.found summary { cursor:pointer; }
+details.found .grid { margin:.7rem 0; }

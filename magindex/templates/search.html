@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Search · magazine-index{% endblock %}
 {% block content %}
-<div class="bar"><h1>Search</h1><span class="muted">{% if q %}{{ rows|length }}{% if rows|length == 500 %}+{% endif %} results for “{{ q }}”{% endif %}</span></div>
+<div class="bar"><h1>Search</h1><span class="muted">{% if q %}{{ rows|length }}{% if rows|length == 500 %}+{% endif %} results for “{{ q }}”{% endif %}</span>
+  {% if q %}<a class="muted" href="/find?q={{ q|urlencode }}">Search other sites →</a>{% endif %}</div>
 {% if series_hits %}
 <h2>Series</h2>
 <div class="grid">

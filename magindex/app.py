@@ -15,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 
 from . import db, jobs, meta, ocr, pages, scan, sources, wiki
 from .parse import natural_key
+from .sources import find as source_search
 
 HERE = Path(__file__).parent
 MONTH_NAMES = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -486,6 +487,19 @@ def available(request: Request, series_id: int):
     if not series:
         raise HTTPException(404, "no such series")
     return render(request, "available.html", series=series, **sources.compare(con(), series_id))
+
+
+@app.get("/find")
+def find_page(request: Request, q: str = "", source: str = "", language: str = "", year: str = "", hide: int = 0):
+    """Search other sites for any magazine."""
+    res, error = None, None
+    if q.strip():
+        try:
+            res = source_search.find(con(), q, source, language, source_search.parse_years(year), bool(hide))
+        except ValueError as e:
+            error = str(e)
+    return render(request, "find.html", fq=q, source=source, language=language, year=year, hide=hide, res=res,
+                  error=error, SOURCES=list(source_search.SOURCES), LANGUAGES=source_search.LANGUAGES)
 
 
 @app.get("/review")

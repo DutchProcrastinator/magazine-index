@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Find magazines{% if fq %} · {{ fq }}{% endif %}{% endblock %}
+{% set LABELS = {"have": "in library", "missing": "not in library", "unsure": "maybe in library"} %}
+{% block content %}
+<div class="bar"><h1>Find magazines elsewhere</h1>
+  {% if res %}<span class="muted">{{ res.shown }} results in {{ res.groups|length }} titles</span>{% endif %}</div>
+<form class="viewbar" action="/find">
+  <input type="search" name="q" value="{{ fq }}" placeholder="Magazine title…" aria-label="Magazine title" required {% if not fq %}autofocus{% endif %}>
+  <input name="year" value="{{ year }}" placeholder="Year or 1985-1990" aria-label="Year or range" size="15">
+  <select name="language" aria-label="Language">{% for k, label in LANGUAGES.items() %}<option value="{{ k }}" {% if k == language %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <select name="source" aria-label="Source"><option value="">All sources</option>{% for s in SOURCES %}<option {% if s == source %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+  <label class="chk"><input type="checkbox" name="hide" value="1" {% if hide %}checked{% endif %}> Hide what I have</label>
+  <button>Search</button>
+</form>
+{% if error %}<p class="warn">{{ error }}</p>{% endif %}
+{% if res %}
+{% for name, msg in res.errors %}<p class="warn">{{ name }} didn’t answer: {{ msg }}</p>{% endfor %}
+{% for name, n, total in res.capped %}<p class="muted small">{{ name }} has {{ total }} matches; these are the {{ n }} most downloaded. Add a word or a year to narrow it down.</p>{% endfor %}
+{% if not res.groups and not res.errors %}<p>Nothing found. Only titles are searched, not the text inside.</p>{% endif %}
+{% for g in res.groups %}
+<details class="found" {% if loop.first or res.groups|length <= 3 %}open{% endif %}>
+  <summary><b>{{ g.name }}</b> <span class="muted">{{ g.rows|length }}{% if g.years %} · {{ g.years[0] }}{% if g.years[1] != g.years[0] %}–{{ g.years[1] }}{% endif %}{% endif %}{% if g.have %} · {{ g.have }} in library{% endif %}</span></summary>
+  {% if g.series %}<p class="small muted">Your library: {% for s in g.series %}<a href="/series/{{ s.id }}"><u>{{ s.name }}</u></a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  <div class="grid">
+  {% for h, status in g.rows %}{% set o = h.offer %}
+    <a class="card{% if status == 'have' %} read{% endif %}" href="{{ o.url }}" target="_blank" rel="noopener noreferrer" title="{{ o.title }}">
+      <img loading="lazy" src="{{ h.thumb or '/static/nocover.svg' }}" referrerpolicy="no-referrer" alt="">
+      <span class="t">{{ o.title }}</span>
+      <span class="s">{{ [month_name(o.month) if o.year else '', o.year or '']|select|join(' ') or 'no date' }}{% if o.size %} · {{ o.size|size }}{% endif %}</span>
+      <span class="s">{{ h.source }}{% if status in LABELS %} · {{ LABELS[status] }}{% endif %}</span>
+    </a>
+  {% endfor %}
+  </div>
+</details>
+{% endfor %}
+{% if res.groups %}<p class="muted small">Sizes are for the whole item at the source, including its derived files.</p>{% endif %}
+{% endif %}
+{% endblock %}

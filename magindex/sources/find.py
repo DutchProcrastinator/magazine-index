@@ -1,0 +1,155 @@
+"""Free-text search across all sources, for any magazine (also ones the library doesn't have).
+
+Each source module has `find(words, years) -> (hits, total)`. Hits are grouped per magazine and
+checked against the library. Nothing is stored; results are cached in memory for a while.
+"""
+import re
+import time
+from dataclasses import asdict, dataclass
+
+from ..parse import MONTH_ALT
+from . import Offer, _squash, _status, archive_org, base_name, title_rest
+
+SOURCES = {archive_org.NAME: archive_org}
+LANGUAGES = {"": "English + Dutch", "English": "English", "Dutch": "Dutch", "any": "Any language"}
+CACHE_SECONDS = 900
+CACHE_MAX = 40
+_cache = {}
+
+_MARK = (r"(?:issues?|iss|numbers?|nr|no|n°|vol|volume|v|jaargang(?:en)?)\b[\s.]*[#\d]|#\s*\d"
+         r"|(?:" + MONTH_ALT + r")\b[\s,.'’\-]*\d|(?:18|19|20)\d\d(?!\d)")
+# Where the magazine's name ends: an issue, volume or date marker, or a number that ends the title
+# or is followed by one ("Amiga Byte 59", "BYTE 06 (1985)").
+NAME_END_RE = re.compile(r"(?<=\S)[\s\-–—~:;,(\[|/.]+(?:the\s+)?(?:" + _MARK + r"|\d{1,4}[a-z]?\s*(?:$|[(\[\-–—:,]|" + _MARK + r"))",
+                         re.I)
+YEAR_RE = re.compile(r"(?<!\d)((?:18|19|20)\d\d)(?!\d)")
+PART_RE = re.compile(r"\b(?:table of contents|index)\s*$", re.I)   # microfilm leaflets, not issues
+
+
+@dataclass
+class Hit:
+    source: str
+    offer: Offer
+    languages: list
+    thumb: str | None
+
+
+def words_of(q: str) -> list[str]:
+    return re.findall(r"\w+(?:['’]\w+)*", q)[:12]
+
+
+def parse_years(text: str) -> tuple[int, int] | None:
+    """'1985' or '1985-1990'; None when empty. ValueError for anything else."""
+    text = text.strip()
+    if not text:
+        return None
+    m = re.fullmatch(r"(\d{4})(?:\s*[-–]\s*(\d{4}))?", text)
+    if not m:
+        raise ValueError("Year must look like 1985 or 1985-1990.")
+    a, b = int(m[1]), int(m[2] or m[1])
+    if not 1800 <= min(a, b) <= max(a, b) <= 2100:
+        raise ValueError("Year must be between 1800 and 2100.")
+    return min(a, b), max(a, b)
+
+
+def magazine_name(title: str) -> str:
+    """'BYTE Vol 10-09 1985-09' -> 'BYTE'."""
+    t = re.sub(r"\.(?:pdf|cb[rz7]|zip|rar)$", "", title.strip(), flags=re.I).replace("_", " ")
+    if " " not in t:
+        t = t.replace("-", " ")
+    m = NAME_END_RE.search(t)
+    name = (t[:m.start()] if m else t).strip(" -–—~:;,([|/.")
+    return re.sub(r"\s+", " ", name) or t
+
+
+def _key(name: str) -> str:
+    return re.sub(r"^the | magazine$", "", _squash(name).lower())
+
+
+def _search(source: str, words, years):
+    key, now = (source, tuple(w.lower() for w in words), years), time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < CACHE_SECONDS:
+        return hit[1]
+    res = SOURCES[source].find(words, years)
+    while len(_cache) >= CACHE_MAX:
+        _cache.pop(next(iter(_cache)), None)
+    _cache[key] = (now, res)
+    return res
+
+
+class _Library:
+    """Matches titles to the series of the magazine libraries."""
+
+    def __init__(self, con):
+        self.con, self.bases, self.items = con, {}, {}
+        for s in con.execute(
+                "SELECT series.id, series.name FROM series JOIN library ON library.id=series.library_id"
+                " WHERE library.kind='magazines' AND EXISTS"
+                " (SELECT 1 FROM item WHERE series_id=series.id AND missing=0)"):
+            base, region = base_name(s["name"])
+            self.bases.setdefault(base, []).append((s, region))
+        self.prefixes = sorted(((re.sub(r"^the ", "", _squash(b).lower()), b) for b in self.bases),
+                               key=lambda p: -len(p[0]))
+
+    def match(self, title: str) -> str | None:
+        t = re.sub(r"^the ", "", _squash(title).lower())
+        return next((b for p, b in self.prefixes if t.startswith(p) and title_rest(title, b) is not None), None)
+
+    def status(self, base: str, offer: Offer) -> str:
+        series, o, found = self.bases[base], asdict(offer), set()
+        for s, region in series:
+            if s["id"] not in self.items:
+                self.items[s["id"]] = self.con.execute(
+                    "SELECT issue, volume, year, month FROM item WHERE series_id=? AND missing=0", (s["id"],)).fetchall()
+            found.add(_status(o, self.items[s["id"]], region, len(series) > 1))
+        found.discard("other")
+        if not found:
+            return "missing"
+        return found.pop() if len(found) == 1 else "unsure"   # US and UK editions disagree
+
+
+def _order(hit: Hit):
+    o = hit.offer
+    n = re.match(r"\d+", o.issue or "")
+    return (o.year is None, o.year or 0, o.month or 0, o.volume or 0, int(n[0]) if n else 0, o.title.lower())
+
+
+def find(con, q: str, source: str = "", language: str = "", years=None, hide_have: bool = False) -> dict:
+    """{'groups': [...], 'shown': n, 'capped': [(source, fetched, total)], 'errors': [(source, message)]}"""
+    words, hits, capped, errors = words_of(q), [], [], []
+    for name in ([source] if source in SOURCES else SOURCES) if words else []:
+        try:
+            found, total = _search(name, words, years)
+        except Exception as e:   # one source being down shouldn't hide the others
+            errors.append((name, str(e) or type(e).__name__))
+            continue
+        hits += found
+        if total > len(found):
+            capped.append((name, len(found), total))
+    wanted = {"": {"English", "Dutch"}, "any": None}.get(language, {language})
+    lib, groups = _Library(con), {}
+    for h in hits:
+        o = h.offer
+        if wanted and h.languages and not wanted & set(h.languages):
+            continue
+        if years and o.year and not years[0] <= o.year <= years[1]:
+            continue
+        if PART_RE.search(o.title):
+            continue
+        base = lib.match(o.title)
+        status = lib.status(base, o) if base else "new"
+        if hide_have and status == "have":
+            continue
+        name = base or magazine_name(o.title)
+        g = groups.setdefault((bool(base), _key(name)), {
+            "name": name, "series": [s for s, _ in lib.bases[base]] if base else [], "rows": []})
+        g["rows"].append((h, status))
+    exact = _key(" ".join(words))
+    out = sorted(groups.values(), key=lambda g: (_key(g["name"]) != exact, -len(g["rows"]), g["name"].lower()))
+    for g in out:
+        g["rows"].sort(key=lambda r: _order(r[0]))
+        ys = [h.offer.year for h, _ in g["rows"] if h.offer.year]
+        g["years"] = (min(ys), max(ys)) if ys else None
+        g["have"] = sum(st == "have" for _, st in g["rows"])
+    return {"groups": out, "shown": sum(len(g["rows"]) for g in out), "capped": capped, "errors": errors}

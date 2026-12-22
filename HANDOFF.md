@@ -32,6 +32,8 @@
 
 - 2026-12-22: archive.org availability is live (`magindex/sources/`, `/available/{series_id}`). The library mount in LXC 305 is writable now; the download worker is the next step, see "Downloader" in `TASKS.md`.
 
+- 2026-12-22 (later): `/find` searches the sources for any magazine, on any subject. Next: the download worker, for both `/available` and `/find`.
+
 ## Next Step
 1. Try `/opds` in a reader app (Panels/Chunky/Mihon). Check that PSE streaming works there.
 2. Same-number items that are different magazines (Game Players, PLAY UK/US, …): split them into their own folders. This is a library move: log it in `sort-moves.tsv`.

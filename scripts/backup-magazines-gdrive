@@ -10,13 +10,9 @@
 ROOT=/media/External-6TB
 LOG=/var/log/rclone-magazines-backup.log
 BUDGET=$((500 * 1000**3))   # 500 GB
-# Safety: skip a folder with fewer than MIN_FILES files (unmounted/emptied), and abort a
-# sync that would delete more than MAX_DELETE files. Deletes go to <folder>-old anyway.
+# Safety: skip a folder with fewer than MIN_FILES files (unmounted/emptied).
+# There is no limit on deletes: deleted files are kept in <folder>-old.
 MIN_FILES=5
-MAX_DELETE=500
-# One-run override: put a number in this file (e.g. after a big dedupe). It is removed after
-# a run in which every folder synced completely.
-ONCE=/etc/backup-magazines-gdrive.max-delete-once
 JOBS=(  # "local folder|Drive folder" (small ones first)
   "! RPG|gdrive:Backups/RPG"
   "! Guides|gdrive:Backups/Guides"
@@ -24,9 +20,6 @@ JOBS=(  # "local folder|Drive folder" (small ones first)
 )
 mountpoint -q "$ROOT" || { echo "6TB drive not mounted" >&2; exit 1; }
 log() { echo "$(date '+%F %T') $*" >>"$LOG"; }
-if [ -s "$ONCE" ] && grep -qx '[0-9]\+' "$ONCE"; then
-  MAX_DELETE=$(cat "$ONCE"); log "max-delete raised to $MAX_DELETE for this run ($ONCE)"
-fi
 
 # Append rclone's JSON log to $LOG as text; print the uploaded byte count.
 convert_log() {
@@ -48,18 +41,18 @@ print(b)
 ' "$1" "$LOG"
 }
 
-used=0; rc=0; partial=0
+used=0; rc=0
 for job in "${JOBS[@]}"; do
   src="$ROOT/${job%%|*}"; dst="${job#*|}"
   left=$((BUDGET - used))
-  if [ "$left" -le $((1000**3)) ]; then partial=1; log "budget used up, skipping $src until next run"; continue; fi
+  if [ "$left" -le $((1000**3)) ]; then log "budget used up, skipping $src until next run"; continue; fi
   # Guard against a missing/emptied folder wiping the backup.
   n=$(find "$src" -type f 2>/dev/null | head -n "$MIN_FILES" | wc -l)
   if [ "$n" -lt "$MIN_FILES" ]; then rc=1; log "FAILED: $src has fewer than $MIN_FILES files, skipping (safety)"; continue; fi
   log "sync $src -> $dst (budget left $((left / 1000**3)) GB)"
   tmp=$(mktemp)
   # "B" suffix matters: rclone reads a bare number for a size flag as KiB.
-  rclone sync "$src" "$dst" --track-renames --backup-dir "$dst-old" --max-delete "$MAX_DELETE" \
+  rclone sync "$src" "$dst" --track-renames --backup-dir "$dst-old" \
     --max-transfer "${left}B" --cutoff-mode soft --drive-stop-on-upload-limit --no-update-dir-modtime \
     --transfers 2 --checkers 4 --log-level INFO --stats 10m \
     --use-json-log --log-file "$tmp"
@@ -67,9 +60,8 @@ for job in "${JOBS[@]}"; do
   bytes=$(convert_log "$tmp")
   rm -f "$tmp"
   used=$((used + ${bytes:-0}))
-  if [ "$r" = 8 ]; then partial=1; log "budget reached during $src"
+  if [ "$r" = 8 ]; then log "budget reached during $src"
   elif [ "$r" != 0 ]; then rc=$r; log "FAILED ($r): $src"; fi
 done
-if [ -e "$ONCE" ] && [ "$rc" = 0 ] && [ "$partial" = 0 ]; then rm -f "$ONCE"; log "removed $ONCE"; fi
 log "uploaded $((used / 1000**3)) GB this run, exit $rc"
 exit $rc

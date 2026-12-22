@@ -1,8 +1,13 @@
 """The sites read by catalog.py: how to get a list of issues out of each."""
+import html
+import json
 import re
 import urllib.error
+import urllib.parse
+from collections import Counter
 
-from .catalog import FILE_RE, Entry, Site, pretty, read
+from ..parse import MONTH_ALT
+from .catalog import FILE_RE, Entry, Read, Site, pretty, read
 
 
 def _stem(path: str) -> str:
@@ -170,6 +175,376 @@ def crawl_retromags(site):
                 yield e
 
 
+# ---------- help for the sites below ----------
+
+_YYMM_RE = re.compile(r"(?<!\d)([5-9]\d|0\d)(0[1-9]|1[0-2])(?!\d)")
+_GLUED_RE = re.compile(r"(?<=[a-z])(?=v(?:ol)?\d{1,3}[\s_\-]*(?:n|no|i)\d)", re.I)
+_GLUED_MONTH_RE = re.compile(r"(?<=\d)(?=(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s_\-]*\d{2})", re.I)
+
+
+def _text(s: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", s))).strip()
+
+
+def _full_year(yy: str) -> int:
+    return int(yy) + (1900 if int(yy) >= 50 else 2000)
+
+
+def dir_read(stem: str, yymm: bool = False) -> Read:
+    """File names in open folders: 'softalkv1n01sep1980', '2600_1-10', 'mp8402' (yymm)."""
+    stem = re.sub(r"v(\d)[#_](\d+)", r"v\1 n\2", stem, flags=re.I)      # 'hcmv4#5', 'Asgard_v2_2'
+    stem = re.sub(r"(?<=[a-z])v(\d) n(\d)", r" v\1 n\2", stem, flags=re.I)
+    t = _GLUED_MONTH_RE.sub(" ", _GLUED_RE.sub(" ", stem))
+    r = read(t)
+    if yymm and r.year is None and (m := _YYMM_RE.search(t)):
+        r.year, r.month = _full_year(m[1]), int(m[2])
+        if r.issue and int(r.issue) == int(m[0]):
+            r.issue = None
+    if r.year is None and (m := re.search(r"(?<!\d)([789]\d)-(0[1-9]|1[0-2])$", t)):     # 'inCider 84-04'
+        return Read(None, None, _full_year(m[1]), int(m[2]), None, m.start())
+    if yymm and r.year is None and (m := re.search(r"(?<!\d)(0[1-9]|1[0-2])([789]\d)$", t)):     # 'Cursor 0585'
+        return Read(None, None, _full_year(m[2]), int(m[1]), None, m.start())
+    if r.issue is None and r.month is None:
+        if m := re.search(r"(?<!\d)(\d{1,2})[-.](\d{1,2})$", t):     # volume-number
+            r.volume, r.issue, r.start = int(m[1]), str(int(m[2])), min(r.start, m.start())
+        elif (m := re.search(r"(?:^|[\s_\-])0*(\d{1,3})$", t)) and int(m[1]):
+            r.issue, r.start = m[1], min(r.start, m.start())
+    return r
+
+
+def crawl_dirs(site, root: str, names: dict, skip, depth: int = 2, yymm: bool = False):
+    """Plain folder listings: every folder in `root` is a magazine."""
+    todo, seen = [(root, 0)], {root}
+    while todo:
+        path, level = todo.pop(0)
+        try:
+            page = site.get(path)
+        except urllib.error.HTTPError as e:
+            if level == 0 or e.code not in (403, 404):
+                raise
+            continue
+        for href, _ in page.links():
+            p = site.path_of(href, path) if not href.startswith("?") else None
+            if not p or p in seen or not p.startswith(path) or skip.search(p[len(root):]):
+                continue
+            seen.add(p)
+            if p.endswith("/"):
+                if level < depth:
+                    todo.append((p, level + 1))
+            elif level and FILE_RE.search(p):
+                folder = p[len(root):].split("/")[0]
+                yield Entry(p, names.get(folder) or pretty(folder), dir_read(_stem(p), yymm))
+
+
+# ---------- usmodernist.org: architecture ----------
+
+def um_read(stem: str, text: str) -> Read:
+    """'AR-1891-07-09' is July-September; only 'Jul 9' as link text makes the last number a day."""
+    m = re.search(r"((?:18|19|20)\d\d)-(0[1-9]|1[0-2])(?:-(\d\d))?(?!\d)", stem)
+    if not m:
+        return read(stem)
+    day = int(m[3]) if m[3] and re.search(rf"[a-z]\.?\s*0?{int(m[3])}(?!\d)", text, re.I) else None
+    return Read(None, None, int(m[1]), int(m[2]), day, m.start())
+
+
+def crawl_um(site):
+    pages = dict.fromkeys(p for h, _ in site.get("library.htm").links()
+                          if (p := site.path_of(h, "library.htm")) and re.fullmatch(r"index-\w+\.htm", p))
+    for path in pages:
+        try:
+            page = site.get(path)
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            continue
+        title = re.search(r"<title>(.*?)</title>", page.text, re.S | re.I)
+        name = re.sub(r"\s+(?:Magazine\s+)?Archives?$", "", _text(title[1]).split(" | ")[0]) if title else ""
+        for href, text in page.links():
+            p = site.path_of(href, path)
+            if p and FILE_RE.search(p):
+                yield Entry(p, name, um_read(_stem(p), text))
+
+
+# ---------- luminist.org: science fiction, pulps, counterculture ----------
+
+LUM_FILES = "https://s3.us-west-1.wasabisys.com/luminist"
+LUM_PAGES = ("SF/", "PU/", "PR/", "OC/", "FZ/", "FZ/SP.htm")     # not CB: comic books
+
+
+LUM_TAIL_RE = re.compile(rf"[\s,]*(?:(?:#|\bNo\.?\s|\bVol\.?\s|\bIssue\s)\s*\d.*|,\s*(?:{MONTH_ALT})\b.*|,\s*[^,]*\d[^,]*)$", re.I)
+
+
+def lum_entries(text: str):
+    """The cover's description has the name: 'Air Wonder Stories, July 1929' for AWS_1929_07."""
+    names = {}
+    for tag in re.findall(r"<img\b[^>]*>", text, re.I):
+        alt, src = re.search(r'alt="([^"]*)"', tag, re.I), re.search(r'src="[^"]*/([^/"]+)_(?:18|19|20)\d\d[^/"]*"', tag, re.I)
+        if alt and src:
+            name = LUM_TAIL_RE.sub("", _text(alt[1])).rstrip(" ,")
+            if name:
+                names.setdefault(src[1], Counter())[name] += 1
+    for p in dict.fromkeys(re.findall(rf'href="{re.escape(LUM_FILES)}/([^"]+\.pdf)"', text, re.I)):
+        p = urllib.parse.unquote(html.unescape(p))
+        if m := re.fullmatch(r"(.+?)_((?:18|19|20)\d\d)(?:_(.+))?", _stem(p)):
+            rest = m[3] or ""
+            r = Read(year=int(m[2]))
+            if d := re.match(r"(0[1-9]|1[0-2])(?:_([0-3]\d))?(?!\d)", rest):
+                r.month, r.day = int(d[1]), int(d[2]) if d[2] else None
+            elif d := re.fullmatch(r"([1-4])", rest):       # quarter
+                r.month = int(d[1]) * 3
+            if n := re.search(r"(?:^|_)v0*(\d+)", rest, re.I):
+                r.volume = int(n[1])
+            if n := re.search(r"n0*(\d+)", rest, re.I):
+                r.issue = n[1]
+            if m[1] in names:
+                yield Entry(p, names[m[1]].most_common(1)[0][0], r)
+
+
+def crawl_lum(site):
+    for path in LUM_PAGES:
+        yield from lum_entries(site.get("archives/" + path).text)
+
+
+# ---------- atarimania.com ----------
+
+def crawl_am(site):
+    ids = dict.fromkeys(p for h, _ in site.get("magazines").links()
+                        if (p := site.path_of(h)) and re.fullmatch(r"magazines/\d+", p))
+    for path in ids:
+        text = site.get(path).text
+        name = _text(re.search(r"<h1[^>]*>(.*?)</h1>", text, re.S)[1])
+        if AM_FOREIGN_RE.search(name):
+            continue
+        for li in re.findall(r"<li\b.*?</li>", text, re.S):
+            labels = [_text(x) for x in re.findall(r"<p\b[^>]*>(.*?)</p>", li, re.S)]
+            pdf = re.search(r'href="([^"]+\.pdf)"', li)
+            if pdf and (p := site.path_of(html.unescape(pdf[1]))):
+                yield Entry(p, name, read(" ".join(labels)))
+
+
+AM_FOREIGN_RE = re.compile(r"$^")
+
+
+# ---------- fanac.org: science fiction fanzines ----------
+
+FANAC_ROW_RE = re.compile(r"<tr\b[^>]*>(.*?)(?=</?tr\b|</table)", re.S | re.I)
+FANAC_ENGLISH_RE = re.compile(r"\b(?:US|USA|UK|England|Scotland|Wales|Ireland|Canada|Australia|New Zealand)\b")
+
+
+def fanac_entries(site, path: str, text: str):
+    def part(tag):
+        m = re.search(rf"<!--{tag}-->(.*?)<!--{tag}-->", text, re.S)
+        return _text(m[1]) if m else ""
+    name, head = part("name"), []
+    mixed = re.search(r"maybe_more|one_shots", path, re.I)      # folders with single issues of many fanzines
+    language = "English" if FANAC_ENGLISH_RE.search(part("loc")) else None
+    for row in FANAC_ROW_RE.findall(text):
+        if re.search(r"<th\b", row, re.I):
+            head = [_text(c).lower() for c in re.split(r"<th\b[^>]*>", row, flags=re.I)[1:]]
+            continue
+        cells = re.split(r"<td\b[^>]*>", row, flags=re.I)[1:]
+        link = re.search(r"href\s*=\s*\"([^\"]+\.pdf)\"", cells[0], re.I) if cells else None
+        p = site.path_of(html.unescape(link[1]), path) if link else None
+        if not p:
+            continue
+        label = _text(cells[0])
+        col = dict(zip(head, (_text(c) for c in cells)))
+        date = " ".join(x for x in (col.get("month"), col.get("year")) if x)
+        r, own = read(date), dir_read(label)
+        number = lambda *keys: next((m[1] for k in keys if (m := re.fullmatch(r"0*(\d{1,4})[a-z]?", col.get(k, "")))), None)
+        r.volume = int(number("vol", "volume") or 0) or own.volume
+        r.issue = number("whole") or number("number", "num", "no") or own.issue
+        yield Entry(p, pretty(label[:own.start]) if mixed else name, r, language)
+
+
+def crawl_fanac(site):
+    root = "fanzines/"
+    index = root + "Classic_Fanzines.html"
+    dirs = dict.fromkeys(p for h, _ in site.get(index).links()
+                         if (p := site.path_of(h, index)) and re.fullmatch(r"fanzines/[^/]{2,}/", p))
+    for d in dirs:
+        try:
+            page = site.get(d)
+        except urllib.error.HTTPError as e:
+            if e.code not in (403, 404):
+                raise
+            continue
+        yield from fanac_entries(site, d, page.text)
+
+
+# ---------- open folders: Color Computer Archive, Asimov mirror, WHTech, VTDA ----------
+
+CCA_SKIP_RE = re.compile(r"\(fr\)|coco-ads|database|on disk|on tape|t&d software|rainbow books|rainbow, the (?:-|\()|chromasette"
+                         r"|compute \(clean\)|best of|index|letter\.", re.I)
+CCA_NAMES = {"Rainbow, The": "The Rainbow", "Undercolor": "UnderColor", "Micro-80": "Micro-80",
+             "Info CoCoNut (Dutch)": "Info CoCoNut", "PGDM (Retro Rick)": "PGDM"}
+
+
+def crawl_cca(site):
+    for e in crawl_dirs(site, "repo/Documents/Magazines/", CCA_NAMES, CCA_SKIP_RE):
+        if "(Dutch)" in e.ident:
+            e.language = "Dutch"
+        yield e
+
+
+APPLE_ROOT = "ftp.apple.asimov.net/documentation/magazines/"
+APPLE_SKIP_RE = re.compile(r"pomme|tremplin|poms/|misc/|microzine|index", re.I)
+APPLE_NAMES = {"300_baud": "300 Baud", "aplus": "A+", "apple2000": "Apple2000", "apple_orchard": "Apple Orchard",
+               "apple_user": "Apple User", "basug": "BASUG", "compute": "Compute!", "computer_gaming_world":
+               "Computer Gaming World", "hardcore_computing": "Hardcore Computing", "hardcore_computist":
+               "Hardcore Computist", "II_computing": "II Computing", "incider": "inCider", "juiced_gs": "Juiced.GS",
+               "gsplus": "GS+", "rnaug": "RNAUG", "washington_apple_journal": "Washington Apple Pi Journal"}
+
+
+def crawl_apple(site):
+    for e in crawl_dirs(site, APPLE_ROOT, APPLE_NAMES, APPLE_SKIP_RE):
+        if e.name.islower():
+            e.name = e.name.title()
+        e.read.day = None       # '1984_0506' is May/June
+        yield e
+
+
+# Computer Shopper, Compute! and the like are only the TI articles cut out of them.
+WHT_SKIP_RE = re.compile(r"computershopper|compute!|computermonthly|family computing|newsweek|interface age|byte magazine|avertisements|advertisements|program exchange|unofficial|best_?of|parco|mc microcomputer|micro&personal"
+                         r"|papersoft|ti99 newsoft|radio/|index", re.I)
+WHT_NAMES = {"99er": "99er Home Computer Magazine", "micropendium": "MICROpendium", "smartprogrammer": "The Smart Programmer",
+             "ryte data": "RyteData", "enthusiast99": "Enthusiast 99", "AsgardNews": "Asgard News", "HomeComputerDigest":
+             "Home Computer Digest", "corcomp cursor": "CorComp Cursor", "CorcompCursor": "CorComp Cursor",
+             "call myarc": "Call Myarc", "TurtleNews": "Turtle News", "IUG": "International 99/4 Users Group Newsletter"}
+
+
+def crawl_wht(site):
+    yield from crawl_dirs(site, "magazines/", WHT_NAMES, WHT_SKIP_RE, yymm=True)
+
+
+VTDA_SKIP_RE = re.compile(r"64er|BBS/|FIDONEWS|Loadstar|US_Gov|CDROMSource|Nova_Eletronica|[^\x00-\x7f]|index", re.I)
+VTDA_NAMES = {"BSTJ": "Bell System Technical Journal", "AmazingComputing": "Amazing Computing", "AnticMagazine": "Antic",
+              "AtariUser": "Atari User", "Byte": "BYTE", "ComputerDecisions": "Computer Decisions",
+              "ComputerGamingWorld": "Computer Gaming World", "HP_Journal": "Hewlett-Packard Journal",
+              "ICLTechnicalJournal": "ICL Technical Journal", "LongLines": "Long Lines", "MICRO_6502Journal": "MICRO: The 6502 Journal",
+              "MicroCornucopia": "Micro Cornucopia", "TelecomManager": "Telecom Manager"}
+
+
+def crawl_vtda(site):
+    yield from crawl_dirs(site, "pubs/", VTDA_NAMES, VTDA_SKIP_RE, depth=1)
+
+
+# ---------- 1000bit.it: old computer magazines ----------
+
+# Its own names; the others there are Italian or Spanish.
+BIT_NAMES = dict.fromkeys((
+    "68 Micro Journal", "80 Micro", "A+", "Antic", "Apple User", "Apple2000", "Bits & Bytes", "Byte", "Call A.P.P.L.E.",
+    "Compute II", "Compute!", "Computers & Electronics", "Computing Today", "Creative Computing", "Digital Technical Journal",
+    "Dr.Dobb's Journal", "Electronic Games", "Home Computer Magazine", "Kilobaud", "MacUser", "MicroSystems", "Nibble",
+    "OnThree", "Personal Computer News", "Personal Computer World", "Personal Computing", "Popular Electronics",
+    "Popular Science", "Practical Computing", "QL User", "RUN", "Scientific American", "ZX Computing"))
+BIT_NAMES.update({
+    "Compute! Gazzette": "Compute!'s Gazette", "HP Journal": "Hewlett-Packard Journal", "Incider": "inCider",
+    "MacWorld": "Macworld", "Measure (HP)": "Measure", "PC Magazine (USA)": "PC Magazine", "RedHat Magazine":
+    "Red Hat Magazine", "Sinclair User Magazine": "Sinclair User", "Softtalk": "Softalk", "Your computer": "Your Computer",
+    "Sync - The magazine for Sinclair ZX80 users": "Sync", "ROM Computer application for living": "ROM",
+    "The Hewlett-Packard Personal Calculator Digest": "Hewlett-Packard Personal Calculator Digest"})
+
+
+def crawl_bit(site):
+    root = "support/riviste/"
+    for href, text in site.get(root + "testate.asp").links():
+        m = re.fullmatch(r"rivista\.asp\?id=(\d+)", href)
+        if not m or text not in BIT_NAMES:
+            continue
+        for q in dict.fromkeys(re.findall(r"viewer\.html\?file=([^\"#&]+)", site.get(root + "rivista.asp", f"id={m[1]}").text)):
+            p = urllib.parse.unquote(q).lstrip("/")
+            if FILE_RE.search(p):
+                yield Entry(p, BIT_NAMES[text] or text, dir_read(_stem(p)))
+
+
+# ---------- militairespectator.nl (Dutch) ----------
+
+def crawl_ms(site):
+    """Every issue since 1832, twelve on a page."""
+    for n in range(1000):
+        text = site.get("uitgaven", f"page={n}").text
+        for row in text.split('class="views-row"')[1:]:
+            pdf = [h for h in re.findall(r'href="([^"]+\.pdf)"', row, re.I) if "inhoudsopga" not in h]
+            date = re.search(r'datetime="(\d{4})-(\d\d)-(\d\d)', row)
+            num = re.search(r"Nummer:\s*(\d+)", row)
+            if pdf and date and (p := site.path_of(html.unescape(pdf[-1]))):
+                yield Entry(p, "Militaire Spectator", Read(num and num[1], None, int(date[1]), int(date[2])), "Dutch")
+        if 'rel="next"' not in text:
+            return
+
+
+# ---------- onzeluchtmacht.nl (Dutch) ----------
+
+def ol_entry(site, url: str, title: str) -> Entry | None:
+    p = site.path_of(url)
+    m = (re.search(r"OL[ -]Magazine[ -]#(\d)[ -](20\d\d)", title)
+         or re.search(r"\bOL[ _](?P<n>\d)-(?P<y>20\d\d)(?! cover)", title))
+    if m:
+        n, y = m[1], int(m[2])
+    elif m := re.search(r"\bOL_0?(\d)(\d\d)_Web", title, re.I):
+        n, y = m[1], 2000 + int(m[2])
+    elif m := re.fullmatch(r"(?:OL)?([12]\d)0(\d)", title):
+        n, y = m[2], 2000 + int(m[1])
+    else:
+        return None
+    return Entry(p, "Onze Luchtmacht", Read(n, None, y), "Dutch") if p else None
+
+
+def crawl_ol(site):
+    for n in range(1, 20):
+        try:
+            text = site.get("wp-json/wp/v2/media", f"mime_type=application/pdf&per_page=100&page={n}").text
+        except urllib.error.HTTPError as e:
+            if e.code == 400 and n > 1:     # past the last page
+                return
+            raise
+        found = json.loads(text)
+        for f in found:
+            if e := ol_entry(site, f["source_url"], _text(f["title"]["rendered"])):
+                yield e
+        if len(found) < 100:
+            return
+
+
+# ---------- hparchive.com: Hewlett-Packard Journal ----------
+
+def crawl_hp(site):
+    """Rows of volume, number, month and a link."""
+    for row in re.findall(r"<tr\b.*?</tr>", site.get("hp_journals").text, re.S | re.I):
+        pdf = re.search(r'href="([^"]*/HPJ-(\d{4})-(\d\d)[^"/]*\.pdf)"', row, re.I)
+        if pdf and (p := site.path_of(pdf[1])):
+            nums = [_text(c) for c in re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.S | re.I)][:2]
+            vol, no = [int(x) if x.isdigit() else None for x in (nums + ["", ""])[:2]]
+            yield Entry(p, "Hewlett-Packard Journal", Read(str(no) if no else None, vol, int(pdf[2]), int(pdf[3])))
+
+
+# ---------- tpug.ca: Toronto PET Users Group ----------
+
+TPUG_NAMES = {"nl": "TPUG Newsletter", "tpugmag": "TPUG Magazine", "torpet": "The TORPET"}
+
+
+def crawl_tpug(site):
+    for href, text in site.get("archives/").links():
+        p = site.path_of(href, "archives/") or ""
+        m = re.match(r"tpug-media/(\w+)/", p)
+        if m and m[1] in TPUG_NAMES and FILE_RE.search(p):
+            yield Entry(p, TPUG_NAMES[m[1]], read(text))
+
+
+# ---------- muzines.co.uk: shown only, issues are read on the site ----------
+
+def crawl_mz(site):
+    listing = site.get("mags").text
+    for code, title in re.findall(r"<a href='/mags/([a-z]+)'><img[^>]*? title='((?:[^'>]|'(?=\w))*)'", listing):
+        path = f"mags/{code}"
+        for href, _ in site.get(path).links():
+            p = site.path_of(href, path) or ""
+            if m := re.fullmatch(rf"mags/{code}/(\d\d)/(\d\d)/\d+", p):
+                month = int(m[2]) if 1 <= int(m[2]) <= 12 else None
+                yield Entry(p, re.sub(r"\s*\([^)]*\)$", "", _text(title)), Read(year=_full_year(m[1]), month=month))
+
+
 SITES = {s.NAME: s for s in (
     Site("worldradiohistory.com", "https://www.worldradiohistory.com", crawl_wrh, pause=5, genre="Electronics & radio"),
     Site("vintageapple.org", "https://vintageapple.org", crawl_va, genre="Computers"),
@@ -177,4 +552,18 @@ SITES = {s.NAME: s for s in (
     Site("pixsoriginadventures.co.uk", "https://www.pixsoriginadventures.co.uk", crawl_pix, genre="Video games"),
     Site("msxcomputermagazine.nl", "https://msxcomputermagazine.nl", crawl_msx, genre="Computers"),
     Site("retromags.com", "https://www.retromags.com", crawl_retromags, pause=10, days=7, downloads=False, genre="Video games"),
+    Site("usmodernist.org", "https://www.usmodernist.org", crawl_um, pause=2, genre="Architecture, art & design"),
+    Site("luminist.org", "https://luminist.org", crawl_lum, pause=3, genre="Pulp & science fiction", files=LUM_FILES),
+    Site("atarimania.com", "https://www.atarimania.com", crawl_am, pause=2, genre="Computers"),
+    Site("fanac.org", "https://fanac.org", crawl_fanac, pause=3, genre="Pulp & science fiction"),
+    Site("colorcomputerarchive.com", "https://colorcomputerarchive.com", crawl_cca, pause=3, genre="Computers"),
+    Site("apple2.org.za", "https://mirrors.apple2.org.za", crawl_apple, pause=2, genre="Computers"),
+    Site("whtech.com", "http://ftp.whtech.com", crawl_wht, pause=2, genre="Computers"),
+    Site("vtda.org", "https://vtda.org", crawl_vtda, pause=60, days=90, genre="Computers"),
+    Site("1000bit.it", "https://www.1000bit.it", crawl_bit, pause=3, genre="Computers"),
+    Site("militairespectator.nl", "https://militairespectator.nl", crawl_ms, pause=2, genre="Military & weapons"),
+    Site("onzeluchtmacht.nl", "https://onzeluchtmacht.nl", crawl_ol, pause=2, genre="Military & weapons"),
+    Site("hparchive.com", "https://hparchive.com", crawl_hp, pause=2, genre="Electronics & radio"),
+    Site("tpug.ca", "https://www.tpug.ca", crawl_tpug, pause=2, genre="Computers"),
+    Site("muzines.co.uk", "https://www.muzines.co.uk", crawl_mz, pause=2, downloads=False, genre="Music & audio"),
 )}

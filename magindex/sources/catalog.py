@@ -205,6 +205,7 @@ class Site:
     downloads: bool = True       # False: only shows what is there (e.g. members-only downloads)
     genre: str | None = None     # for the browser (browse.GENRES), when archive.org doesn't know the magazine
     note: str = ""
+    files: str = ""              # address in front of the files, when they aren't on the site's own host
     _robots: Robots | None = field(default=None, repr=False)
     _pages: int = field(default=0, repr=False)
 
@@ -224,6 +225,9 @@ class Site:
 
     def url(self, path: str) -> str:
         return f"{self.base}/{urllib.parse.quote(path, safe='/()!,;+&@=~')}"
+
+    def file_url(self, ident: str) -> str:
+        return f"{self.files}/{urllib.parse.quote(ident, safe='/()!,;+&@=~')}" if self.files else self.url(ident)
 
     def _open(self, url: str, timeout: int = 60, method: str = "GET", headers=None):
         req = urllib.request.Request(url, headers={"User-Agent": AGENT, **(headers or {})}, method=method)
@@ -318,7 +322,7 @@ class Site:
     # --- the same functions as archive_org
 
     def _offer(self, r) -> Offer:
-        return Offer(r["ident"], "", r["title"], self.url(r["ident"]), None, r["issue"], r["volume"], r["year"],
+        return Offer(r["ident"], "", r["title"], self.file_url(r["ident"]), None, r["issue"], r["volume"], r["year"],
                      r["month"], region_of(r["title"]))
 
     def offer_of(self, ident: str) -> Offer:
@@ -367,7 +371,7 @@ class Site:
         self._check(ident)
 
         def head():
-            with self._open(self.url(ident), method="HEAD") as r:
+            with self._open(self.file_url(ident), method="HEAD") as r:
                 return r.headers.get("Content-Length")
         try:
             size = self._retry(head)
@@ -379,7 +383,7 @@ class Site:
 
     def open_file(self, ident: str, file: str, offset: int = 0, timeout: int = 60):
         self._check(ident)
-        return self._open(self.url(ident), timeout, headers={"Range": f"bytes={offset}-"} if offset else None)
+        return self._open(self.file_url(ident), timeout, headers={"Range": f"bytes={offset}-"} if offset else None)
 
 
 # ---------- CLI ----------

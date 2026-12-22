@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% set LABELS = {"have": "in library", "missing": "not in library", "unsure": "maybe in library"} %}
+{% block content %}
+<div class="bar"><h1>{{ title }}</h1><span class="muted">{{ rows|length }} file{{ '' if rows|length == 1 else 's' }}</span></div>
+<p><a class="btn ghost" href="https://archive.org/details/{{ ident|urlencode }}" target="_blank" rel="noopener noreferrer">Open at archive.org</a></p>
+{% if error %}<p class="warn">archive.org didn’t answer: {{ error }}</p>
+{% elif not rows %}<p>No PDF or comic files in this item.</p>
+{% else %}
+<table class="gaps">
+<tr><th>File</th><th>Date</th><th>Size</th><th></th></tr>
+{% for o, status in rows %}<tr><td>{{ o.title }}</td>
+  <td>{{ [month_name(o.month) if o.year else '', o.year or '']|select|join(' ') }}</td>
+  <td>{{ o.size|size }}</td><td class="muted">{{ LABELS.get(status, '') }}</td></tr>
+{% endfor %}
+</table>
+{% endif %}
+{% endblock %}

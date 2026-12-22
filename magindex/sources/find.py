@@ -1,14 +1,15 @@
 """Free-text search across all sources, for any magazine (also ones the library doesn't have).
 
 Each source module has `find(words, years) -> (hits, total)`. Hits are grouped per magazine and
-checked against the library. Nothing is stored; results are cached in memory for a while.
+checked against the library. archive.org is searched in the local index (`index.py`) once that exists;
+live results are cached in memory for a while.
 """
 import re
 import time
 from dataclasses import asdict, dataclass
 
 from ..parse import MONTH_ALT
-from . import Offer, _squash, _status, archive_org, base_name, title_rest
+from . import BUNDLE_RE, Offer, _squash, _status, archive_org, base_name, index, parse_offer, region_of, title_rest
 
 SOURCES = {archive_org.NAME: archive_org}
 LANGUAGES = {"": "English + Dutch", "English": "English", "Dutch": "Dutch", "any": "Any language"}
@@ -78,6 +79,29 @@ def _search(source: str, words, years):
     return res
 
 
+def is_set(offer: Offer) -> bool:
+    """Probably holds several issues, so worth listing its files."""
+    return bool(BUNDLE_RE.search(offer.title)) or (offer.issue is None and offer.month is None)
+
+
+def list_set(con, ident: str) -> dict:
+    """The issue files inside an archive.org item, checked against the library."""
+    title = index.title_of(ident) or ident
+    lib, rows = _Library(con), []
+    base = lib.match(title)
+    region = region_of(title)
+    year = YEAR_RE.search(title)
+    for fname, size in index.files(ident):
+        stem = fname.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        name = base or magazine_name(title)
+        issue, volume, y, month, kind = parse_offer(name, stem.replace("_", " "))
+        o = Offer(ident, fname, stem, "", size, issue, volume, y or (int(year[1]) if year else None), month,
+                  region_of(stem) or region)
+        status = ("unsure" if kind else lib.status(base, o)) if base else "new"
+        rows.append((o, status))
+    return {"title": title, "rows": rows}
+
+
 class _Library:
     """Matches titles to the series of the magazine libraries."""
 
@@ -115,12 +139,19 @@ def _order(hit: Hit):
     return (o.year is None, o.year or 0, o.month or 0, o.volume or 0, int(n[0]) if n else 0, o.title.lower())
 
 
-def find(con, q: str, source: str = "", language: str = "", years=None, hide_have: bool = False) -> dict:
-    """{'groups': [...], 'shown': n, 'capped': [(source, fetched, total)], 'errors': [(source, message)]}"""
+def find(con, q: str, source: str = "", language: str = "", years=None, hide_have: bool = False,
+         live: bool = False) -> dict:
+    """{'groups': [...], 'shown': n, 'capped': [(source, fetched, total)], 'errors': [(source, message)],
+    'index': index status if it was used}"""
     words, hits, capped, errors = words_of(q), [], [], []
+    # The index only holds English, Dutch and unlabelled items.
+    indexed = None if live or language == "any" else index.status()
     for name in ([source] if source in SOURCES else SOURCES) if words else []:
         try:
-            found, total = _search(name, words, years)
+            if indexed and name == archive_org.NAME:
+                found, total = index.find(words, years, language)
+            else:
+                found, total = _search(name, words, years)
         except Exception as e:   # one source being down shouldn't hide the others
             errors.append((name, str(e) or type(e).__name__))
             continue
@@ -152,4 +183,5 @@ def find(con, q: str, source: str = "", language: str = "", years=None, hide_hav
         ys = [h.offer.year for h, _ in g["rows"] if h.offer.year]
         g["years"] = (min(ys), max(ys)) if ys else None
         g["have"] = sum(st == "have" for _, st in g["rows"])
-    return {"groups": out, "shown": sum(len(g["rows"]) for g in out), "capped": capped, "errors": errors}
+    return {"groups": out, "shown": sum(len(g["rows"]) for g in out), "capped": capped, "errors": errors,
+            "index": indexed}

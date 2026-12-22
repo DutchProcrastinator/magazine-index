@@ -104,6 +104,8 @@ def offers_from(doc, name: str, list_files=files) -> list[Offer]:
 
 
 def search(name: str, language: str | None) -> list[Offer]:
+    """Asks the site, not the local index: 8% of what this finds is outside the indexed collection."""
+    from . import index
     out = []
     for page in range(1, MAX_PAGES + 1):
         args = [("q", query(name)), ("rows", ROWS), ("page", page), ("output", "json"), ("sort[]", "identifier asc")]
@@ -111,7 +113,7 @@ def search(name: str, language: str | None) -> list[Offer]:
         res = _get("https://archive.org/advancedsearch.php?" + urllib.parse.urlencode(args))["response"]
         for doc in res["docs"]:
             if not wrong_language(doc, language):
-                out += offers_from(doc, name)
+                out += offers_from(doc, name, index.files)
         if page * ROWS >= res["numFound"]:
             break
     return out

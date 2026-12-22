@@ -10,10 +10,12 @@
   <select name="language" aria-label="Language">{% for k, label in LANGUAGES.items() %}<option value="{{ k }}" {% if k == language %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
   <select name="source" aria-label="Source"><option value="">All sources</option>{% for s in SOURCES %}<option {% if s == source %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
   <label class="chk"><input type="checkbox" name="hide" value="1" {% if hide %}checked{% endif %}> Hide what I have</label>
+  <label class="chk" title="Ask the sites themselves. Slower, but also covers magazines outside archive.org’s main magazine collection"><input type="checkbox" name="live" value="1" {% if live %}checked{% endif %}> Search live</label>
   <button>Search</button>
 </form>
 {% if error %}<p class="warn">{{ error }}</p>{% endif %}
 {% if res %}
+{% if res.index %}<p class="muted small">archive.org searched in the local index ({{ res.index["items"] }} items, updated {{ res.index.updated_at|when }}). Not there? Try <a href="/find?{{ {"q": fq, "year": year, "language": language, "source": source, "live": 1}|urlencode }}"><u>a live search</u></a>.</p>{% endif %}
 {% for name, msg in res.errors %}<p class="warn">{{ name }} didn’t answer: {{ msg }}</p>{% endfor %}
 {% for name, n, total in res.capped %}<p class="muted small">{{ name }} has {{ total }} matches; these are the {{ n }} most downloaded. Add a word or a year to narrow it down.</p>{% endfor %}
 {% if not res.groups and not res.errors %}<p>Nothing found. Only titles are searched, not the text inside.</p>{% endif %}
@@ -23,11 +25,11 @@
   {% if g.series %}<p class="small muted">Your library: {% for s in g.series %}<a href="/series/{{ s.id }}"><u>{{ s.name }}</u></a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   <div class="grid">
   {% for h, status in g.rows %}{% set o = h.offer %}
-    <a class="card{% if status == 'have' %} read{% endif %}" href="{{ o.url }}" target="_blank" rel="noopener noreferrer" title="{{ o.title }}">
+    <a class="card{% if status == 'have' %} read{% endif %}" {% if is_set(o) %}href="/find/set/{{ o.ident|urlencode }}"{% else %}href="{{ o.url }}" target="_blank" rel="noopener noreferrer"{% endif %} title="{{ o.title }}">
       <img loading="lazy" src="{{ h.thumb or '/static/nocover.svg' }}" referrerpolicy="no-referrer" alt="">
       <span class="t">{{ o.title }}</span>
       <span class="s">{{ [month_name(o.month) if o.year else '', o.year or '']|select|join(' ') or 'no date' }}{% if o.size %} · {{ o.size|size }}{% endif %}</span>
-      <span class="s">{{ h.source }}{% if status in LABELS %} · {{ LABELS[status] }}{% endif %}</span>
+      <span class="s">{{ h.source }}{% if status in LABELS %} · {{ LABELS[status] }}{% endif %}{% if not h.languages %} · language unknown{% endif %}</span>
     </a>
   {% endfor %}
   </div>

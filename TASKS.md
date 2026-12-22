@@ -68,6 +68,7 @@
 - [x] 6TB mount writable for LXC 305 (2026-12-22: `ro=1` removed from `mp0`; backup of the config on the Proxmox host: `/root/305.conf.bak-20261222`). The app and scan services stay read-only through `ProtectSystem=strict`; only the downloader gets `ReadWritePaths`
 - [ ] Download worker: pick issues on `/available`, fetch one at a time (resumable, size check), file into the library without overwriting, log in `sort-moves.tsv`; not during the Drive backup
 - [x] Search across the added sources for any magazine (`/find`, `magindex/sources/find.py`, 2026-12-22): title, year, language and source filters, grouped per title, checked against the library
+- [x] Local index of archive.org's magazine collection behind `/find`, nightly update (2026-12-22)
 - [ ] Download from `/find`: results go to the same download queue as `/available`; a title not in the library yet gets a new `! English/<Title>/` or `! Dutch/<Title>/` folder and series (`source_item.series_id` is NOT NULL, so the queue can't depend on it). Whole-year sets need their files listed first (`archive_org.files`)
 - [ ] The prompts in `worker/cover_vision.py` and `worker/summarize.py` say "video game and computer magazine": make them neutral, and add non-game genres to `db.GENRES`
 - [ ] More sources: RetroMags, Gaming Alexandria, VGHF (check whether each allows automated access)

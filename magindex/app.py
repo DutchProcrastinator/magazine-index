@@ -1,6 +1,7 @@
 """FastAPI web app: browse libraries, series, issues; read pages."""
 import json
 import os
+import re
 import threading
 import urllib.error
 import urllib.parse
@@ -68,6 +69,7 @@ def human_size(n):
 
 
 templates.env.filters["size"] = human_size
+templates.env.filters["when"] = lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
 
 db.init()
 _local = threading.local()
@@ -490,16 +492,31 @@ def available(request: Request, series_id: int):
 
 
 @app.get("/find")
-def find_page(request: Request, q: str = "", source: str = "", language: str = "", year: str = "", hide: int = 0):
+def find_page(request: Request, q: str = "", source: str = "", language: str = "", year: str = "", hide: int = 0,
+              live: int = 0):
     """Search other sites for any magazine."""
     res, error = None, None
     if q.strip():
         try:
-            res = source_search.find(con(), q, source, language, source_search.parse_years(year), bool(hide))
+            res = source_search.find(con(), q, source, language, source_search.parse_years(year), bool(hide),
+                                     bool(live))
         except ValueError as e:
             error = str(e)
-    return render(request, "find.html", fq=q, source=source, language=language, year=year, hide=hide, res=res,
-                  error=error, SOURCES=list(source_search.SOURCES), LANGUAGES=source_search.LANGUAGES)
+    return render(request, "find.html", fq=q, source=source, language=language, year=year, hide=hide, live=live, res=res,
+                  error=error, SOURCES=list(source_search.SOURCES), LANGUAGES=source_search.LANGUAGES,
+                  is_set=source_search.is_set)
+
+
+@app.get("/find/set/{ident}")
+def find_set(request: Request, ident: str):
+    """The issues inside one archive.org item."""
+    if not re.fullmatch(r"[\w.@\-]+", ident):
+        raise HTTPException(404, "no such item")
+    try:
+        res, error = source_search.list_set(con(), ident), None
+    except Exception as e:
+        res, error = {"title": ident, "rows": []}, str(e) or type(e).__name__
+    return render(request, "find_set.html", ident=ident, error=error, **res)
 
 
 @app.get("/review")

@@ -33,6 +33,7 @@
 - 2026-12-22: archive.org availability is live (`magindex/sources/`, `/available/{series_id}`). The library mount in LXC 305 is writable now; the download worker is the next step, see "Downloader" in `TASKS.md`.
 
 - 2026-12-22 (later): `/find` searches the sources for any magazine, on any subject. Next: the download worker, for both `/available` and `/find`.
+- 2026-12-22 (evening): `/find` uses a local index of archive.org's magazine collection (`magindex/sources/index.py`, `magazine-source-index.timer`, nightly); `/find/set/{ident}` lists the files inside a multi-issue item.
 
 ## Next Step
 1. Try `/opds` in a reader app (Panels/Chunky/Mihon). Check that PSE streaming works there.

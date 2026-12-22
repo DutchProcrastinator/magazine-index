@@ -24,4 +24,4 @@
 
 ## Next Step
 1. When the World Radio History listing is in: check the magazine names and dates it gives on `/browse` (genre "Electronics & radio"); fix `wrh_name` in `magindex/sources/sites.py` if needed.
-2. For the user: pick the better scan of 13 duplicates, decide about four issues in Portuguese, Spanish and Japanese, `/review`, and try OPDS in a reader app. Details in `TASKS.md`.
+2. For the user: pick the better scan of 13 duplicates, decide about 125 issues in Spanish, Portuguese and Japanese (Xtreme PC, Next Level, Next Level Extra and two loose ones), `/review`, and try OPDS in a reader app. Details in `TASKS.md`.

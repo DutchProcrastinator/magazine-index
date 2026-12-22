@@ -33,13 +33,13 @@ BACKOFF = int(os.environ.get("SUMMARY_BACKOFF", "3600"))
 STOP_AFTER = int(os.environ.get("SUMMARY_STOP_AFTER", "0"))
 NO_ANSWER = "no answer from any model"
 
-PROMPT = """The input (stdin) is the OCR text of one issue of a video game / computer magazine: {title}.
+PROMPT = """The input (stdin) is the OCR text of one magazine issue: {title}.
 Pages are marked "=== Page N ===" (N = page number in the scan). OCR errors and ad copy are expected.
 Answer with exactly one JSON object and nothing else:
 {{"summary": "<4-6 sentences in English: what this issue covers, its main stories and its era/context>",
 "cover_story": "<the main feature, or null>",
 "contents": [{{"page": <N of the first page of the article>, "kind": "feature|review|preview|news|interview|tips|letters|column|other",
-  "title": "<game or article title>", "score": "<review score as printed, or null>", "note": "<one short line>"}}]}}
+  "title": "<title of the article, or of the game, product, book etc. reviewed>", "score": "<review score as printed, or null>", "note": "<one short line>"}}]}}
 List every review and preview and the main features, news stories and interviews, in page order.
 Skip adverts, the contents page, subscription offers and small news items. Only use what is in the text."""
 

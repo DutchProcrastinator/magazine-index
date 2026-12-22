@@ -33,15 +33,15 @@ DAILY_MAX = int(os.environ.get("VISION_DAILY_MAX", "2000"))
 PAUSE = float(os.environ.get("VISION_PAUSE", "3"))
 STATE = os.environ.get("VISION_STATE", "/var/lib/magazine-vision/state.json")
 
-PROMPT = """You are cataloguing scanned video game and computer magazine covers (English or Dutch).
+PROMPT = """You are cataloguing scanned magazine covers (English or Dutch; many are about video games or computers, but any subject occurs).
 The attached images are covers, in this order: {ids}.
 For each image output exactly one JSON object on its own line, nothing else:
 {{"id": <id from the list>, "magazine": "<title as printed>", "issue": <main issue number as integer or null>,
 "volume": <integer or null>, "year": <integer or null>, "month": <1-12 or null>,
-"cover_date": "<date exactly as printed, or null>", "cover_story": "<main feature, usually the big game>",
+"cover_date": "<date exactly as printed, or null>", "cover_story": "<main feature, usually the biggest headline>",
 "cover_lines": ["<other headlines, short, as printed>"], "language": "en" | "nl" | "other"}}
 Only use what is printed on the cover; use null when it is not visible or not readable. Do not guess
-dates from the games shown. For seasonal dates (e.g. "Summer 1995") give the first month of the season."""
+dates from the games, products or people shown. For seasonal dates (e.g. "Summer 1995") give the first month of the season."""
 
 HIRES_EXTRA = """
 These are high-resolution scans: read the fine print (date line, issue number, "Nummer", "Jaargang",

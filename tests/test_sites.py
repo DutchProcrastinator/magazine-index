@@ -267,3 +267,16 @@ def test_resume_only_where_the_site_can(monkeypatch):
         monkeypatch.setattr(site, "_open", lambda url, timeout, headers=None, n=name: sent.update({n: headers}))
         site.open_file(ident, "x.pdf", 1000)
     assert sent == {"telecomerfgoed.nl": None, "usmodernist.org": {"Range": "bytes=1000-"}}
+
+
+@pytest.mark.parametrize("stem,want", [
+    ("TandemSystemsReview_V3N2_Aug87", (3, "2", 1987, 8)),
+    ("InsideSolaris_V2N12Dec96", (2, "12", 1996, 12)),
+    ("Joystik_Vol1-5_83-Apr", (1, "5", 1983, 4)),
+    ("MICRO_Vol41-10_81", (None, "41", 1981, 10)),
+    ("ComputerManager_Spring99_V9N1", (9, "1", 1999, 3)),
+    ("cryptolog_49", (None, "49", None, None)),
+])
+def test_vtda_dates(stem, want):
+    r = sites.vtda_date(stem, sites.dir_read(stem))
+    assert (r.volume, r.issue, r.year, r.month) == want

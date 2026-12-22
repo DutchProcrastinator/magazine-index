@@ -454,11 +454,36 @@ VTDA_NAMES = {"BSTJ": "Bell System Technical Journal", "AmazingComputing": "Amaz
               "AtariUser": "Atari User", "Byte": "BYTE", "ComputerDecisions": "Computer Decisions",
               "ComputerGamingWorld": "Computer Gaming World", "HP_Journal": "Hewlett-Packard Journal",
               "ICLTechnicalJournal": "ICL Technical Journal", "LongLines": "Long Lines", "MICRO_6502Journal": "MICRO: The 6502 Journal",
-              "MicroCornucopia": "Micro Cornucopia", "TelecomManager": "Telecom Manager"}
+              "MicroCornucopia": "Micro Cornucopia", "TelecomManager": "Telecom Manager",
+              "EugenePCjrClub": "Eugene PCjr Club Newsletter", "NSA_Cryptolog": "Cryptolog (NSA)",
+              "MarketingTreasures": "Marketing Treasures", "InformationDisplay_SIDJournal": "Information Display",
+              "Tadem_Systems_Review": "Tandem Systems Review", "MicropolisUserGroup": "Micropolis Users Group",
+              "Electronic_Games(Reese)": "Electronic Games", "Electronic_Games(Decker)": "Electronic Games",
+              "WNIB97.1FM": "WNIB Program Guide", "WUTechReview": "Western Union Technical Review",
+              "MemphisAmigaGroup": "Memphis Amiga Group", "ComputerManager": "Computer Manager", "CSCReport": "CSC Report"}
+VTDA_PARTS_RE = re.compile(r"xref|Author_List|_pp\d+", re.I)       # indexes, single articles
+
+
+def vtda_date(stem: str, r: Read) -> Read:
+    """'..._V3N2_Aug87', '..._V9N3_Summer93', 'Joystik_Vol1-5_83-Apr', 'MICRO_Vol41-10_81' (issue 41)."""
+    if m := re.fullmatch(r"MICRO_Vol(\d+)-(\d\d?)_(\d\d)", stem):
+        return Read(str(int(m[1])), None, _full_year(m[3]), int(m[2]), None, r.start)
+    if r.year is None:
+        if m := re.search(r"([A-Z][a-z]{2,8})(\d\d)(?:_V\d+N\d+)?$", stem):
+            d = read(f"{m[1]} {_full_year(m[2])}")
+        elif m := re.search(r"_(\d\d)-([A-Z][a-z]{2})(?![a-z])", stem):
+            d = read(f"{m[2]} {_full_year(m[1])}")
+        else:
+            return r
+        if d.month:
+            r.year, r.month = d.year, d.month
+    return r
 
 
 def crawl_vtda(site):
-    yield from crawl_dirs(site, "pubs/", VTDA_NAMES, VTDA_SKIP_RE, depth=1)
+    for e in crawl_dirs(site, "pubs/", VTDA_NAMES, VTDA_SKIP_RE, depth=1):
+        if not VTDA_PARTS_RE.search(e.ident):
+            yield Entry(e.ident, e.name, vtda_date(_stem(e.ident), e.read), e.language)
 
 
 # ---------- 1000bit.it: old computer magazines ----------

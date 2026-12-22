@@ -1,6 +1,6 @@
 # magazine-index
 
-A small self-hosted web app to browse and read a personal library of PC and video game
+A small self-hosted web app to browse and read a personal library of
 magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
 
 ## Features

@@ -70,8 +70,8 @@
 - [ ] Search across the added sources for any magazine, not only games and not only titles in the library:
   - `/search-sources` page: free text, filters for source, language and year; results grouped per title, with cover, size, link and "in library" where it matches
   - each source module gets a live `find(query, language, page)` next to the per-series `search()`, which only accepts exact titles of known series; keep the one-request-per-second limit, cache results briefly
-  - results go to the same download queue; a title not in the library yet needs a target library and folder, chosen when downloading (`source_item.series_id` is NOT NULL, so the queue can't depend on it)
-  - non-game magazines go to their own library, apart from `! Magazines` (folder name: ask the user)
+  - results go to the same download queue; a title not in the library yet gets a new `! English/<Title>/` or `! Dutch/<Title>/` folder and series (`source_item.series_id` is NOT NULL, so the queue can't depend on it)
+  - the prompts in `worker/cover_vision.py` and `worker/summarize.py` say "video game and computer magazine": make them neutral, and add non-game genres to `db.GENRES`
 - [ ] More sources: RetroMags, Gaming Alexandria, VGHF (check whether each allows automated access)
 
 ## Later

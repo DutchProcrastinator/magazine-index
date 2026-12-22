@@ -1,17 +1,17 @@
 # magazine-index
 
-Organise and search a personal library of PC/video game magazines (CBZ/CBR/PDF).
+Organise and search a personal magazine library (CBZ/CBR/PDF). Mostly PC/video game magazines so far, but any subject belongs in it.
 
 ## Library
 - Root: `~/mnt/6tb/! Magazines/` (rclone mount of `data1-smb:storage/6tb`; originally `/run/media/user/6TB`).
 - Sorted: `! English/<Title>/` (year subfolders for big series: EDGE, PC Gamer UK/USA, GamePro, Game Informer, OXM, OPM, PSM, Tips & Tricks, Next Generation), `! Dutch/`.
 - Unsorted pile: `! 2 Sort/`. Strategy guides go to `~/mnt/6tb/! Guides/Strategy Guides (from Magazines)/`.
-- Keep only English and Dutch magazines about PCs/games. Non-games items are deleted.
+- Keep only English and Dutch magazines, on any subject. Never delete or reject a magazine because it isn't about games.
 
 ## Rules
 - Never overwrite: use `mv -n`/skip existing. Log every move to `! Magazines/sort-moves.tsv` (old<TAB>new).
 - rclone mount renames can fail transiently (EIO): retry a few times.
-- Log permanent deletes to `! Magazines/sort-deletes.tsv`. Buyer's guides, supplements, catalogs, promo items and non-games may be deleted without asking. Sorting scripts: `scripts/`.
+- Log permanent deletes to `! Magazines/sort-deletes.tsv`. Buyer's guides, supplements, catalogs and promo items may be deleted without asking. Sorting scripts: `scripts/`.
 - Confirm before permanent deletes; quarantine first when classification is a judgement call.
 - Run Python reading library data with `-I`.
 

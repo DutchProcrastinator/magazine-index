@@ -67,6 +67,11 @@
 - [x] Report-only first version (2026-12-22): archive.org offers matched against the library, on `/gaps` and `/available/{series_id}`, weekly refresh
 - [x] 6TB mount writable for LXC 305 (2026-12-22: `ro=1` removed from `mp0`; backup of the config on the Proxmox host: `/root/305.conf.bak-20261222`). The app and scan services stay read-only through `ProtectSystem=strict`; only the downloader gets `ReadWritePaths`
 - [ ] Download worker: pick issues on `/available`, fetch one at a time (resumable, size check), file into the library without overwriting, log in `sort-moves.tsv`; not during the Drive backup
+- [ ] Search across the added sources for any magazine, not only games and not only titles in the library:
+  - `/search-sources` page: free text, filters for source, language and year; results grouped per title, with cover, size, link and "in library" where it matches
+  - each source module gets a live `find(query, language, page)` next to the per-series `search()`, which only accepts exact titles of known series; keep the one-request-per-second limit, cache results briefly
+  - results go to the same download queue; a title not in the library yet needs a target library and folder, chosen when downloading (`source_item.series_id` is NOT NULL, so the queue can't depend on it)
+  - non-game magazines go to their own library, apart from `! Magazines` (folder name: ask the user)
 - [ ] More sources: RetroMags, Gaming Alexandria, VGHF (check whether each allows automated access)
 
 ## Later

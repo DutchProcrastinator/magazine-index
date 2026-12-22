@@ -131,3 +131,14 @@ def test_weekly_check_reuses_file_lists(ix, monkeypatch):
     for _ in range(2):
         assert [o.issue for o in archive_org.search("EDGE", "English")] == ["42", "43"]
     assert asked == ["s"]
+
+
+def test_collections(ix, monkeypatch):
+    index.upsert(ix, [doc("a", "Edge 1", collection=["videogamemagazines", "texts", "magazine_rack", "fav-me"]),
+                      doc("b", "Edge 2")], 1)
+    assert [r[0] for r in ix.execute("SELECT collections FROM offer ORDER BY ident")] == ["videogamemagazines", None]
+    monkeypatch.setattr(archive_org, "_get", lambda url: {"response": {"docs": [
+        doc("computermagazines", "Computer Magazines", collection=["magazine_rack"]),
+        doc("byte-magazine", "BYTE", collection=["computermagazines", "magazine_rack"])]}})
+    assert index.read_collections(ix) == 1
+    assert index.get_state(ix, "collections")["names"] == {"byte-magazine": "BYTE"}

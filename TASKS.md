@@ -70,7 +70,9 @@
 - [ ] Issues without a date (e.g. EDGE #184 and up) are filed in the series folder, not a year folder, unless the numbers around them share a year
 - [x] Search across the added sources for any magazine (`/find`, `magindex/sources/find.py`, 2026-12-22): title, year, language and source filters, grouped per title, checked against the library
 - [x] Local index of archive.org's magazine collection behind `/find`, nightly update (2026-12-22)
-- [ ] Download from `/find`: results go to the same download queue as `/available`; a title not in the library yet gets a new `! English/<Title>/` or `! Dutch/<Title>/` folder and series (`source_item.series_id` is NOT NULL, so the queue can't depend on it). Whole-year sets need their files listed first (`archive_org.files`)
+- [x] Sources can be switched on/off in the settings (2026-12-22)
+- [x] Browser over the stored listings (`/browse`): genre → magazine → issues (2026-12-22)
+- [ ] Download from `/find` and `/browse`: results go to the same download queue as `/available`; a title not in the library yet gets a new `! English/<Title>/` or `! Dutch/<Title>/` folder and series (`source_item.series_id` is NOT NULL, so the queue can't depend on it). Whole-year sets need their files listed first (`archive_org.files`)
 - [ ] The prompts in `worker/cover_vision.py` and `worker/summarize.py` say "video game and computer magazine": make them neutral, and add non-game genres to `db.GENRES`
 - [x] More sources (2026-12-22): World Radio History, VintageApple, Bitsavers, Pix's Origin Adventures (PC Zone, PC Review), MSX Computer Magazine (Dutch), RetroMags (look only)
 - [ ] Possible further sources: vtda.org/pubs (open folders, but robots.txt asks 60 s between requests), Amiga Magazine Rack (page images only). Not possible: see DECISIONS.md

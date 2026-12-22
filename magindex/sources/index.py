@@ -7,6 +7,7 @@ CLI: python -m magindex.sources.index [--full]
   or the last one is older than FULL_DAYS. An interrupted full crawl resumes.
 """
 import argparse
+import contextlib
 import datetime as dt
 import json
 import random
@@ -15,11 +16,11 @@ import time
 import urllib.parse
 
 from .. import db
-from . import archive_org
+from . import archive_org, switched_off
 
 SCOPE = ("collection:magazine_rack AND (language:(eng OR en OR English OR dut OR nld OR nl OR Dutch OR mul OR und"
          " OR zxx) OR (*:* AND NOT language:[* TO *])) AND mediatype:texts AND NOT access-restricted-item:true")
-FIELDS = ("identifier", "title", "date", "language", "item_size", "subject", "downloads")
+FIELDS = ("identifier", "title", "date", "language", "item_size", "subject", "downloads", "collection")
 FULL_DAYS = 30
 RESUME_DAYS = 2
 FILES_DAYS = 30
@@ -38,6 +39,7 @@ CREATE TABLE IF NOT EXISTS offer (
     size INTEGER,
     subject TEXT,                    -- JSON list or string
     downloads INTEGER NOT NULL DEFAULT 0,
+    collections TEXT,                -- space-separated, says what the magazine is about (browse.py)
     run INTEGER NOT NULL             -- full crawl that saw it last
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS offer_fts USING fts5(title, content='offer', content_rowid='id');
@@ -69,6 +71,9 @@ def connect() -> sqlite3.Connection:
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
+    if "collections" not in {r[1] for r in con.execute("PRAGMA table_info(offer)")}:
+        with contextlib.suppress(sqlite3.OperationalError):   # another process was first
+            con.execute("ALTER TABLE offer ADD COLUMN collections TEXT")
     return con
 
 
@@ -86,17 +91,25 @@ def _dump(v):
     return json.dumps(v, ensure_ascii=False) if v else None
 
 
+def _collections(doc) -> str | None:
+    """The collections an item is in, without people's favourites lists."""
+    found = doc.get("collection") or []
+    found = [found] if isinstance(found, str) else found
+    return " ".join(c for c in found if not c.startswith("fav-") and c not in ("magazine_rack", "texts")) or None
+
+
 def upsert(con, docs, run: int) -> None:
     rows = []
     for d in docs:
         o = archive_org.hit_from(d).offer
         rows.append((o.ident, o.title, d.get("date"), o.year, _dump(d.get("language")), o.size,
-                     _dump(d.get("subject")), int(d.get("downloads") or 0), run))
+                     _dump(d.get("subject")), int(d.get("downloads") or 0), _collections(d), run))
     con.executemany(
-        "INSERT INTO offer (ident, title, date, year, language, size, subject, downloads, run) VALUES (?,?,?,?,?,?,?,?,?)"
+        "INSERT INTO offer (ident, title, date, year, language, size, subject, downloads, collections, run)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?)"
         " ON CONFLICT (ident) DO UPDATE SET title=excluded.title, date=excluded.date, year=excluded.year,"
         " language=excluded.language, size=excluded.size, subject=excluded.subject, downloads=excluded.downloads,"
-        " run=excluded.run", rows)
+        " collections=excluded.collections, run=excluded.run", rows)
 
 
 # ---------- crawling ----------
@@ -152,7 +165,8 @@ def full(con) -> int:
         con.commit()
         raise CrawlError(f"listing stopped at {job['seen']} of {job['expected']}")
     gone = con.execute("DELETE FROM offer WHERE run<?", (job["run"],)).rowcount
-    set_state(con, run=job["run"], full_job=None, full_at=time.time(), since=job["since"], updated_at=time.time())
+    set_state(con, run=job["run"], full_job=None, full_at=time.time(), since=job["since"], updated_at=time.time(),
+              fields=list(FIELDS))
     con.commit()
     con.execute("INSERT INTO offer_fts(offer_fts) VALUES ('optimize')")
     con.commit()
@@ -180,6 +194,19 @@ def update(con) -> int | None:
     con.commit()
     print(f"{seen} new or changed since {since}", flush=True)
     return seen
+
+
+def read_collections(con) -> int:
+    """Names of the collections that hold a single magazine: many issues are only titled "September 1955, Vol 28"."""
+    args = [("q", "collection:magazine_rack AND mediatype:collection"), ("rows", UPDATE_MAX), ("output", "json")]
+    args += [("fl[]", f) for f in ("identifier", "title", "collection")]
+    docs = archive_org._get("https://archive.org/advancedsearch.php?" + urllib.parse.urlencode(args))["response"]["docs"]
+    parents = {c for d in docs for c in (_collections(d) or "").split()}
+    names = {d["identifier"]: str(d.get("title") or "") for d in docs if d["identifier"] not in parents}
+    if names:
+        set_state(con, collections={"at": time.time(), "names": names})
+        con.commit()
+    return len(names)
 
 
 # ---------- use by the app ----------
@@ -252,13 +279,25 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--full", action="store_true", help="read the whole collection again")
     a = ap.parse_args()
+    db.init()
+    if archive_org.NAME in switched_off(db.connect()) and not a.full:
+        print("archive.org is switched off", flush=True)
+        return
     con = connect()
     full_at = get_state(con, "full_at")
-    if a.full or get_state(con, "full_job") or not full_at or time.time() - full_at > FULL_DAYS * 86400:
+    # A field that was added later is only complete after a full crawl.
+    if a.full or get_state(con, "full_job") or not full_at or get_state(con, "fields") != list(FIELDS) \
+            or time.time() - full_at > FULL_DAYS * 86400:
         full(con)
     elif update(con) is None:
         print("too many changes for an update, doing a full crawl", flush=True)
         full(con)
+    known = get_state(con, "collections")
+    if not known or time.time() - known["at"] > FULL_DAYS * 86400:
+        print(f"{read_collections(con)} collections", flush=True)
+    con.close()
+    from . import browse
+    print(f"{browse.rebuild()} magazines to browse", flush=True)
 
 
 if __name__ == "__main__":

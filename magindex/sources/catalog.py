@@ -202,6 +202,7 @@ class Site:
     pause: float = 1.5           # seconds between requests
     days: int = 30               # how long a listing stays good
     downloads: bool = True       # False: only shows what is there (e.g. members-only downloads)
+    genre: str | None = None     # for the browser (browse.GENRES), when archive.org doesn't know the magazine
     note: str = ""
     _robots: Robots | None = field(default=None, repr=False)
 
@@ -367,7 +368,7 @@ class Site:
 # ---------- CLI ----------
 
 def main():
-    from . import check_series
+    from . import browse, check_series, switched_off
     from .sites import SITES
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--site", nargs="*", choices=list(SITES), help="only these")
@@ -391,11 +392,16 @@ def main():
             with lock:
                 done.append(site)
             print(f"{site.NAME}: {n} issues ({time.time() - t:.0f}s)", flush=True)
-    sites = [s for n, s in SITES.items() if not a.site or n in a.site]
+    db.init()
+    off = switched_off(db.connect())
+    sites = [s for n, s in SITES.items() if (n in a.site if a.site else n not in off)]
+    if not sites:
+        print("all sites are switched off", flush=True)
+        return
     with ThreadPoolExecutor(len(sites)) as pool:   # different sites, so each still gets one request at a time
         list(pool.map(one, sites))
     if done:
-        db.init()
+        browse.rebuild()
         check_series(db.connect(), done)
     if failed:
         raise SystemExit(f"failed: {', '.join(failed)}")

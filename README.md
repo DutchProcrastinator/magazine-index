@@ -34,6 +34,8 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
   `/gaps` and `/available/<series id>` list the issues you don't have, with links and download buttons.
 - Downloads: chosen issues go into a queue (`/jobs`); `magazine-download.service` fetches them one at a time,
   checks them and files them in the series' folder. It never overwrites a file and pauses during the nightly backup.
+- Browse everything other sites list (`/browse`): by genre, then magazine, then issue, marking what the library has.
+  Each site can be switched on or off in the settings.
 - Search other sites for any magazine (`/find`): by title, year and language, grouped per magazine, showing which
   issues you already have. Sources are in `magindex/sources/`.
   Besides archive.org: World Radio History, VintageApple, Bitsavers, Pix's Origin Adventures (PC Zone, PC Review),

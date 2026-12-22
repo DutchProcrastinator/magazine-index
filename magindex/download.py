@@ -45,11 +45,11 @@ class Stopped(Exception):
 
 def enqueue(con, series_id: int, picks) -> int:
     """Queue offers of a series, given as (source, ident, file). Returns how many were added."""
-    n = 0
+    n, off = 0, sources.switched_off(con)
     for source, ident, file in picks:
         o = con.execute("SELECT * FROM source_item WHERE series_id=? AND source=? AND ident=? AND file=?",
                         (series_id, source, ident, file)).fetchone()
-        if not o or not can_download(source):
+        if not o or source in off or not can_download(source):
             continue
         # The same file, or another copy of the same issue, is already on its way.
         if con.execute("SELECT 1 FROM download WHERE status IN ('queued','running') AND series_id=?1 AND"

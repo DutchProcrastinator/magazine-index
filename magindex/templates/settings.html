@@ -24,6 +24,21 @@
 </tr>
 </table>
 
+<h2 id="sources">Outside sources</h2>
+<p class="muted">Sites used by Browse, Find, the gaps pages and the weekly checks. A site that is switched off isn’t shown or contacted for any of these; downloads already in the queue still finish. Its stored listing is kept, and is brought up to date at the next nightly or weekly check after you switch it on again.</p>
+<form method="post" action="/settings/sources">
+<table class="gaps">
+<tr><th>On</th><th>Site</th><th>Issues listed</th><th>Last read</th><th></th></tr>
+{% for s in outside %}<tr>
+  <td><input type="checkbox" name="on" value="{{ s.name }}" aria-label="{{ s.name }}" {% if s.on %}checked{% endif %}></td>
+  <td><a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.name }}</a></td>
+  <td>{{ '{:,}'.format(s.n) if s.n else '' }}</td><td>{{ s.read_at|when if s.read_at else 'not yet' }}</td>
+  <td class="muted">{% if not s.downloads %}look only: no downloads{% endif %}</td></tr>
+{% endfor %}
+</table>
+<p><button>Save</button></p>
+</form>
+
 <h2>Reader apps (OPDS)</h2>
 <p>Add <code>{{ request.base_url }}opds</code> as an OPDS catalog in a reader app (Panels, Chunky, KyBook, Librera, Mihon…).
 Apps with page streaming (OPDS-PSE) read page by page without downloading the whole file.</p>

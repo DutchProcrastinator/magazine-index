@@ -130,6 +130,8 @@ CREATE TABLE IF NOT EXISTS source_item (
     seen_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (source, series_id, ident, file)
 );
+-- Outside sources that are switched off in the settings. What was found there stays stored, but isn't shown.
+CREATE TABLE IF NOT EXISTS source_off (source TEXT PRIMARY KEY);
 -- Download queue (magindex/download.py). Keeps its own copy of the offer: source_item is refilled weekly.
 CREATE TABLE IF NOT EXISTS download (
     id INTEGER PRIMARY KEY,

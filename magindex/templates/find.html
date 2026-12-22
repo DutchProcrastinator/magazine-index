@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Find magazines{% if fq %} · {{ fq }}{% endif %}{% endblock %}
-{% set LABELS = {"have": "in library", "missing": "not in library", "unsure": "maybe in library"} %}
 {% block content %}
 <div class="bar"><h1>Find magazines elsewhere</h1>
-  {% if res %}<span class="muted">{{ res.shown }} results in {{ res.groups|length }} titles</span>{% endif %}</div>
+  {% if res %}<span class="muted">{{ res.shown }} results in {{ res.groups|length }} titles</span>{% endif %}
+  <span class="tools"><a href="/browse"><u>Browse by genre</u></a></span></div>
+{% if not SOURCES %}<p class="warn">All sources are switched off. <a href="/settings#sources"><u>Switch one on in the settings</u></a>.</p>{% endif %}
 <form class="viewbar" action="/find">
   <input type="search" name="q" value="{{ fq }}" placeholder="Magazine title…" aria-label="Magazine title" required {% if not fq %}autofocus{% endif %}>
   <input name="year" value="{{ year }}" placeholder="Year or 1985-1990" aria-label="Year or range" size="15">
@@ -25,12 +26,7 @@
   {% if g.series %}<p class="small muted">Your library: {% for s in g.series %}<a href="/series/{{ s.id }}"><u>{{ s.name }}</u></a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   <div class="grid">
   {% for h, status in g.rows %}{% set o = h.offer %}
-    <a class="card{% if status == 'have' %} read{% endif %}" {% if h.source == 'archive.org' and is_set(o) %}href="/find/set/{{ o.ident|urlencode }}"{% else %}href="{{ o.url }}" target="_blank" rel="noopener noreferrer"{% endif %} title="{{ o.title }}">
-      <img loading="lazy" src="{{ h.thumb or '/static/nocover.svg' }}" referrerpolicy="no-referrer" alt="">
-      <span class="t">{{ o.title }}</span>
-      <span class="s">{{ [month_name(o.month) if o.year else '', o.year or '']|select|join(' ') or 'no date' }}{% if o.size %} · {{ o.size|size }}{% endif %}</span>
-      <span class="s">{{ h.source }}{% if status in LABELS %} · {{ LABELS[status] }}{% endif %}{% if not h.languages %} · language unknown{% endif %}</span>
-    </a>
+    {% include "_offer_card.html" %}
   {% endfor %}
   </div>
 </details>

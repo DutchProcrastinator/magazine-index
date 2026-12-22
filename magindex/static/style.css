@@ -146,3 +146,14 @@ details.found summary { cursor:pointer; }
 details.found .grid { margin:.7rem 0; }
 button.mini { padding:.05rem .45rem; font-size:.8rem; }
 .dlbar { position:sticky; top:0; background:var(--bg); padding:.4rem 0; z-index:1; }
+
+/* browsing other sites */
+.genres { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:.8rem; }
+.genre { display:block; background:var(--panel); border-radius:6px; padding:.7rem .9rem; }
+.genre:hover, .genre:focus-visible { background:#2e323a; }
+.genre b { color:var(--accent); display:block; }
+.genre .top { display:block; margin-top:.35rem; }
+.pager { display:flex; gap:1rem; margin:.8rem 0; }
+.pager a { text-decoration:underline; }
+nav.years a.on { background:var(--accent); color:#000; }
+h2[id] { scroll-margin-top:4rem; }

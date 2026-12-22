@@ -9,7 +9,7 @@ import time
 from dataclasses import asdict, dataclass
 
 from ..parse import MONTH_ALT
-from . import BUNDLE_RE, OTHER_REGION_RE, Offer, _squash, _status, archive_org, base_name, index, name_key, parse_offer, region_of, title_rest
+from . import BUNDLE_RE, OTHER_REGION_RE, Offer, _squash, _status, archive_org, base_name, index, name_key, parse_offer, region_of, switched_off, title_rest
 
 LANGUAGES = {"": "English + Dutch", "English": "English", "Dutch": "Dutch", "any": "Any language"}
 CACHE_SECONDS = 900
@@ -65,6 +65,12 @@ def magazine_name(title: str) -> str:
     m = NAME_END_RE.search(t)
     name = (t[:m.start()] if m else t).strip(" -–—~:;,([|/.")
     return re.sub(r"\s+", " ", name) or t
+
+
+def enabled(con) -> list[str]:
+    """Names of the sources that are switched on."""
+    off = switched_off(con)
+    return [n for n in SOURCES if n not in off]
 
 
 def _search(source: str, words, years):
@@ -138,6 +144,22 @@ class _Library:
         return found.pop() if len(found) == 1 else "unsure"   # US and UK editions disagree
 
 
+def library_names(con) -> dict[str, str]:
+    """{name_key: name} of the magazines in the library."""
+    return _Library(con).keys
+
+
+def check(con, hits) -> tuple[list, list]:
+    """([(hit, status)], library series they belong to)."""
+    lib, rows, series = _Library(con), [], {}
+    for h in hits:
+        base = lib.match(h.offer.title)
+        rows.append((h, lib.status(base, h.offer) if base else "new"))
+        if base:
+            series.update((s["id"], s) for s, _ in lib.bases[base])
+    return rows, list(series.values())
+
+
 def _order(hit: Hit):
     o = hit.offer
     n = re.match(r"\d+", o.issue or "")
@@ -151,7 +173,10 @@ def find(con, q: str, source: str = "", language: str = "", years=None, hide_hav
     words, hits, capped, errors = words_of(q), [], [], []
     # The index only holds English, Dutch and unlabelled items.
     indexed = None if live or language == "any" else index.status()
-    for name in ([source] if source in SOURCES else SOURCES) if words else []:
+    names = enabled(con)
+    if archive_org.NAME not in names:
+        indexed = None
+    for name in [n for n in names if source not in SOURCES or n == source] if words else []:
         try:
             if indexed and name == archive_org.NAME:
                 found, total = index.find(words, years, language)

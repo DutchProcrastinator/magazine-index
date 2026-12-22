@@ -166,10 +166,10 @@ def crawl_retromags(site):
 
 
 SITES = {s.NAME: s for s in (
-    Site("worldradiohistory.com", "https://www.worldradiohistory.com", crawl_wrh, pause=5),
-    Site("vintageapple.org", "https://vintageapple.org", crawl_va),
-    Site("bitsavers.org", "https://bitsavers.org", crawl_bitsavers),
-    Site("pixsoriginadventures.co.uk", "https://www.pixsoriginadventures.co.uk", crawl_pix),
-    Site("msxcomputermagazine.nl", "https://msxcomputermagazine.nl", crawl_msx),
-    Site("retromags.com", "https://www.retromags.com", crawl_retromags, pause=10, days=7, downloads=False),
+    Site("worldradiohistory.com", "https://www.worldradiohistory.com", crawl_wrh, pause=5, genre="Electronics & radio"),
+    Site("vintageapple.org", "https://vintageapple.org", crawl_va, genre="Computers"),
+    Site("bitsavers.org", "https://bitsavers.org", crawl_bitsavers, genre="Computers"),
+    Site("pixsoriginadventures.co.uk", "https://www.pixsoriginadventures.co.uk", crawl_pix, genre="Video games"),
+    Site("msxcomputermagazine.nl", "https://msxcomputermagazine.nl", crawl_msx, genre="Computers"),
+    Site("retromags.com", "https://www.retromags.com", crawl_retromags, pause=10, days=7, downloads=False, genre="Video games"),
 )}

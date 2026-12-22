@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 
 from . import db, download, jobs, meta, ocr, pages, scan, sources, wiki
 from .parse import natural_key
-from .sources import find as source_search
+from .sources import archive_org, browse, find as source_search
 
 HERE = Path(__file__).parent
 MONTH_NAMES = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -536,7 +536,7 @@ def find_page(request: Request, q: str = "", source: str = "", language: str = "
         except ValueError as e:
             error = str(e)
     return render(request, "find.html", fq=q, source=source, language=language, year=year, hide=hide, live=live, res=res,
-                  error=error, SOURCES=list(source_search.SOURCES), LANGUAGES=source_search.LANGUAGES,
+                  error=error, SOURCES=source_search.enabled(con()), LANGUAGES=source_search.LANGUAGES,
                   is_set=source_search.is_set)
 
 
@@ -545,11 +545,42 @@ def find_set(request: Request, ident: str):
     """The issues inside one archive.org item."""
     if not re.fullmatch(r"[\w.@\-]+", ident):
         raise HTTPException(404, "no such item")
+    if archive_org.NAME not in source_search.enabled(con()):
+        return RedirectResponse("/settings#sources", status_code=303)
     try:
         res, error = source_search.list_set(con(), ident), None
     except Exception as e:
         res, error = {"title": ident, "rows": []}, str(e) or type(e).__name__
     return render(request, "find_set.html", ident=ident, error=error, **res)
+
+
+@app.get("/browse")
+def browse_page(request: Request, genre: str = "", language: str = "", q: str = "", sort: str = "views", few: int = 0,
+                page: int = 1):
+    """What the outside sources list: genres, or the magazines of one genre (or of a search)."""
+    on = source_search.enabled(con())
+    ctx = {"genre": genre, "language": language, "bq": q.strip(), "sort": sort if sort in browse.SORTS else "views",
+           "few": few, "page": max(page, 1), "sources": on, "SORTS": browse.SORTS, "FEW": browse.FEW,
+           "ready": browse.ensure(), "genres": [], "mags": [], "total": 0, "pages": 1, "mine": {}}
+    if on and (genre or ctx["bq"]):
+        ctx["mags"], ctx["total"] = browse.magazines(on, genre, language, q, sort, bool(few), page)
+        ctx["pages"] = max(1, -(-ctx["total"] // browse.PER_PAGE))
+        ctx["mine"] = source_search.library_names(con())
+    elif on:
+        ctx["genres"] = browse.genres(on, language, bool(few))
+    return render(request, "browse.html", **ctx)
+
+
+@app.get("/browse/title/{key:path}")
+def browse_title(request: Request, key: str, year: str = "", page: int = 1):
+    """The issues of one magazine at the outside sources."""
+    on = source_search.enabled(con())
+    browse.ensure()
+    res = browse.magazine(on, key, year, page) if on else None
+    if not res:
+        raise HTTPException(404, "not listed at the sources that are switched on")
+    rows, series = source_search.check(con(), res.pop("hits"))
+    return render(request, "browse_title.html", rows=rows, series=series, is_set=source_search.is_set, **res)
 
 
 @app.get("/review")
@@ -814,7 +845,18 @@ def _run_scan(names):
 def settings(request: Request):
     last = con().execute("SELECT scan_log.*, library.name FROM scan_log LEFT JOIN library"
                          " ON library.id=scan_log.library_id ORDER BY scan_log.id DESC LIMIT 10").fetchall()
-    return render(request, "settings.html", scan=_scan, last=last)
+    listed, on = browse.listings(), source_search.enabled(con())
+    outside = [{"name": n, "url": getattr(s, "base", "https://archive.org/details/magazine_rack"), "on": n in on,
+                "downloads": download.can_download(n), "n": listed.get(n, (0, None))[0],
+                "read_at": listed.get(n, (0, None))[1]} for n, s in source_search.SOURCES.items()]
+    return render(request, "settings.html", scan=_scan, last=last, outside=outside)
+
+
+@app.post("/settings/sources")
+async def save_sources(request: Request):
+    form = await request.form()
+    sources.switch(con(), set(form.getlist("on")), list(source_search.SOURCES))
+    return RedirectResponse("/settings#sources", status_code=303)
 
 
 @app.post("/settings/library")

@@ -114,6 +114,19 @@ def names_other(file: str, name: str) -> bool:
     return base not in lead and lead not in initials
 
 
+# ---------- switching sources on and off ----------
+
+def switched_off(con) -> set[str]:
+    return {r[0] for r in con.execute("SELECT source FROM source_off")}
+
+
+def switch(con, on, names) -> None:
+    """Of the sources `names`, only those in `on` stay on. Their listings and offers are kept."""
+    with con:
+        con.execute("DELETE FROM source_off")
+        con.executemany("INSERT INTO source_off (source) VALUES (?)", [(n,) for n in names if n not in on])
+
+
 # ---------- storage and comparison ----------
 
 def store(con, source: str, series_id: int, offers) -> None:
@@ -165,7 +178,8 @@ def compare(con, series_id: int) -> dict:
     items = con.execute("SELECT issue, volume, year, month FROM item WHERE series_id=? AND missing=0",
                         (series_id,)).fetchall()
     groups, unsure = {}, []
-    for o in con.execute("SELECT * FROM source_item WHERE series_id=? ORDER BY year IS NULL, year, month,"
+    for o in con.execute("SELECT * FROM source_item WHERE series_id=?"
+                         " AND source NOT IN (SELECT source FROM source_off) ORDER BY year IS NULL, year, month,"
                          " CAST(issue AS INTEGER), title", (series_id,)):
         st = _status(o, items, region, siblings)
         if st == "missing" and o["file"] and names_other(o["file"], base):
@@ -230,6 +244,8 @@ def main():
     ap.add_argument("--source", nargs="*", choices=list(SOURCES), help="only these sites")
     a = ap.parse_args()
     db.init()
-    failed = check_series(db.connect(), [s for n, s in SOURCES.items() if not a.source or n in a.source], a.series)
+    con = db.connect()
+    off = switched_off(con)
+    failed = check_series(con, [s for n, s in SOURCES.items() if (n in a.source if a.source else n not in off)], a.series)
     if failed:
         raise SystemExit(f"{failed} lookups failed")

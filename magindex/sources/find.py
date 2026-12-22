@@ -31,6 +31,10 @@ _MARK = (r"(?:issues?|iss|numbers?|nr|no|n°|vol|volume|v|jaargang(?:en)?)\b[\s.
 NAME_END_RE = re.compile(r"(?<=\S)[\s\-–—~:;,(\[|/.]+(?:the\s+)?(?:" + _MARK + r"|\d{1,4}[a-z]?\s*(?:$|[(\[\-–—:,]|" + _MARK + r"))",
                          re.I)
 YEAR_RE = re.compile(r"(?<!\d)((?:18|19|20)\d\d)(?!\d)")
+# "1935 to 1939 Popular Science", "Life 1950-1959": several years in one item.
+SPAN = r"(?:18|19|20)\d\d\s*(?:[-–—]|to|through|t/m)\s*(?:18|19|20)\d\d(?!\d)"
+SPAN_RE = re.compile(r"(?<!\d)" + SPAN, re.I)
+LEAD_SPAN_RE = re.compile(r"^" + SPAN + r"[\s:.,\-–—]+(?=.*[^\W\d_]{2})", re.I)
 PART_RE = re.compile(r"\b(?:table of contents|index)\s*$", re.I)   # microfilm leaflets, not issues
 
 
@@ -65,6 +69,7 @@ def magazine_name(title: str) -> str:
     t = re.sub(r"\.(?:pdf|cb[rz7]|zip|rar)$", "", title.strip(), flags=re.I).replace("_", " ")
     if " " not in t:
         t = t.replace("-", " ")
+    t = LEAD_SPAN_RE.sub("", t)
     m = NAME_END_RE.search(t)
     name = (t[:m.start()] if m else t).strip(" -–—~:;,([|/.")
     return re.sub(r"\s+", " ", name) or t
@@ -92,7 +97,7 @@ def _search(source: str, words, years):
 
 def is_set(offer: Offer) -> bool:
     """Probably holds several issues, so worth listing its files."""
-    return bool(BUNDLE_RE.search(offer.title)) or (offer.issue is None and offer.month is None)
+    return bool(BUNDLE_RE.search(offer.title) or SPAN_RE.search(offer.title)) or (offer.issue is None and offer.month is None)
 
 
 def _set_offers(ident: str, title: str, name: str) -> list[tuple[Offer, str | None]]:
@@ -125,7 +130,7 @@ def list_set(con, ident: str) -> dict:
     if not rows:   # uploaded as page images: the site makes a PDF of those
         o = next((h.offer for h in _cached() if h.offer.ident == ident), None) or archive_hit(ident).offer
         rows.append((o, lib.status(base, o) if base else "new"))
-    return {"title": title, "rows": rows, "series": [s for s, _ in lib.bases[base]] if base else [], "name": name}
+    return {"title": title, "rows": rows, "series": [s for s, _ in lib.bases[base]] if base else [], "magazine": name}
 
 
 def _cached() -> list:

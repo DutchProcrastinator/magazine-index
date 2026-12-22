@@ -15,7 +15,7 @@ import time
 from ..parse import MONTH_ALT
 from . import archive_org, catalog, index, name_key
 
-VERSION = 1             # raise it when the grouping or the genres change
+VERSION = 2             # raise it when the grouping or the genres change
 FEW = 3                 # magazines with fewer issues than this are hidden unless asked for
 PER_PAGE = 120
 ISSUES = 300            # up to here all issues are on one page, above it one year at a time

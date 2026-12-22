@@ -16,6 +16,8 @@ from tests.test_meta import con  # noqa: F401  (fixture: EDGE #42 Feb 1997)
     ("Commodore 64 Magazine Issue 3", "Commodore 64 Magazine"),
     ("3DO Magazine 04 (1995)", "3DO Magazine"),
     ("1984", "1984"),
+    ("1935 to 1939 Popular Science Magazine", "Popular Science Magazine"),
+    ("Life 1950-1959", "Life"),
 ])
 def test_magazine_name(title, name):
     assert find.magazine_name(title) == name

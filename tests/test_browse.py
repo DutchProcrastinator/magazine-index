@@ -134,6 +134,11 @@ def test_pages(con, listed, monkeypatch):  # noqa: F811
     r = c.post("/downloads", data={"pick": '["archive.org","e1",""]', "name": "EDGE", "language": "English"})
     assert r.json()["queued"] == 1 and "download queued" in c.get("/find?q=edge").text
     assert c.post("/downloads", data={"pick": "x", "name": "EDGE", "language": "English"}).status_code == 400
+    monkeypatch.setattr(index, "files", lambda i: [("EDGE 044.pdf", 5), ("Edge 045.pdf", 0), ("Panorama 9.pdf", 5)])
+    page = c.get("/find/set/e3").text
+    assert page.count('name="pick"') == 3 and page.count("data-unsure") == 1 and "#45" in page and 'value="EDGE"' in page
+    monkeypatch.setattr(index, "files", lambda i: [])
+    assert c.get("/find/set/e3").text.count('name="pick"') == 1   # the PDF that the site makes
     c.post("/settings/sources", data={"on": ["archive.org"]})
     assert "retromags.com" not in c.get("/browse/title/edge").text
     c.post("/settings/sources", data={})

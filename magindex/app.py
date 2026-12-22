@@ -573,10 +573,10 @@ def find_set(request: Request, ident: str):
     try:
         res, error = source_search.list_set(con(), ident), None
     except Exception as e:
-        res, error = {"title": ident, "rows": [], "series": [], "name": ident}, str(e) or type(e).__name__
+        res, error = {"title": ident, "rows": [], "series": [], "magazine": ident}, str(e) or type(e).__name__
     languages = source_search.archive_hit(ident).languages if res["rows"] else []
     return render(request, "find_set.html", ident=ident, error=error, **res, **pick_context(),
-                  file_as=source_search.file_as(res["name"], res["series"], languages))
+                  file_as=source_search.file_as(res["magazine"], res["series"], languages))
 
 
 @app.get("/browse")

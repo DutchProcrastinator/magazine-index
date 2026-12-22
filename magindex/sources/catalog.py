@@ -206,6 +206,7 @@ class Site:
     genre: str | None = None     # for the browser (browse.GENRES), when archive.org doesn't know the magazine
     note: str = ""
     files: str = ""              # address in front of the files, when they aren't on the site's own host
+    query_files: bool = False    # files are at 'path?query' instead of at a plain path
     _robots: Robots | None = field(default=None, repr=False)
     _pages: int = field(default=0, repr=False)
 
@@ -227,6 +228,9 @@ class Site:
         return f"{self.base}/{urllib.parse.quote(path, safe='/()!,;+&@=~')}"
 
     def file_url(self, ident: str) -> str:
+        path, _, query = ident.partition("?")
+        if self.query_files and query:
+            return f"{self.url(path)}?{urllib.parse.quote(query, safe=':=&')}"
         return f"{self.files}/{urllib.parse.quote(ident, safe='/()!,;+&@=~')}" if self.files else self.url(ident)
 
     def _open(self, url: str, timeout: int = 60, method: str = "GET", headers=None):
@@ -379,7 +383,8 @@ class Site:
             if e.code in (404, 410):
                 raise LookupError(f"no longer at {self.NAME}")
             raise
-        return {"name": ident, "size": int(size) if size else None, "md5": None}
+        name = ident if FILE_RE.search(ident) else ident.rsplit("/", 1)[-1] + ".pdf"     # 'page?download=57:1946-01'
+        return {"name": name, "size": int(size) if size else None, "md5": None}
 
     def open_file(self, ident: str, file: str, offset: int = 0, timeout: int = 60):
         self._check(ident)

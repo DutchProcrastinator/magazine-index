@@ -115,7 +115,7 @@ def test_1000bit():
     view = '<a href="/js/web/viewer.html?file=%2Friviste%2F80micro%2F1980%5F01%2Epdf#zoom=page-fit">Magazine</a>'
     assert crawl("1000bit.it", {
         "support/riviste/testate.asp": '<a href="rivista.asp?id=84">80 Micro</a><a href="rivista.asp?id=12">Applicando</a>',
-        "support/riviste/rivista.asp?id=84": view + view,
+        "support/riviste/rivista.asp?id=84": "Data:1980/01<br/>&nbsp; n. 1980_01&nbsp;" + view + view,
     }) == [("riviste/80micro/1980_01.pdf", "80 Micro (January 1980)", "English")]
 
 
@@ -156,3 +156,75 @@ def test_muzines_is_look_only():
                                    "mags/es": "<a href='/mags/es/83/09/736'>ES Sep 83</a><a href='/mags/es'>x</a>"}) == [
         ("mags/es/83/09/736", "Electronic Soundmaker (September 1983)", "English")]
     assert not sites.SITES["muzines.co.uk"].downloads
+
+
+def test_1000bit_entries():
+    text = """Data:1983/06/09<br/>&nbsp; n. 013&nbsp;<br/><a href="/js/web/viewer.html?file=%2Friviste%2Fpcn%2Fpcn013%2D09jun1983%2Epdf#zoom=page-fit" target="_blank">Magazine<BR></a>
+      <a href="/js/web/viewer.html?file=%2Friviste%2Fpcn%2Fpcn013%2D09jun198344%2D45%2Epdf#zoom">Ajile: Portable state of the art<BR></a>
+      Data:1889/03<br/>&nbsp; n. 69_1889&nbsp;<br/><a href="/js/web/viewer.html?file=%2Friviste%2Fg%2Fcompute_gazette_issue_69_1889_mar%2Epdf#z">Magazine</a>
+      Data:1981/04<br/>&nbsp; n. 198104&nbsp;<br/><a href="/js/web/viewer.html?file=%2Friviste%2Fp%2Fpracticalcomputing198104_04%2Epdf">Magzine</a>
+      Data:1982/01<br/>&nbsp; n. 2&nbsp;<br/><a href="/js/web/viewer.html?file=%2Friviste%2Fp%2Fcut%2Epdf">Only an article</a>"""
+    assert [(e.ident, e.title) for e in sites.bit_entries("X", text)] == [
+        ("riviste/pcn/pcn013-09jun1983.pdf", "X Issue 13 (9 June 1983)"),
+        ("riviste/g/compute_gazette_issue_69_1889_mar.pdf", "X Issue 69 (March 1989)"),
+        ("riviste/p/practicalcomputing198104_04.pdf", "X (April 1981)")]
+
+
+@pytest.mark.parametrize("title,want", [
+    ("Horizon Magazine Archive, 1959–1988 | USModernist Library", "Horizon"),
+    ("Architects' Journal (AJ) Archive", "Architects' Journal"),
+    ("The Architectural Review (UK)", "The Architectural Review (UK)"),
+])
+def test_usmodernist_name(title, want):
+    assert sites.um_name(title) == want
+
+
+def test_militaire_spectator_month_and_register():
+    row = ('<div class="views-row"><time datetime="{d}T12:00:00Z">x</time> Nummer: {n} <a href="/sites/default/files/{f}.pdf">x</a></div>')
+    page = row.format(d="2016-01-01", n=12, f="MS 12-2016") + row.format(d="1937-12-01", n=13, f="register 1937") \
+        + row.format(d="1832-01-01", n=2, f="ms1832-2")
+    assert [e[1] for e in crawl("militairespectator.nl", {"uitgaven?page=0": page})] == [
+        "Militaire Spectator Issue 12 (December 2016)", "Militaire Spectator Issue 2 (January 1832)"]
+
+
+def test_color_computer_archive_names():
+    root = "repo/Documents/Magazines/"
+    got = crawl("colorcomputerarchive.com", {
+        root: '<a href="OSKer, The/">x</a><a href="OS-9 Newsletter/">x</a><a href="Color Computer News/">x</a>',
+        root + "OSKer, The/": '<a href="OSKer 1990-05.pdf">x</a>',
+        root + "OS-9 Newsletter/": '<a href="OS9NL 90 01.pdf">x</a>',
+        root + "Color Computer News/": '<a href="Color Computer News %2303 - September 1891.pdf">x</a>'})
+    assert [e[1] for e in got] == ["The OSKer (May 1990)", "OS-9 Newsletter (January 1990)", "Color Computer News Issue 3 (September)"]
+
+
+def test_sailplane_and_gliding():
+    item = "https://sailplaneandgliding.co.uk/archive-item/"
+    entry = '<a href="{0}{1}"><div><p class="title">{2}</p></div></a>'
+    first = entry.format(item, "a", "Volume 61 No 2 April-May 2010 pdf") + entry.format(item, "i", "Index To Volume 57")
+    pages = {"archive/sailplane-gliding": first + '<a href="https://sailplaneandgliding.co.uk/archive/sailplane-gliding/page/2">2</a>',
+             "archive/sailplane-gliding/page/2": entry.format(item, "b", "Volume 1 No. 10 Nov 7 1930"),
+             "archive-item/a": f'<a href="{sites.SG_FILES}/2021/01/Volume-61.pdf">Download</a>',
+             "archive-item/b": f'<a href="{sites.SG_FILES}/2016/02/Vol-1.pdf">Download</a>'}
+    pages |= {f"archive/{c}": "" for c in sites.SG_NAMES if c != "sailplane-gliding"}
+    assert [e[:2] for e in crawl("sailplaneandgliding.co.uk", pages)] == [
+        ("2021/01/Volume-61.pdf", "Sailplane & Gliding Vol. 61 No. 2 (April 2010)"),
+        ("2016/02/Vol-1.pdf", "Sailplane & Gliding Vol. 1 No. 10 (7 November 1930)")]
+
+
+def test_studieblad_ptt():
+    root = "index.php/publicaties/6-studieblad-ptt"
+    year = f"{root}/8-studieblad-ptt-1946"
+    got = crawl("telecomerfgoed.nl", {
+        root: f'<a href="/{year}">Studieblad PTT 1946</a>',
+        year: f'<a href="/{year}?download=57:1946-01">1946 01.pdf</a><a href="/{year}?download=57:1946-01">Download</a>'
+              f'<a href="/{year}?download=62:1946-05-middenblad">1946 05 middenblad.pdf</a>'})
+    assert got == [(f"{year}?download=57:1946-01", "Studieblad PTT (January 1946)", "Dutch")]
+    s = sites.SITES["telecomerfgoed.nl"]
+    assert s.file_url(got[0][0]) == f"https://www.telecomerfgoed.nl/{year}?download=57:1946-01"
+
+
+def test_gliding_australia():
+    links = "".join(f'<a href="/mag/{f}.pdf">x</a>' for f in
+                    ("GA-77a", "GA53", "GlidingAustralia-Issue-s-5", "GlidingAustralia_issue-8-", "GFA-Training-Guide"))
+    assert [e[1] for e in crawl("glidingaustralia.org", {"past-issues": links})] == [
+        f"Gliding Australia Issue {n}" for n in (77, 53, 5, 8)]

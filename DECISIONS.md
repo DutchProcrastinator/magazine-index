@@ -48,3 +48,14 @@
 - 2026-12-22: The queue takes one copy per issue: the largest up to 1 GB. "All" leaves out issues that may be in the library already and files in a set that seem to belong to another magazine; those can be ticked one by one.
 - 2026-12-22: Issue numbers up to 13 that differ one year count as "maybe in library" instead of "in library", because many magazines restart their numbering each year (Kijk 2009 #9, 2010 #9).
 - 2026-12-22: `/review` hides a cover's issue number or year when the item's own number and date fit between the issues before and after it and the cover's don't. Worked out when the page is shown; nothing is dismissed. Months stay visible, because a whole run of filenames can be off by one.
+- 2026-12-22: 17 more sites as sources: USModernist (architecture), Luminist and fanac.org (science fiction, fanzines), Atarimania, Color Computer Archive, the Apple II mirror mirrors.apple2.org.za, WHTech, VTDA, 1000bit and TPUG (computers), HP Archive, muzines.co.uk (music, look-only), Sailplane & Gliding and Gliding Australia, and in Dutch Militaire Spectator, Onze Luchtmacht and Studieblad PTT. Left out inside them: magazines in other languages, e-mail newsletters (ArchNewsNow, USModernist's own), yearly indexes, and articles cut out of magazines.
+- 2026-12-22: Looked at and not used as a source:
+  - robots.txt forbids it: delpher.nl, dbnl.org, download.file-hunter.com, vovklict.nl, www.apple.asimov.net (its mirror allows it), pearl-hifi.com, the PDFs on pulpmags.org and zimmers.net, the issue lists on natuurtijdschriften.nl.
+  - Refuses automated visits (403, bot check or payment): spectrumcomputing.co.uk, cpcwiki.eu, hpmuseum.org, library.wur.nl, acornelectron.co.uk, theqlforum.com, zzap64.co.uk, defence-force.org, iaea.org, nsa.gov, navy.mil, media.defense.gov, archive.retro.co.za.
+  - Needs a login: magazines.bprosman.com.
+  - No usable answer: 8bs.com, archive.worldofdragon.org, dilwyn.qlforum.co.uk, autohistorypreservationsociety.org, home.army.mil (Army Aviation Digest; its certificate doesn't check out), history.navy.mil, lakesgc.co.uk, p2000t.nl.
+  - Files elsewhere: outofprintarchive.com (sync.com), commodore-info.com (VCGN newsletters, on Google Drive), wholeearth.info (archive.org).
+  - Page images or web pages only: worldofspectrum.org, amr.abime.net, magazines.defensie.nl.
+  - No list of issues to download found: msxarchive.nl, page6.org, nvhr.nl, kvmo.nl, nmm.nl, onsamsterdam.nl.
+  - Expected to overlap with archive.org (not measured): commodore.ca, mediahistoryproject.org, ist.uwaterloo.ca/~schepers (Transactor, 15 issues).
+  - Small and recent club magazines, could still be added: commodore.hcc.nl (Info Bulletin), lvzc.be (Ligablad), both Dutch.

@@ -247,6 +247,17 @@ def um_read(stem: str, text: str) -> Read:
     return Read(None, None, int(m[1]), int(m[2]), day, m.start())
 
 
+# Newsletters by e-mail, and magazines in French, Spanish and Japanese.
+UM_SKIP_RE = re.compile(r"^(?:ArchNewsNow|USModernist)|L.Architecture d.Aujourd|^Arquitectura|^Space Design$", re.I)
+
+
+def um_name(title: str) -> str:
+    """'Horizon Magazine Archive, 1959–1988 | USModernist Library'"""
+    name = re.sub(r",\s*\d{4}\s*[–-]\s*\d{4}$", "", title.split(" | ")[0])
+    name = re.sub(r"\s+Archives?$", "", name)
+    return re.sub(r"\s+Magazine$|\s+\((?:AJ|ID)\)$", "", name, flags=re.I)
+
+
 def crawl_um(site):
     pages = dict.fromkeys(p for h, _ in site.get("library.htm").links()
                           if (p := site.path_of(h, "library.htm")) and re.fullmatch(r"index-\w+\.htm", p))
@@ -258,7 +269,9 @@ def crawl_um(site):
                 raise
             continue
         title = re.search(r"<title>(.*?)</title>", page.text, re.S | re.I)
-        name = re.sub(r"\s+(?:Magazine\s+)?Archives?$", "", _text(title[1]).split(" | ")[0]) if title else ""
+        name = um_name(_text(title[1])) if title else ""
+        if UM_SKIP_RE.search(name):
+            continue
         for href, text in page.links():
             p = site.path_of(href, path)
             if p and FILE_RE.search(p):
@@ -322,7 +335,7 @@ def crawl_am(site):
                 yield Entry(p, name, read(" ".join(labels)))
 
 
-AM_FOREIGN_RE = re.compile(r"$^")
+AM_FOREIGN_RE = re.compile(r"^(?:Atari Magazin|ST Computer|TOS|STandard)$|MundoAtari|Bolet[ií]n|C[ée]nacle", re.I)     # German, Spanish, French
 
 
 # ---------- fanac.org: science fiction fanzines ----------
@@ -354,7 +367,7 @@ def fanac_entries(site, path: str, text: str):
         number = lambda *keys: next((m[1] for k in keys if (m := re.fullmatch(r"0*(\d{1,4})[a-z]?", col.get(k, "")))), None)
         r.volume = int(number("vol", "volume") or 0) or own.volume
         r.issue = number("whole") or number("number", "num", "no") or own.issue
-        yield Entry(p, pretty(label[:own.start]) if mixed else name, r, language)
+        yield Entry(p, pretty(label[:own.start]).strip("()") if mixed else name, r, language)
 
 
 def crawl_fanac(site):
@@ -376,14 +389,19 @@ def crawl_fanac(site):
 
 CCA_SKIP_RE = re.compile(r"\(fr\)|coco-ads|database|on disk|on tape|t&d software|rainbow books|rainbow, the (?:-|\()|chromasette"
                          r"|compute \(clean\)|best of|index|letter\.", re.I)
-CCA_NAMES = {"Rainbow, The": "The Rainbow", "Undercolor": "UnderColor", "Micro-80": "Micro-80",
-             "Info CoCoNut (Dutch)": "Info CoCoNut", "PGDM (Retro Rick)": "PGDM"}
+CCA_NAMES = {"Undercolor": "UnderColor", "Micro-80": "Micro-80", "Info CoCoNut (Dutch)": "Info CoCoNut",
+             "PGDM (Retro Rick)": "PGDM", "Compute": "Compute!", "Hot Coco (OCR)": "Hot Coco"}
 
 
 def crawl_cca(site):
     for e in crawl_dirs(site, "repo/Documents/Magazines/", CCA_NAMES, CCA_SKIP_RE):
         if "(Dutch)" in e.ident:
             e.language = "Dutch"
+        e.name = re.sub(r"\bOS 9\b", "OS-9", re.sub(r"\bTRS 80\b", "TRS-80", re.sub(r"^(.*), The$", r"The \1", e.name)))
+        if m := re.search(r"/OS9NL (\d\d) (\d\d)\.", e.ident):       # year and month
+            e.read = Read(year=1900 + int(m[1]), month=int(m[2]))
+        if e.read.year and e.read.year < 1900:      # 'September 1891' for 1981
+            e.read.year = None
         yield e
 
 
@@ -452,10 +470,25 @@ def crawl_bit(site):
         m = re.fullmatch(r"rivista\.asp\?id=(\d+)", href)
         if not m or text not in BIT_NAMES:
             continue
-        for q in dict.fromkeys(re.findall(r"viewer\.html\?file=([^\"#&]+)", site.get(root + "rivista.asp", f"id={m[1]}").text)):
-            p = urllib.parse.unquote(q).lstrip("/")
-            if FILE_RE.search(p):
-                yield Entry(p, BIT_NAMES[text] or text, dir_read(_stem(p)))
+        yield from bit_entries(BIT_NAMES[text] or text, site.get(root + "rivista.asp", f"id={m[1]}").text)
+
+
+def bit_entries(name: str, text: str):
+    """Per issue 'Data:1983/06/09', 'n. 013' and its files: the whole magazine, and articles cut out of it."""
+    for block in text.split("Data:")[1:]:
+        link = re.search(r"viewer\.html\?file=([^\"#&]+)[^>]*>\s*Mag(?:a)?zine\b", block, re.I)
+        p = urllib.parse.unquote(link[1]).lstrip("/") if link else ""
+        if not FILE_RE.search(p):
+            continue
+        r = dir_read(_stem(p))
+        num = re.search(r"n\.\s*([^<&]+)", block[:200])
+        if r.issue is None and num and not re.match(r"(?:18|19|20)\d\d", num[1]):
+            n = dir_read(num[1].strip())
+            r.issue, r.volume = n.issue, n.volume
+        if d := re.match(r"\s*(\d{4})(?:/(0[1-9]|1[0-2])(?:/(\d\d))?)?(?!\d)", block):
+            year = int(d[1]) + (100 if d[1] < "1900" else 0)    # '1889/03' for 1989
+            r.year, r.month, r.day = year, int(d[2]) if d[2] else None, int(d[3]) if d[3] else None
+        yield Entry(p, name, r)
 
 
 # ---------- militairespectator.nl (Dutch) ----------
@@ -465,11 +498,15 @@ def crawl_ms(site):
     for n in range(1000):
         text = site.get("uitgaven", f"page={n}").text
         for row in text.split('class="views-row"')[1:]:
-            pdf = [h for h in re.findall(r'href="([^"]+\.pdf)"', row, re.I) if "inhoudsopga" not in h]
+            pdf = [h for h in re.findall(r'href="([^"]+\.pdf)"', row, re.I)
+                   if not re.search(r"inhoudsopga|register|bijlage", h, re.I)]
             date = re.search(r'datetime="(\d{4})-(\d\d)-(\d\d)', row)
             num = re.search(r"Nummer:\s*(\d+)", row)
             if pdf and date and (p := site.path_of(html.unescape(pdf[-1]))):
-                yield Entry(p, "Militaire Spectator", Read(num and num[1], None, int(date[1]), int(date[2])), "Dutch")
+                year, month = int(date[1]), int(date[2])
+                if month == 1 and year > 1900 and num and 1 < int(num[1]) <= 12:    # only the year is right there
+                    month = int(num[1])
+                yield Entry(p, "Militaire Spectator", Read(num and num[1], None, year, month), "Dutch")
         if 'rel="next"' not in text:
             return
 
@@ -545,6 +582,59 @@ def crawl_mz(site):
                 yield Entry(p, re.sub(r"\s*\([^)]*\)$", "", _text(title)), Read(year=_full_year(m[1]), month=month))
 
 
+# ---------- sailplaneandgliding.co.uk: every British gliding magazine since 1930 ----------
+
+SG_FILES = "https://bga-sg-uploads.s3.amazonaws.com/uploads"
+SG_NAMES = {"sailplane-gliding": "Sailplane & Gliding", "sailplane-glider": "Sailplane and Glider", "gliding": "Gliding",
+            "soaring-pilot": "Soaring Pilot", "vgc-newsletter": "VGC Newsletter"}
+SG_SKIP_RE = re.compile(r"\bindex\b|loose pages|championship|supplement", re.I)
+
+
+def crawl_sg(site):
+    """The lists have the names; the address of the file is on the issue's own page."""
+    for code, name in SG_NAMES.items():
+        path = f"archive/{code}"
+        for n in range(1, 50):
+            text = site.get(path if n == 1 else f"{path}/page/{n}").text
+            for href, label in re.findall(r'<a href="([^"]*/archive-item/[^"]*)">.*?<p class="title">(.*?)</p>', text, re.S):
+                p, label = site.path_of(html.unescape(href)), _text(label)
+                if not p or SG_SKIP_RE.search(label):
+                    continue
+                try:
+                    page = site.get(p).text
+                except urllib.error.HTTPError as e:
+                    if e.code != 404:
+                        raise
+                    continue
+                if pdf := re.search(rf'"{re.escape(SG_FILES)}/([^"]+\.pdf)"', page, re.I):
+                    yield Entry(urllib.parse.unquote(html.unescape(pdf[1])), name, read(re.sub(r"[\s-]*pdf$", "", label)))
+            if not re.search(rf"{path}/page/{n + 1}\b", text):
+                break
+
+
+# ---------- magazine.glidingaustralia.org ----------
+
+def crawl_ga(site):
+    """One page; the file names have the number: 'GA-77a.pdf', 'GlidingAustralia_issue_2.pdf'."""
+    for href, _ in site.get("past-issues").links():
+        p = site.path_of(href, "past-issues") or ""
+        if m := re.fullmatch(r"mag/(?:GA|GlidingAustralia[-_]issue)[-_a-z]*?(\d{1,3})(?!\d)[^/]*\.pdf", p, re.I):
+            yield Entry(p, "Gliding Australia", Read(m[1]))
+
+
+# ---------- telecomerfgoed.nl: Studieblad PTT (Dutch) ----------
+
+def crawl_ptt(site):
+    """A page per year, with links such as '?download=57:1946-01'."""
+    root = "index.php/publicaties/6-studieblad-ptt"
+    years = dict.fromkeys(p for h, _ in site.get(root).links() if (p := site.path_of(h, root)) and p.startswith(root + "/"))
+    for path in years:
+        for href, text in site.get(path).links():
+            query = urllib.parse.urlsplit(href).query
+            if query.startswith("download=") and FILE_RE.search(text) and "middenblad" not in text.lower():
+                yield Entry(f"{path}?{urllib.parse.unquote(query)}", "Studieblad PTT", read(FILE_RE.sub("", text)), "Dutch")
+
+
 SITES = {s.NAME: s for s in (
     Site("worldradiohistory.com", "https://www.worldradiohistory.com", crawl_wrh, pause=5, genre="Electronics & radio"),
     Site("vintageapple.org", "https://vintageapple.org", crawl_va, genre="Computers"),
@@ -566,4 +656,10 @@ SITES = {s.NAME: s for s in (
     Site("hparchive.com", "https://hparchive.com", crawl_hp, pause=2, genre="Electronics & radio"),
     Site("tpug.ca", "https://www.tpug.ca", crawl_tpug, pause=2, genre="Computers"),
     Site("muzines.co.uk", "https://www.muzines.co.uk", crawl_mz, pause=2, downloads=False, genre="Music & audio"),
+    Site("sailplaneandgliding.co.uk", "https://sailplaneandgliding.co.uk", crawl_sg, pause=2, days=90,
+         genre="Cars, trains, planes & boats", files=SG_FILES),
+    Site("glidingaustralia.org", "https://magazine.glidingaustralia.org", crawl_ga, pause=2,
+         genre="Cars, trains, planes & boats"),
+    Site("telecomerfgoed.nl", "https://www.telecomerfgoed.nl", crawl_ptt, pause=2, genre="Electronics & radio",
+         query_files=True),
 )}

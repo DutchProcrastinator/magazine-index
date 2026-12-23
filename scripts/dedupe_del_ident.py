@@ -1,6 +1,7 @@
 # Usage: del_ident.py list.tsv [--apply]. Columns: hash, id, lib, size, delete_path, keep_path (LXC paths).
+# LOG_ROOT (env): library root as written in sort-deletes.tsv, the full path of ~/mnt/6tb on the PC.
 import os, sys, csv
-SRC, DST, LOGP = '/srv/storage/6tb', '/media/External-6TB', '/home/user/mnt/6tb'
+SRC, DST, LOGP = '/srv/storage/6tb', '/media/External-6TB', os.environ['LOG_ROOT']
 apply = '--apply' in sys.argv
 log = open(DST + '/! Magazines/sort-deletes.tsv', 'a') if apply else None
 def chunks(p, size, n=16, k=65536):

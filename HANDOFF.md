@@ -8,16 +8,14 @@
 - Drive backup: no delete limit anymore (`scripts/backup-magazines-gdrive`, installed on the Proxmox host).
 
 ## Current State
-- `main`: 162 tests pass, everything deployed, committed and pushed.
-- **Unmerged work:** local branch `claude/more-sources-4419bb` (88e3e7b, not pushed, not deployed) adds 17 sites to `magindex/sources/sites.py`; 206 tests pass there according to its session. All 17 sites are read; fanac.org was read in full on 2026-12-23 (23,041 issues, 2 hours; names, dates and five files checked). Its MT Void is split over several names (`MT VOID #2 -1990-1997`, …). Merging conflicts in `DECISIONS.md`.
-- Its trial listings and logs are in `.claude/source-crawls/` (gitignored, one data dir per site: `d_<site>/sources.sqlite`).
+- `main`: 208 tests pass, everything deployed, committed and pushed.
+- 17 more sites merged and deployed 2026-12-23 (`magindex/sources/sites.py`). Their listings (70,379 issues) were read on the PC and imported on LXC 305, so the catalog timer only re-reads them once they are 30 days old. 4,878 fanac.org issues have no language label. No real download from the new sites has been filed yet.
+- The branch `claude/more-sources-4419bb`, its worktree and `.claude/source-crawls/` are no longer needed.
 - The 2026-12-23 03:00 Drive backup has to rename the moved guides (`--track-renames`), not upload them again. Not checked; the log is on the Proxmox host (ask first).
-- First automatic runs still to be seen: nightly index update (2026-12-23 ~02:00, `journalctl -u magazine-source-index`) and the downloader's pause 03:00–06:00.
+- First automatic runs still to be seen: weekly catalog timer (2026-12-26, `journalctl -u magazine-source-catalog`) and the downloader's pause 03:00–06:00.
 - `/var/lib/magazine-index/magindex.before-idfix.sqlite` on LXC 305 is the DB from before the id repair; delete it once everything looks right.
 - World Radio History: 454 of 85,260 issues have no year. After changing `wrh_name`, run `scripts/wrh_rename.py --apply` on LXC 305 instead of crawling again.
 - `magazine-summary` on 192.168.0.42 is stopped and disabled: don't re-enable it or start bulk summary runs without asking. codex is out until 2027-01-13, so `magazine-vision` backs off until then. The 93 `error` jobs are old attempts; those issues have a summary.
 
 ## Next Step
-1. Optional, on the branch: join the MT Void names in `fanac_entries` (`sites.py`).
-2. Merge the branch into `main`, run the tests, deploy. The weekly catalog timer (or `--site NAME`) then reads the sites on LXC 305. Files: `magindex/sources/sites.py`, `tests/test_sites.py`, `DECISIONS.md`.
-3. For the user: pick the better scan of 13 magazine and 2 guide duplicates, go through `/review`, try OPDS in a reader app. Details in `TASKS.md`.
+1. For the user: pick the better scan of 13 magazine and 2 guide duplicates, go through `/review`, try OPDS in a reader app. Details in `TASKS.md`.

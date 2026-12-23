@@ -1,16 +1,15 @@
 # Handoff
 
-## Completed (2026-12-22)
-- Downloads, sources on/off, `/find`, `/browse` and six small sites (`magindex/download.py`, `magindex/sources/`): deployed. Tried with real downloads; only two issues have been filed into the real library.
-- Library clean-up: 8 series split off (`scripts/split_series.py`), 126 non-English/Dutch issues deleted, 11 undated issues dated, `/review` hides disproved cover misreads.
-- Guides and RPG books sorted into fixed folders (`scripts/sort_books.py`, 2,861 moves, then 13 renames for platform editions).
-- Scanner fix (`magindex/scan.py`, `tests/test_scan.py`): a moved file no longer takes over the entry of a long-deleted identical copy. 584 entries got their old ids back.
-- Drive backup: no delete limit anymore (`scripts/backup-magazines-gdrive`, installed on the Proxmox host).
+## Completed (2026-12-23)
+- fanac.org read in full (23,041 issues). Yesterday's run had no error in its log; it was cut off, probably when that session ended.
+- 17 more sources merged and deployed (`magindex/sources/sites.py`, `catalog.py`, `tests/test_sites.py`); listings imported on LXC 305 and compared with the library.
+- MT Void's folders count as one magazine (`FANAC_PART_RE` in `sites.py`).
+- `deploy/deploy.sh` no longer copies `.claude/` to the server.
 
 ## Current State
 - `main`: 208 tests pass, everything deployed, committed and pushed.
 - 17 more sites merged and deployed 2026-12-23 (`magindex/sources/sites.py`). Their listings (70,379 issues) were read on the PC and imported on LXC 305, so the catalog timer only re-reads them once they are 30 days old. 4,878 fanac.org issues have no language label. No real download from the new sites has been filed yet.
-- The branch `claude/more-sources-4419bb`, its worktree and `.claude/source-crawls/` are no longer needed.
+- The branch `claude/more-sources-4419bb`, its worktree and `.claude/source-crawls/` are no longer needed (user hasn't said to delete them). Same for the old `/opt/magazine-index/.claude` on LXC 305 (836 KB).
 - The 2026-12-23 03:00 Drive backup has to rename the moved guides (`--track-renames`), not upload them again. Not checked; the log is on the Proxmox host (ask first).
 - First automatic runs still to be seen: weekly catalog timer (2026-12-26, `journalctl -u magazine-source-catalog`) and the downloader's pause 03:00–06:00.
 - `/var/lib/magazine-index/magindex.before-idfix.sqlite` on LXC 305 is the DB from before the id repair; delete it once everything looks right.
@@ -18,4 +17,5 @@
 - `magazine-summary` on 192.168.0.42 is stopped and disabled: don't re-enable it or start bulk summary runs without asking. codex is out until 2027-01-13, so `magazine-vision` backs off until then. The 93 `error` jobs are old attempts; those issues have a summary.
 
 ## Next Step
-1. For the user: pick the better scan of 13 magazine and 2 guide duplicates, go through `/review`, try OPDS in a reader app. Details in `TASKS.md`.
+1. Download one issue from a new site through `/find` and check that it is filed correctly (`magindex/download.py`, `magindex/sources/catalog.py`; log: `journalctl -u magazine-download`).
+2. For the user: pick the better scan of 13 magazine and 2 guide duplicates, go through `/review`, try OPDS in a reader app. Details in `TASKS.md`.

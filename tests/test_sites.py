@@ -287,3 +287,210 @@ def test_resume_only_where_the_site_can(monkeypatch):
 def test_vtda_dates(stem, want):
     r = sites.vtda_date(stem, sites.dir_read(stem))
     assert (r.volume, r.issue, r.year, r.month) == want
+
+
+def a(*hrefs):
+    return "".join(f'<a href="{h}">{t}</a>' for h, t in (x if isinstance(x, tuple) else (x, "x") for x in hrefs))
+
+
+def titles(name, pages):
+    return [t for _, t, _ in crawl(name, pages)]
+
+
+def test_every_genre_is_known():
+    from magindex.sources import browse
+    assert {s.genre for s in sites.SITES.values()} <= set(browse.GENRES)
+
+
+def test_sites_with_one_page():
+    """The simple ones: file names (and link texts) as they are on the site."""
+    assert titles("slac.stanford.edu", {"pubs/beamline/pastissues.html": a(("/pubs/beamline/pdf/97iii.pdf", "Fall 1997, Vol. 27, No. 3 -- Cosmology"))}) \
+        == ["Beam Line Vol. 27 No. 3 (September 1997)"]
+    assert titles("pyth.eu", {"pythagoras-archief": a("/uploads/Pyth55-1.pdf", "/uploads/Pyth55-3.pdf", "/uploads/Pyth34-56.pdf")}) == [
+        "Pythagoras Vol. 55 No. 1 (2015)", "Pythagoras Vol. 55 No. 3 (2016)", "Pythagoras Vol. 34 No. 5 (1995)"]
+    assert titles("graflex.org", {"": a("/journal-2008-02.pdf")}) == ["Graflex Journal Issue 2 (2008)"]
+    assert titles("cerncourier.com", {"p/magazine/": a("/wp-content/uploads/2024/01/CERNCourier2024JanFeb-digitaledition.pdf")}) \
+        == ["CERN Courier (January 2024)"]
+    assert titles("oudede.nl", {"zandloper-archief/": a("/x/De-Zandloper-2019-3.pdf")}) == ["De Zandloper Issue 3 (2019)"]
+    assert titles("pi4raz.nl", {"razzies/": a(("razzies202612.pdf", "December"))}) == ["RAZzies (December 2026)"]
+    assert titles("ayrs.org", {"repository/": a("AYRS%20083A.pdf", "AYRS005.pdf", "AYRS019.all_A5.pdf", "KiaKia.pdf")}) == [
+        "AYRS Publications Issue 83", "AYRS Publications Issue 5"]
+    assert titles("thekitesociety.org.uk", {"Magazines/Magazine Links": a("http://www.thekitesociety.org.uk/Magazines/K20.pdf")}) \
+        == ["The Kiteflier Issue 20"]
+
+
+def test_query_download():
+    got = crawl("pclosmag.com", {"pdf.html": '<a href="download.php?f=2024-03.pdf">x</a>'})
+    assert got == [("download.php?f=2024-03.pdf", "PCLinuxOS Magazine (March 2024)", "English")]
+    assert sites.SITES["pclosmag.com"].file_url(got[0][0]).endswith("/download.php?f=2024-03.pdf")
+
+
+def test_eso_messenger():
+    link = '<a href="https://www.eso.org/sci/publications/messenger/archive/no.194-mar25/messenger-no194.pdf">x</a>'
+    got = crawl("eso.org", {"": '<a href="/193/">x</a>' + link, **{f"{n}/": "" for n in range(1, 194)}})
+    assert [t for _, t, _ in got] == ["The Messenger (ESO) Issue 194 (March 2025)"]
+    assert sites.SITES["eso.org"].file_url(got[0][0]).startswith("https://www.eso.org/sci/")
+
+
+@pytest.mark.parametrize("path,want", [
+    ("MWL/201804/201804.pdf", (2018, 4)), ("MWL/201304/MWL_0413.pdf", (2013, 4)), ("MWL/dec_11/MWL_1211.pdf", (2011, 12)),
+    ("MWL/aug1999.pdf", (1999, 8))])
+def test_mariners_weather_log(path, want):
+    r = sites.mwl_date(path)
+    assert (r.year, r.month) == want
+
+
+@pytest.mark.parametrize("path,text,want", [
+    ("v06n01-jan-03-1942.pdf", "Vol. VI No. 1, 3 January 1942", ("1", 6, 1942, 1, 3)),
+    ("Socialist Newsletter no54.pdf", "No. 54, July 1888", ("54", None, 1988, 7, None)),
+])
+def test_marxists_dates(path, text, want):
+    r = sites.mia_read(path, text)
+    assert (r.issue, r.volume, r.year, r.month, r.day) == want
+
+
+def test_weaving():
+    root = "patterns/weaving/"
+    got = titles("cs.arizona.edu", {
+        root + "periodicals.html": '<A HREF="sb.html"><I>Shuttle-Craft Bulletin (12)</I></A> <A HREF="ko.html"><I>Kotiteollisuus Kotiteollissus</I></A>',
+        root + "sb.html": '<H2>x</H2>Vol. 2, No. 2 (1918), 44 pages. Posted 1 May 2003. <A HREF="periodicals/sb_2.pdf">PDF</A>'})
+    assert got == ["Shuttle-Craft Bulletin Vol. 2 No. 2 (1918)"]
+
+
+def test_pulpmags():
+    assert titles("pulpmags.org", {
+        "magazines.html": '<a href="content/view/issues/adventure.html"><img src="x.jpg" alt="Adventure"></a>',
+        "content/view/issues/adventure.html": a("/collections/pdf/adv19180818.pdf")}) == ["Adventure (18 August 1918)"]
+
+
+def test_uscf_is_look_only():
+    root = "CL-AND-CR-ALL/"
+    got = crawl("uschess.org", {root + "CL-ALL/": a("1975/", "../"), root + "CR-ALL/": a("CR1950/"),
+                                root + "CL-ALL/1975/": a("1975_01.pdf", "1975_All.pdf"), root + "CR-ALL/CR1950/": a("CR1950_02.pdf")})
+    assert [t for _, t, _ in got] == ["Chess Life (January 1975)", "Chess Review (February 1950)"]
+    with pytest.raises(LookupError):
+        sites.SITES["uschess.org"].pick_file(got[0][0], "", "", None, None, None, None)
+
+
+def test_british_go_journal():
+    assert titles("britgo.org", {
+        "bgj/bgj": '<a href="/bgj/bgj018">BGJ 18</a> Spring 1973 </li><li><a href="/bgj/bgj186">BGJ 186</a> Winter 2018',
+        "bgj/bgj018": a("/files/bgj/bgj018.pdf"), "bgj/bgj186": a("/files/bgj/bgj186ber.pdf")}) == ["British Go Journal Issue 18 (March 1973)"]
+
+
+def test_free_flight():
+    f = "/wp-content/uploads/2025/03/"
+    assert titles("sac.ca", {"free-flight-magazine-2/": a(
+        (f + "ff1973-05.pdf", "1973 / 5 - free flight | vol libre"), (f + "ff-1957-mar-apr.pdf", "1957 Mar - Apr free flight | vol libre"),
+        (f + "ff1973-01-apdx01.pdf", "1973 / 1 appendix- free flight"), (f + "FF-Winter-2025.pdf", "Free Flight Vol Libre Winter 2025"),
+        (f + "ASCent-2023.pdf", "ASCent 2023"))}) == ["Free Flight Issue 5 (1973)", "Free Flight (March 1957)", "Free Flight (December 2025)"]
+
+
+def test_bas_speaker():
+    f = "pdf/bass/BASS-"
+    assert titles("bostonaudiosociety.org", {"bas_speaker.htm": a(*(f + x + ".pdf" for x in (
+        "04-1112-760809b", "05-03-7612", "18-04a", "22-02-0599", "25-4")))}) == [
+        "The BAS Speaker Vol. 4 No. 11 (August 1976)", "The BAS Speaker Vol. 5 No. 3 (December 1976)", "The BAS Speaker Vol. 18 No. 4",
+        "The BAS Speaker Vol. 22 No. 2 (May 1999)", "The BAS Speaker Vol. 25 No. 4"]
+
+
+def test_l5_news():
+    assert titles("nss.org", {"l5-news/": a("/l5-news-1976/", "/l5-news/", "/ad-astra/"), "l5-news-1976/": a(
+        "/wp-content/uploads/2017/07/L5-News-1976-01.pdf", "/l5-news-1976/")}) == ["L5 News (January 1976)"]
+
+
+def test_kitelife():
+    post, root = "1993/12/01/kite-lines-vol-10-no-3-winter-1993/", "magazine-archive/publications/"
+    assert crawl("kitelife.com", {
+        root + "kite-lines/": a("/" + root + "kite-lines/page/2/"), root + "kite-lines/page/2/": a("/" + post), root + "stunt-kite-quarterly/": "", root + "sportkite-news/": "",
+        post: a(("/wp-content/uploads/2012/01/Kite-Lines-v10-3.pdf", "Read the full issue"),
+                ("/wp-content/uploads/2012/01/Kite-Lines-v10-3.pdf#page=44", "Overdone and Undone (but we had fun) in Verdun p. 44"))}) == [
+        ("wp-content/uploads/2012/01/Kite-Lines-v10-3.pdf", "Kite Lines Vol. 10 No. 3 (December 1993)", "English")]
+
+
+def test_soaring_museum():
+    row = '<td class="gridtable thisLeft">{} (PDF; 40429 KB)</td><td class="gridtable thisLeft"><p>x</p></td><td><a href="pdf/newsletter/{}.pdf">x</a></td>'
+    assert titles("soaringmuseum.org", {"journal.php": row.format("2010 Vol.32 Ed. 2", "a") + row.format("1989 Spring", "b")}) == [
+        "National Soaring Museum Journal Vol. 32 No. 2 (2010)", "National Soaring Museum Journal (March 1989)"]
+
+
+@pytest.mark.parametrize("stem,want", [
+    ("0095-december-1953-wpd", "UCRS Newsletter Issue 95 (December 1953)"),
+    ("ucrs-300-71-jan-928", "UCRS Newsletter Issue 300 (January 1971)"),
+    ("ucrs-326-327-1973-mar-apr-819", "UCRS Newsletter Issue 326 (March 1973)"),
+    ("ucrs-362-1-5-1976-jul-aug-508", "UCRS Newsletter Issue 362 (July 1976)"),
+    ("ucrs-4-6-79-nov-dec-941", "Rail and Transit Vol. 4 No. 6 (November 1979)"),
+    ("f4839001", "UCRS Newsletter Issue 483 (January 1990)"),
+    ("ucrs-bulletin-29-430", None), ("ucrs-1945", None), ("0191-index-to-the-newsletter-1961", None),
+])
+def test_ucrs(stem, want):
+    e = sites.ucrs_entry(f"files/1/{stem}.pdf")
+    assert (e and e.title) == want
+
+
+def test_linux_voice():
+    assert titles("linuxvoice.com", {
+        "creative-commons-issues/": a("/issues/Linux-Voice-Issue-032.pdf", "http://www.linuxvoice.com/download-linux-voice-issue-1-with-audio/"),
+        "download-linux-voice-issue-1-with-audio/": a("/issues/001/Linux-Voice-Issue-001.pdf", "/issues/001/pi1.pdf")}) == [
+        "Linux Voice Issue 32 (November 2016)", "Linux Voice Issue 1 (April 2014)"]
+
+
+def test_faa():
+    root = "newsroom/safety-briefing/"
+    page = root + "faa-safety-briefing-septemberoctober-2021-0"
+    assert titles("faa.gov", {root + "archived-faa-safety-briefing-magazine-issues": a("/" + page), page: a("/sites/faa.gov/files/SepOct2021.pdf")}) \
+        == ["FAA Safety Briefing (September 2021)"]
+
+
+def test_brookhaven():
+    root = "bnlweb/pubaf/bulletin/"
+    assert crawl("bnl.gov", {root: a("year.php?q=1972"), root + "year.php?q=1972": a("files/1972/19720316.pdf")}) == [
+        (root + "files/1972/19720316.pdf", "Brookhaven Bulletin (16 March 1972)", "English")]
+
+
+def test_size_without_head(monkeypatch):
+    """A signed address that only answers GET: the size comes from the range."""
+    class Answer:
+        headers = {"Content-Range": "bytes 0-0/10416586"}
+        __enter__, __exit__ = lambda self: self, lambda self, *e: None
+
+    def answer(url, timeout=60, method="GET", headers=None):
+        if method == "HEAD":
+            raise urllib.error.HTTPError(url, 403, "", {}, None)
+        assert headers == {"Range": "bytes=0-0"}
+        return Answer()
+    site = sites.SITES["railwaypages.com"]
+    monkeypatch.setattr(site, "_check", lambda path: None)
+    monkeypatch.setattr(site, "_open", answer)
+    assert site.pick_file("files/1/ucrs-300-71-jan-928.pdf", "", "", None, None, None, None)["size"] == 10416586
+
+
+@pytest.mark.parametrize("name,want", [
+    ("Banner of Light", "English"), ("Two Worlds (Manchester)", "English"), ("Brotherhood (Los Angeles)", "English"),
+    ("Yoga Union", "English"), ("Ideal Review", "English"), ("New York Echo", "English"), ("Theosophia (Amsterdam)", "Dutch"),
+    ("Ster in het Oosten", "Dutch"), ("Revue Spirite", None), ("L'Etincelle", None), ("Union Spirite Bordelaise", None),
+    ("Psychische Studien", None), ("Luz (Tampico)", None)])
+def test_iapsop_language(name, want):
+    assert sites.iap_language(name) == want
+
+
+def test_iapsop():
+    root = "archive/materials/"
+    f = f"https://iapsop.com/{root}"
+    assert crawl("iapsop.com", {
+        root: a((f + "banner_of_light/", "Banner of Light"), (f + "magonia", "Magonia"), (f + "revue_spirite", "Revue Spirite")),
+        root + "banner_of_light/": a((f + "banner_of_light/banner_of_light_v20_n21_9_feb_1867.pdf", "Banner Of Light V20 N21 Feb 9 1867"),
+                                     ("./banner_of_light_prospectus.pdf", "prospectus")),
+        root + "magonia/": a((f + "magonia/magonia_n16_1984_jul.pdf", "Magonia N16 Jul 1984"))}) == [
+        (root + "banner_of_light/banner_of_light_v20_n21_9_feb_1867.pdf", "Banner of Light Vol. 20 No. 21 (9 February 1867)", "English"),
+        (root + "magonia/magonia_n16_1984_jul.pdf", "Magonia Issue 16 (July 1984)", "English")]
+
+
+def test_cq_tv_human_power_ecmwf():
+    assert titles("batc.org.uk", {"cq-tv/cq-tv-archive/": a("/wp-content/uploads/cq-tv285-1.pdf", "/x/CQTV242-1.pdf", "/x/cq-tv237-June-2012archive.pdf")}) \
+        == ["CQ-TV Issue 285", "CQ-TV Issue 242", "CQ-TV Issue 237 (June 2012)"]
+    assert titles("ihpva.org", {"hparchive.htm": a(*(f"HParchive/PDF/{x}.pdf" for x in ("08-v2n1-1982", "02-winter-1978", "hp51-2001", "HPindex")))}) \
+        == ["Human Power Issue 8 (1982)", "Human Power Issue 2 (December 1978)", "Human Power Issue 51 (2001)"]
+    n = "/sites/default/files/elibrary/012026/81713-newsletter-no-186-winter-202526.pdf"
+    assert titles("ecmwf.int", {"en/publications/newsletters?page=0": a(n), "en/publications/newsletters?page=1": a(n)}) \
+        == ["ECMWF Newsletter Issue 186 (December 2025)"]

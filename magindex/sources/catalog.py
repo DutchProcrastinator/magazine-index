@@ -356,7 +356,8 @@ class Site:
         if years:
             where.append("year BETWEEN ? AND ?")
             args += years
-        sql = f"FROM web_offer_fts JOIN web_offer ON web_offer.id=web_offer_fts.rowid WHERE {' AND '.join(where)}"
+        # CROSS JOIN: start from the words. Otherwise SQLite goes through all issues of the site (3 s for a big one).
+        sql = f"FROM web_offer_fts CROSS JOIN web_offer ON web_offer.id=web_offer_fts.rowid WHERE {' AND '.join(where)}"
         con = connect()
         try:
             total = con.execute(f"SELECT COUNT(*) {sql}", args).fetchone()[0]
@@ -377,8 +378,18 @@ class Site:
         def head():
             with self._open(self.file_url(ident), method="HEAD") as r:
                 return r.headers.get("Content-Length")
+
+        def first_byte():       # railwaypages.com sends you to a signed address that is only good for GET
+            with self._open(self.file_url(ident), headers={"Range": "bytes=0-0"}) as r:
+                total = (r.headers.get("Content-Range") or "").rpartition("/")[2]
+                return total if total.isdigit() else None
         try:
-            size = self._retry(head)
+            try:
+                size = self._retry(head)
+            except urllib.error.HTTPError as e:
+                if e.code not in (403, 405):
+                    raise
+                size = self._retry(first_byte)
         except urllib.error.HTTPError as e:
             if e.code in (404, 410):
                 raise LookupError(f"no longer at {self.NAME}")

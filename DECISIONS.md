@@ -62,3 +62,12 @@
   - No list of issues to download found: msxarchive.nl, page6.org, nvhr.nl, kvmo.nl, nmm.nl, onsamsterdam.nl.
   - Expected to overlap with archive.org (not measured): commodore.ca, mediahistoryproject.org, ist.uwaterloo.ca/~schepers (Transactor, 15 issues).
   - Small and recent club magazines, could still be added: commodore.hcc.nl (Info Bulletin), lvzc.be (Ligablad), both Dutch.
+- 2026-12-23: 39 more sites as sources. Politics: marxists.org (16,414 issues). Spiritualism, theosophy, UFOs: iapsop.com. Science: The Messenger (eso.org), Beam Line, CERN Courier, Quantum, L5 News, Engineering and Science (Caltech), Mariners Weather Log, ECMWF Newsletter, Brookhaven Bulletin, Model Rocketry. Transport: Free Flight, RC Soaring Digest, FAA Safety Briefing, National Soaring Museum, AYRS, Human Power, UCRS Newsletter. Computers and radio: pigwa.net (Atari), apple3.org, PCLinuxOS Magazine, Linux Voice, CQ-TV. Other: pulpmags.org, weaving (cs.arizona.edu), Graflex Journal, BAS Speaker, British Go Journal, Kite Lines, The Kiteflier. Dutch: Pythagoras, Dutch Birding, Ligablad, RAZzies, Oud-Utrecht, De Zandloper. Look-only: retro-commodore.eu and uschess.org.
+- 2026-12-23: uschess.org (Chess Life, Chess Review) is look-only: its robots.txt lets single issues be indexed but says automated mirroring is not permitted.
+- 2026-12-23: iapsop.com has magazines in many languages; `iap_language` keeps the English and Dutch ones by words in the name.
+- 2026-12-23: Also looked at and not used:
+  - robots.txt forbids it: skepticalinquirer.org, alpo-astronomy.org, apogeerockets.com, archives.bcra.org.uk, antarcticsociety.org.nz, alchemistowl.org.
+  - Refuses automated visits: efanzines.com, tapr.org, new.uschess.org, fnal.gov, fs.usda.gov, commodore.ca, dragonsfoot.org.
+  - No whole issues as files: parabola.unsw.edu.au, tijdschriftholland.nl, nieuwarchief.nl, sandia.gov (Lab News), freesoftwaremagazine.com, timexsinclair.com (text; scans on archive.org), internationaltimes.it, cgwmuseum.org, flightsafety.org, exporail.org, erausa.org, bytownrailwaysociety.ca.
+  - Yearly volumes only: sydneytramwaymuseum.com.au (SPER News).
+  - Domain taken over by gambling sites: dkars.nl, dehollandschemolen.nl.

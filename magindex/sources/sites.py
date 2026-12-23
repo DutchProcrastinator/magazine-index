@@ -684,6 +684,659 @@ def crawl_ptt(site):
                 yield Entry(f"{path}?{urllib.parse.unquote(query)}", "Studieblad PTT", r, "Dutch")
 
 
+# ---------- help for the simple sites below: one page with links to the issues ----------
+
+_DAY_FIRST_RE = re.compile(rf"(?<!\d)([0-3]?\d)\s+({MONTH_ALT})\b\.?,?\s+((?:18|19|20)\d\d)(?!\d)", re.I)
+
+
+def files_on(site, page):
+    """(path, longest link text) of every file linked on a page."""
+    found = {}
+    for href, text in page.links():
+        p = site.path_of(href, page.path)
+        if p and FILE_RE.search(p):
+            found[p] = max(found.get(p, ""), text, key=len)
+    return found.items()
+
+
+# ---------- messenger.eso.org: The Messenger (astronomy) ----------
+
+def crawl_eso(site):
+    """A page per issue; the files are on www.eso.org: 'archive/no.194-mar25/messenger-no194.pdf'."""
+    last = max(int(n) for n in re.findall(r'href="/(\d+)/"', site.get("").text))
+    for n in range(1, last + 2):        # the newest is on the home page only
+        text = site.get(f"{n}/" if n <= last else "").text
+        m = re.search(r'href="https://www\.eso\.org/([^"]+/no\.(\d+)-([a-z]{3})[a-z]*(\d\d)/messenger-no\2\.pdf)"', text)
+        if m:
+            yield Entry(m[1], "The Messenger (ESO)", Read(m[2], None, _full_year(m[4]), read(f"{m[3]} 2000").month))
+
+
+# ---------- slac.stanford.edu: Beam Line (physics) ----------
+
+def crawl_slac(site):
+    for p, text in files_on(site, site.get("pubs/beamline/pastissues.html")):
+        yield Entry(p, "Beam Line", read(text.split(" -- ")[0]))        # 'Fall 1997, Vol. 27, No. 3 -- Cosmology'
+
+
+# ---------- pyth.eu: Pythagoras (Dutch, mathematics for schools) ----------
+
+def crawl_pyth(site):
+    """'Pyth55-1.pdf'; volume 1 is 1961-1962, and only the first two issues come out before New Year."""
+    for p, _ in files_on(site, site.get("pythagoras-archief")):
+        if m := re.fullmatch(r"Pyth(\d\d)-(\d)\d?", _stem(p)):       # 34-56 is a double issue
+            volume, issue = int(m[1]), int(m[2])
+            yield Entry(p, "Pythagoras", Read(str(issue), volume, 1960 + volume + (issue > 2)), "Dutch")
+
+
+# ---------- lvzc.be: Ligablad (Dutch, gliding in Flanders) ----------
+
+def crawl_lvzc(site):
+    path, seen = "index.php/ligablad", set()
+    for start in range(0, 1000, 20):
+        page, before = site.get(path, f"limit=20&limitstart={start}"), len(seen)
+        for href, text in page.links():
+            p = site.path_of(href, path) or ""
+            m = re.search(r"ligablad\s+0*(\d+)\s*\(([^)]*)\)", text, re.I)
+            if m and p.endswith("/file") and p not in seen:
+                seen.add(p)
+                r = read(m[2])
+                yield Entry(p, "Ligablad", Read(m[1], None, r.year, r.month), "Dutch")
+        if len(seen) == before:
+            return
+
+
+# ---------- pclosmag.com: The PCLinuxOS Magazine ----------
+
+def crawl_pclos(site):
+    for y, m in dict.fromkeys(re.findall(r"download\.php\?f=(\d{4})-(\d\d)\.pdf", site.get("pdf.html").text)):
+        yield Entry(f"download.php?f={y}-{m}.pdf", "PCLinuxOS Magazine", Read(year=int(y), month=int(m)))
+
+
+# ---------- cerncourier.com ----------
+
+def crawl_cern(site):
+    for p, _ in files_on(site, site.get("p/magazine/")):
+        if m := re.match(r"CERNCourier(20\d\d)([A-Z][a-z]{2})", _stem(p)):
+            yield Entry(p, "CERN Courier", read(f"{m[2]} {m[1]}"))
+
+
+# ---------- journal.graflex.org ----------
+
+def crawl_graflex(site):
+    for p, _ in files_on(site, site.get("")):
+        if m := re.fullmatch(r"journal-(\d{4})-0?(\d)", _stem(p)):
+            yield Entry(p, "Graflex Journal", Read(m[2], None, int(m[1])))
+
+
+# ---------- apple3.org: Apple III magazines ----------
+
+A3_NAMES = {"Apple III Dimensions": "Apple III Dimensions", "OnThree": "OnThree", "OAG": "Open Apple Gazette"}
+
+
+def crawl_a3(site):
+    for p, _ in files_on(site, site.get("iiimagazines.html")):
+        if m := re.match(r"(.+?)[ _]v(\d+)n(\d+)", _stem(p), re.I):
+            if m[1] in A3_NAMES:
+                yield Entry(p, A3_NAMES[m[1]], Read(str(int(m[3])), int(m[2])))
+
+
+# ---------- rcsoaringdigest.com: model gliders ----------
+
+def crawl_rcsd(site):
+    """A folder per year with 'RCSD-1990-01.pdf'; the same again in folder C is a smaller copy."""
+    for href, _ in site.get("pdfs/").links():
+        d = f"{(site.path_of(href, 'pdfs/') or '').rstrip('/')}/"
+        if not re.fullmatch(r"pdfs/(?:new)?RCSD-\d{4}/", d):
+            continue
+        for p, _ in files_on(site, site.get(d)):
+            if m := re.fullmatch(r"(?:new)?RCSD-(\d{4})-(\d\d)", _stem(p)):
+                if p.count("/") == 2 and 1 <= int(m[2]) <= 12:
+                    yield Entry(p, "RC Soaring Digest", Read(year=int(m[1]), month=int(m[2])))
+
+
+# ---------- ninfinger.org: Model Rocketry ----------
+
+def crawl_ninf(site):
+    for p, text in files_on(site, site.get("rockets/ModelRocketry/ModelRocketry.html")):
+        if m := re.match(r"Model_Rocketry_v0?(\d+)n0?(\d+)", _stem(p)):
+            d = read(text)
+            yield Entry(p, "Model Rocketry", Read(m[2], int(m[1]), d.year, d.month))
+
+
+# ---------- vos.noaa.gov: Mariners Weather Log ----------
+
+def mwl_date(path: str) -> Read | None:
+    """'MWL/201804/201804.pdf', 'MWL/201304/MWL_0413.pdf', 'MWL/dec_11/MWL_1211.pdf', 'MWL/aug1999.pdf'."""
+    if m := re.match(r"MWL/(\d{4})(\d\d)/", path):
+        return Read(year=int(m[1]), month=int(m[2]))
+    if m := re.search(r"MWL_(\d\d)(\d\d)$", _stem(path)):
+        return Read(year=_full_year(m[2]), month=int(m[1]))
+    if m := re.match(r"MWL/([a-z]{3})[a-z]*_?(\d{4})\.pdf", path):
+        return read(f"{m[1]} {m[2]}")
+    return None
+
+
+def crawl_mwl(site):
+    for p, _ in files_on(site, site.get("mwl.shtml")):
+        if not p.endswith("_lr.pdf") and (r := mwl_date(p)):
+            yield Entry(p, "Mariners Weather Log", r)
+
+
+# ---------- nsta.org: Quantum (mathematics and physics) ----------
+
+def crawl_quantum(site):
+    """'<a href=…QuantumV1N1.pdf>Vol. 1 No. 1</a>: September/October 1990'"""
+    text = site.get("quantum-magazine-math-and-science").text
+    for file, v, n, rest in re.findall(r'href="https?://static\.nsta\.org/(pdfs/QuantumV(\d+)N(\d+)\.pdf)"[^>]*>.*?</a>([^<]*)', text):
+        d = read(rest)
+        yield Entry(file, "Quantum", Read(n, int(v), d.year, d.month))
+
+
+# ---------- cs.arizona.edu: weaving and textiles ----------
+
+WEAVE_SKIP_RE = re.compile(r"Kotiteollissus|Loom Music", re.I)      # Finnish; no issues
+
+
+def crawl_weave(site):
+    """A page per magazine, with 'Vol. 2, No. 2 (1918), 44 pages. Posted …' in front of every link."""
+    root = "patterns/weaving/"
+    listing = site.get(root + "periodicals.html").text
+    for file, name in dict(re.findall(r'HREF="(\w+\.html)">\s*<I>(.*?)</I>', listing, re.S | re.I)).items():
+        name = re.sub(r"\s*\(\d+\)$", "", _text(name)).replace("Weavea", "Weaver")
+        if WEAVE_SKIP_RE.search(name):
+            continue
+        try:
+            text = site.get(root + file).text
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            continue
+        for label, href in re.findall(r'(.*?)<A\s+HREF="([^"]+\.pdf)"', text, re.S | re.I):
+            label = _text(re.split(r"<HR>|</H\d>", label, flags=re.I)[-1])
+            label = re.split(r"\bPosted\b|\d+ pages?\b", label)[0]
+            if p := site.path_of(html.unescape(href), root + file):
+                yield Entry(p, name, read(label))
+
+
+# ---------- marxists.org: papers of the Trotskyist movement ----------
+
+MIA_ROOT = "history/etol/newspape/"
+MIA_SKIP_RE = re.compile(r"index|supplement|contents|pamphlet", re.I)
+MIA_DEPTH = 2
+
+
+def mia_read(path: str, text: str) -> Read:
+    """'Vol. VI No. 1, 3 January 1942' for 'v06n01-jan-03-1942.pdf': the number from the text, the day from either."""
+    r, f = read(text), dir_read(_stem(path).replace("-", " "))
+    if m := _DAY_FIRST_RE.search(text):
+        r.year, r.month, r.day = int(m[3]), read(f"{m[2]} {m[3]}").month, int(m[1])
+    if not r.month and f.month and f.year in (r.year or f.year, None):
+        r.year, r.month, r.day = f.year, f.month, f.day
+    elif not r.day and (f.year, f.month) == (r.year, r.month):
+        r.day = f.day
+    if r.issue is None and f.issue:
+        r.issue, r.volume = f.issue, r.volume or f.volume
+    r.year = r.year or f.year
+    if r.year and r.year < 1900:        # 'July 1888' for 1988: these papers are all from after 1900
+        r.year += 100
+    return r
+
+
+def crawl_mia(site):
+    listing = site.get(MIA_ROOT + "index.htm").text
+    names = {}
+    for href, name in re.findall(r'class="index"><a href="([^"#]+/index\.html?)"[^>]*>(.*?)</a>', listing, re.S):
+        p = site.path_of(html.unescape(href), MIA_ROOT + "index.htm")
+        if p:
+            names.setdefault(p, re.sub(r"\s+GB$", "", _text(name)))
+    for first, name in names.items():
+        folder, todo, seen = first.rsplit("/", 1)[0] + "/", [(first, 0)], {first}
+        while todo:
+            path, depth = todo.pop(0)
+            try:
+                page = site.get(path)
+            except urllib.error.HTTPError as e:
+                if e.code not in (403, 404):
+                    raise
+                continue
+            for p, text in files_on(site, page):
+                if p.startswith(folder) and p not in seen and not MIA_SKIP_RE.search(_stem(p)):
+                    seen.add(p)
+                    yield Entry(p, name, mia_read(p, text))
+            for href, _ in page.links():
+                p = site.path_of(href, path)
+                if p and depth < MIA_DEPTH and p.startswith(folder) and re.search(r"/index\d*\.html?$", p) and p not in seen:
+                    seen.add(p)
+                    todo.append((p, depth + 1))
+
+
+# ---------- pulpmags.org ----------
+
+def crawl_pulp(site):
+    """robots.txt forbids /PDFs/; the issue pages link to /collections/pdf/ instead: 'adv19180818.pdf', 'ams19260400.pdf'."""
+    listing = site.get("magazines.html").text
+    for path, alt in dict(re.findall(r'href="(content/view/issues/[^"]+)"><img[^>]*\balt="([^"]*)"', listing)).items():
+        try:
+            page = site.get(path)
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            continue
+        for p, _ in files_on(site, page):
+            if m := re.fullmatch(r"[a-z]+\d?_?((?:18|19)\d\d)(\d\d)(\d\d)?\w?", _stem(p)):
+                month, day = int(m[2]), int(m[3] or 0)
+                yield Entry(p, _text(alt), Read(year=int(m[1]), month=month if 1 <= month <= 12 else None, day=day or None))
+
+
+# ---------- dutchbirding.nl: Dutch Birding (partly in Dutch) ----------
+
+def crawl_db(site):
+    issues = dict.fromkeys(re.findall(r'href="/(journal/\d+/\d+)"', site.get("journal").text))
+    for path in issues:
+        try:
+            files = files_on(site, site.get(path))
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            continue
+        for p, _ in files:
+            if m := re.fullmatch(r"DB_(\d{4})_(\d+)_(\d+)", _stem(p)):
+                yield Entry(p, "Dutch Birding", Read(str(int(m[3])), int(m[2]), int(m[1])), "Dutch")
+
+
+# ---------- calteches.library.caltech.edu: Engineering and Science ----------
+
+def crawl_caltech(site):
+    """A list per year; the PDF of the whole issue is on the issue's own page, next to those of its articles."""
+    for href, text in list(site.get("view/year/").links()):
+        year = site.path_of(href, "view/year/") or ""
+        if not re.fullmatch(r"view/year/\d{4}\.html", year):
+            continue
+        for href2, title in site.get(year).links():
+            path = site.path_of(href2, year) or ""
+            m = re.fullmatch(r"(.+?),? Volume (\d+):(\d+)[^,]*,\s*(.+)", title)
+            if not m or not re.fullmatch(r"\d+/", path):
+                continue
+            whole = [p for p, _ in files_on(site, site.get(path)) if re.match(r"ES\W?\d|ES_|CM", _stem(p))]
+            if whole:
+                d = read(m[4])
+                yield Entry(whole[0], m[1], Read(m[3], int(m[2]), d.year or int(year[10:14]), d.month))
+
+
+# ---------- ftp.pigwa.net: Atari magazines and newsletters ----------
+
+PIGWA_ROOT = "stuff/collections/"
+PIGWA_SKIP_RE = re.compile(r"^(?:Atari Club Magazin|Atari Magazin|Bajtek|CompuAtari|Flop|Happy Computer|L'Atarien|Microkids|Moje Atari"
+                           r"|Mundo Atari|PRO\(C\)|RetroKomp|RETURN|Stak|Swiat|Turbo News|Video \('|1\. Atari Club|8-Bit Magazin"
+                           r"|Atari Computer Team|Atari-Club Berlin|!other)|brochure|order_forms|index|catalog", re.I)
+PIGWA_NAMES = {"ACE - Advanced Computer Entertainment": "ACE", "Analog": "ANALOG Computing",
+               "Creative Computing Video & Arcade Games": "Creative Computing Video & Arcade Games",
+               "Electronic Fun with Computers & Games - Computer Fun": "Electronic Fun with Computers & Games",
+               "Electronic Games - Computer Entertainment": "Electronic Games", "IO": "I/O", "K Power": "K-Power",
+               "JoyStik - How to Win at Video Games": "JoyStik", "Playboy Guide Electronic Entertainment":
+               "Playboy Guide: Electronic Entertainment", "Video Games Player - Computer Games": "Video Games Player",
+               "Atari Games - Atari Life": "Atari Life", "CompuClub - CompuClub News": "CompuClub News",
+               "The New Zork Times - The Status Line": "The New Zork Times",
+               "(The Gospel According to) St. Pong": "The Gospel According to St. Pong",
+               "Atari Owners Club Bulletin - VCS Owners Club Bulletin": "Atari Owners Club Bulletin",
+               "CGL (Activision) Fun Club News - Activision Software Club": "Activision Fun Club News"}
+
+
+def crawl_pigwa(site):
+    for folder in ("Atari magazines/", "Atari newsletters/"):
+        for e in crawl_dirs(site, PIGWA_ROOT + folder, PIGWA_NAMES, PIGWA_SKIP_RE, depth=1):
+            if e.name.startswith("Videogaming Illustrated"):
+                e.name = "Videogaming Illustrated"
+            if e.name == "Atari Koerier":
+                e.language = "Dutch"
+            if m := re.search(r"_([a-z]{3})[a-z]*(\d\d)$", _stem(e.ident)):       # 'electronic_games_mar82'
+                d = read(f"{m[1]} {_full_year(m[2])}")
+                if d.month:
+                    e.read.year, e.read.month = d.year, d.month
+            yield e
+
+
+# ---------- retro-commodore.eu: shown only, robots.txt forbids the files ----------
+
+def crawl_rc(site):
+    """'Disk Issue 36 Jul 1992 · 228 pages'; most magazines there are Danish."""
+    slugs = dict.fromkeys(re.findall(r"/(magazines/[^/<]+-(?:en|nl))<", site.get("sitemap.xml").text))
+    for path in slugs:
+        page = site.get(path)
+        name = _text(re.search(r"<h1[^>]*>(.*?)</h1>", page.text, re.S)[1])
+        for href, text in page.links():
+            p = site.path_of(href, path) or ""
+            if p.startswith(path + "/") and "No scan yet" not in text:
+                label = re.sub(r"^.*?(?=\b(?:Issue|Vol|No)\b)", "", text.split("·")[0])
+                yield Entry(p, name, read(label), "Dutch" if path.endswith("-nl") else "English")
+
+
+# ---------- oud-utrecht.nl and oudede.nl: local history (Dutch) ----------
+
+def crawl_ou(site):
+    """'MOUT_1961-02.pdf' is the monthly of February 1961, 'TSOU-2013-01-LR.pdf' number 1 of 2013."""
+    page = site.get("wat-doen-wij/publicaties/tijdschrift-oud-utrecht/jaargangen/190-oudere-jaargangen")
+    for p, _ in files_on(site, page):
+        if m := re.fullmatch(r"MOUT_(\d{4})-(\d\d)", _stem(p)):
+            yield Entry(p, "Maandblad Oud-Utrecht", Read(year=int(m[1]), month=int(m[2]) if int(m[2]) <= 12 else None), "Dutch")
+        elif m := re.fullmatch(r"TSOU-(\d{4})-(\d\d)-LR", _stem(p)):
+            yield Entry(p, "Tijdschrift Oud-Utrecht", Read(str(int(m[2])), None, int(m[1])), "Dutch")
+
+
+def crawl_ede(site):
+    for p, _ in files_on(site, site.get("zandloper-archief/")):
+        if m := re.fullmatch(r"De-Zandloper-(\d{4})-0?(\d)-?", _stem(p)):
+            yield Entry(p, "De Zandloper", Read(m[2], None, int(m[1])), "Dutch")
+
+
+# ---------- uschess.org: Chess Life and Chess Review, shown only ----------
+
+def crawl_uscf(site):
+    """robots.txt there: single issues may be indexed, but no automated mirroring and no '_All.pdf'. So no downloads."""
+    for folder, name in (("CL-ALL/", "Chess Life"), ("CR-ALL/", "Chess Review")):
+        root = f"CL-AND-CR-ALL/{folder}"
+        for href, _ in site.get(root).links():
+            d = site.path_of(href, root) or ""
+            if not re.fullmatch(rf"{root}(?:CR)?\d{{4}}/", d):
+                continue
+            for p, _ in files_on(site, site.get(d)):
+                if m := re.fullmatch(r"(?:C[RL]_?)?(\d{4})_(\d\d)(?:_\d+)?", _stem(p)):
+                    if 1 <= int(m[2]) <= 12:
+                        yield Entry(p, name, Read(year=int(m[1]), month=int(m[2])))
+
+
+# ---------- britgo.org: British Go Journal ----------
+
+def crawl_bgj(site):
+    """The list has the dates ('BGJ 74</a> Spring 1989'), a page per issue the file; the newest have none yet."""
+    for path, n, date in re.findall(r'href="/(bgj/bgj0*(\d+))">[^<]*</a>([^<]*)', site.get("bgj/bgj").text):
+        for p, _ in files_on(site, site.get(path)):
+            if re.fullmatch(rf"bgj0*{n}", _stem(p)):
+                d = read(date)
+                yield Entry(p, "British Go Journal", Read(n, None, d.year, d.month))
+
+
+# ---------- sac.ca: free flight (gliding in Canada) ----------
+
+def crawl_sac(site):
+    """'ff1973-05.pdf' is number 5 of 1973; older ones have the month in the text: '1957 Mar - Apr free flight'."""
+    for p, text in files_on(site, site.get("free-flight-magazine-2/")):
+        if not re.search(r"free flight", text, re.I) or re.search(r"appendix", text, re.I):
+            continue
+        if m := re.match(r"(\d{4})\s*/\s*(\d)\b", text):
+            yield Entry(p, "Free Flight", Read(m[2], None, int(m[1])))
+        elif m := re.match(r"(\d{4})[\s\-]+([a-z]{3})", text, re.I):
+            yield Entry(p, "Free Flight", Read(year=int(m[1]), month=read(f"{m[2]} {m[1]}").month))
+        else:
+            yield Entry(p, "Free Flight", read(text))
+
+
+# ---------- bostonaudiosociety.org: The BAS Speaker ----------
+
+def crawl_bas(site):
+    """'BASS-04-1112-760809b.pdf' is volume 4 number 11/12 of August/September 1976; from volume 22 on it is month-year."""
+    for p, _ in files_on(site, site.get("bas_speaker.htm")):
+        if m := re.fullmatch(r"BASS-(\d\d)-(\d\d?)(?:\d\d)?[a-z]?(?:-(\d\d)(\d\d)(?:\d\d)?[a-z]*)?", _stem(p)):
+            yy, mm = (m[4], m[3]) if int(m[1]) >= 22 else (m[3], m[4])
+            yield Entry(p, "The BAS Speaker", Read(str(int(m[2])), int(m[1]) or None, _full_year(yy) if yy else None,
+                                                   int(mm) if mm else None))
+
+
+# ---------- pi4raz.nl: RAZzies (Dutch, amateur radio) ----------
+
+def crawl_raz(site):
+    for p, _ in files_on(site, site.get("razzies/")):
+        if m := re.fullmatch(r"razzies(20\d\d)(\d\d)", _stem(p)):
+            yield Entry(p, "RAZzies", Read(year=int(m[1]), month=int(m[2])), "Dutch")
+
+
+# ---------- nss.org: L5 News (space settlement) ----------
+
+def crawl_nss(site):
+    todo, seen = ["l5-news/"], {"l5-news/"}
+    while todo:
+        page = site.get(todo.pop(0))
+        for p, text in files_on(site, page):
+            if m := re.search(r"L5-News-(\d{4})-(\d\d)", p, re.I):
+                yield Entry(p, "L5 News", Read(year=int(m[1]), month=int(m[2])))
+            elif text.startswith("L5 News"):
+                yield Entry(p, "L5 News", read(text))
+        for href, _ in page.links():
+            p = site.path_of(href, page.path) or ""
+            if re.fullmatch(r"l5-news-\d{4}s?/", p) and p not in seen:
+                seen.add(p)
+                todo.append(p)
+
+
+# ---------- thekitesociety.org.uk and kitelife.com: kites ----------
+
+def crawl_kites(site):
+    for p, _ in files_on(site, site.get("Magazines/Magazine Links")):
+        if m := re.fullmatch(r"K(\d+)", _stem(p)):
+            yield Entry(p, "The Kiteflier", Read(m[1]))
+
+
+KL_NAMES = {"kite-lines": "Kite Lines", "skq": "Stunt Kite Quarterly", "skn": "SportKite News"}
+
+
+def crawl_kl(site):
+    """A post per issue: '1993/12/01/kite-lines-vol-10-no-3-winter-1993/'."""
+    root, posts = "magazine-archive/publications/", {}
+    todo = [root + folder for folder in ("kite-lines/", "stunt-kite-quarterly/", "sportkite-news/")]
+    for path in todo:       # grows with the next pages of each list
+        for href, _ in site.get(path).links():
+            p = site.path_of(href, path) or ""
+            if m := re.fullmatch(r"\d{4}/\d\d/\d\d/(kite-lines|skq|skn)-(vol.+?)/", p):
+                posts[p] = m
+            elif re.fullmatch(rf"{root}[a-z\-]+/page/\d+/", p) and p not in todo:
+                todo.append(p)
+    for path, m in posts.items():
+        # The first is the whole issue; the articles link to pages in the same file.
+        for p, _ in list(files_on(site, site.get(path)))[:1]:
+            yield Entry(p, KL_NAMES[m[1]], read(m[2].replace("-", " ")))
+
+
+# ---------- ayrs.org: Amateur Yacht Research Society ----------
+
+def crawl_ayrs(site):
+    """'AYRS 083A.pdf'; the same number with '.all_A5' or page numbers behind it is another print layout or a part."""
+    for p, _ in files_on(site, site.get("repository/")):
+        if m := re.fullmatch(r"AYRS ?0*(\d+)[AB]?", _stem(p)):
+            yield Entry(p, "AYRS Publications", Read(m[1]))
+
+
+# ---------- soaringmuseum.org: National Soaring Museum Journal ----------
+
+def crawl_nsm(site):
+    """'2010 Vol.32 Ed. 2 (PDF; …)' or '1988-1989 Winter (PDF; …)', two cells before the link."""
+    for label, href in re.findall(r'<td class="gridtable thisLeft">([^<]*?)\s*\(PDF;.*?href="([^"]+\.pdf)"', site.get("journal.php").text, re.S):
+        p, year = site.path_of(html.unescape(href), "journal.php"), re.match(r"\d{4}", label)
+        if not p or not year:
+            continue
+        r = Read(year=int(year[0]))
+        if m := re.search(r"Vol\.\s*(\d+)\s+Ed\.\s*(\d+)", label):
+            r.volume, r.issue = int(m[1]), m[2]
+        elif m := re.search(r"(Spring|Summer|Fall|Winter)", label):
+            r.month = read(f"{m[1]} {year[0]}").month
+        yield Entry(p, "National Soaring Museum Journal", r)
+
+
+# ---------- railwaypages.com: Upper Canada Railway Society ----------
+
+UCRS_SKIP_RE = re.compile(r"index|bulletin|bull-|handbook|special|-lds-|remember|walker|^ucrs-\d{4}$", re.I)
+
+
+def ucrs_entry(path: str) -> Entry | None:
+    """'0095-december-1953-wpd', 'ucrs-300-71-jan-928', 'f4839001' (483, 1990-01), 'ucrs-2-1-77-jan-feb-456' (volume 2, number 1)."""
+    stem = _stem(path)
+    if UCRS_SKIP_RE.search(stem):
+        return None
+    if m := re.match(r"f(\d{3})(\d\d)(0[1-9]|1[0-2])(?!\d)", stem):
+        return Entry(path, "UCRS Newsletter", Read(m[1], None, _full_year(m[2]), int(m[3])))
+    if m := re.match(rf"0*(\d+)-({MONTH_ALT})(?:-(?:{MONTH_ALT}))?-(\d{{4}})", stem):
+        return Entry(path, "UCRS Newsletter", Read(m[1], None, int(m[3]), read(f"{m[2]} {m[3]}").month))
+    if m := re.match(rf"(?:ucrs-)?(?:rt-)?((?:\d+-)+)(\d{{4}}|\d\d)-({MONTH_ALT})(?![a-z])", stem):
+        year = int(m[2]) if len(m[2]) == 4 else _full_year(m[2])
+        nums, month = [int(n) for n in m[1].strip("-").split("-")], read(f"{m[3]} {year}").month
+        if nums[0] < 10 and len(nums) == 2 and year >= 1976:
+            return Entry(path, "Rail and Transit", Read(str(nums[1]), nums[0], year, month))
+        return Entry(path, "UCRS Newsletter", Read(str(nums[0]), None, year, month))
+    return None
+
+
+def crawl_ucrs(site):
+    for p, _ in files_on(site, site.get("upper-canada-railway-society-ucrs-and-its-publications")):
+        if e := ucrs_entry(p):
+            yield e
+
+
+# ---------- linuxvoice.com ----------
+
+def crawl_lv(site):
+    """Number 1 is April 2014, then every month. The newest are linked directly, the others from a page each."""
+    path = "creative-commons-issues/"
+    page = site.get(path)
+    pages = [page] + [site.get(p) for p in dict.fromkeys(site.path_of(h, path) or "" for h, _ in page.links())
+                      if re.match(r"download-linux-voice-issue-\d+", p)]
+    for page in pages:
+        for p, _ in files_on(site, page):
+            if m := re.fullmatch(r"Linux-Voice-Issue-0*(\d+)", _stem(p)):
+                months = int(m[1]) + 2
+                yield Entry(p, "Linux Voice", Read(m[1], None, 2014 + months // 12, months % 12 + 1))
+
+
+# ---------- faa.gov: FAA Safety Briefing ----------
+
+_JOINED_RE = re.compile(r"(january|march|may|july|september|november)(?=february|april|june|august|october|december)")
+
+
+def crawl_faa(site):
+    """A page per issue: 'faa-safety-briefing-septemberoctober-2021-0', 'mayjune-2024-faa-safety-briefing'."""
+    path = "newsroom/safety-briefing/archived-faa-safety-briefing-magazine-issues"
+    for p in dict.fromkeys(site.path_of(h, path) or "" for h, _ in site.get(path).links()):
+        d = read(_JOINED_RE.sub(r"\1 ", p.rsplit("/", 1)[-1]).replace("-", " "))
+        if "safety-briefing" not in p or not d.month:
+            continue
+        try:
+            files = list(files_on(site, site.get(p)))
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            continue
+        whole = [f for f, _ in files if re.match(r"[A-Z][a-z]{2}[A-Z]?[a-z]*[-_ ]?20\d\d|.*(?:SB|Briefing)", _stem(f))
+                 and "crossword" not in f.lower()]
+        if whole:
+            yield Entry(whole[0], "FAA Safety Briefing", Read(year=d.year, month=d.month))
+
+
+# ---------- bnl.gov: Brookhaven Bulletin (weekly) ----------
+
+def crawl_bnl(site):
+    root = "bnlweb/pubaf/bulletin/"
+    for year in dict.fromkeys(re.findall(r"year\.php\?q=(\d{4})", site.get(root).text)):
+        for href, _ in site.get(root + "year.php", f"q={year}").links():
+            p = site.path_of(href, root) or ""
+            if m := re.search(r"/((?:19|20)\d\d)(0[1-9]|1[0-2])([0-3]\d)\w*\.pdf$", p):
+                yield Entry(p, "Brookhaven Bulletin", Read(year=int(m[1]), month=int(m[2]), day=int(m[3])))
+
+
+# ---------- iapsop.com: spiritualism, theosophy, psychical research, UFOs ----------
+
+IAP_ROOT = "archive/materials/"
+IAP_DUTCH_RE = re.compile(r"^(?:Licht en Waarheid|Mensch en Kosmos|Op De Grenzen|Ster in het Oosten|Theosofische Beweging|Tijdschrift voor"
+                          r"|Anthroposophie \(Utrecht|Drieledige|Rozekruis|Theosophia \(Amsterdam|Toekomistig|Twee Werelden|Vrede$"
+                          r"|Vrijmetselarij)", re.I)
+# Magazines in other languages, by words that English names don't have; places in brackets are left out first.
+IAP_FOREIGN_RE = re.compile(
+    r"\b(?:la|le|les|el|los|las|il|lo|der|die|das|des|du|de|di|da|do|del|della|dello|e|y|et|und|fur|ein|pro|en|au|zum|sin"
+    r"|revue|revista|rivista|zeitschrift|zentralblatt|archives|annales|cahiers|almanach|calendrier|entretiens|etudes|memoires|progres"
+    r"|monde|mondo|tribune|union (?=spirit|espirit|magnet|occulte)|chaine|science astrale|influence astrale|diable|magie|humanite|curiosite|paix|gnose|gnosi|survie|blatter|christliche|theosophie|courriere|cemiterio|donde"
+    r"|neue?|neues|neugeist|theosophisches?|theosophischer?|hermetisches|ubersinnliche|weisse|weltraumbote|lichtstrahlen|lotusbluten"
+    r"|alba|alborea|biblioteca|buen|caridade|confraternal|consolador|constancia|cronaca|cruz|despertador|doutrina|estrella|estudios"
+    r"|eternidade|evolucion|fe|fenice|feniks|filosofia|fraternidad|fraterniste|galileen|graphologie|guia|heraldo|humildade|iniciacion"
+    r"|irradiacion|luce|lumieres?|luz|luzeiro|macrocosmo|magicien|mensageiro|mensaje|mensajera|naturisme|nouvel|nueva|obrero|opiniao"
+    r"|pantacle|perdai|pitagoras|platonica|polyanthea|reflejo|reflexionen|reformador|reformirende|regenerador|religiao|renvador"
+    r"|rincarnazione|seculo|semeador|senda|sendero|sentido|siglo|sombra|symbolisme|teosof\w+|teozof\w+|triangulo|tribuna|unificacao"
+    r"|universo|vaincre|verdade?|veritable|vie|voie|voile|voz|wahrheit\w*|wort|wunder|iris|ley|croire|boazeo|avenir|etincelle"
+    r"|affranchi|astrologue|astrosophie|eudia|regnabit|solograph|mouvement|initiation|force|forces|fleche|bieniste|initiatiques"
+    r"|ezotericno|ihminen|iz|izida|kosmicke|okultizumu|okkul\w+|omatunto|pansophja|russkii|ruusu|sbornik|spiritisti\w*|teosoficheskoye"
+    r"|tietaja|valoa?|vestnik|voprosy|yhteis|zhitno|mysteria|magikon|ilisos|krur|memra|mentalizm"
+    r"|\w+(?:ique|iques|isme|ismo|ista|iste|istes|itas|iritas|irita|irite|iseur|ischen?|istische|uelle|uelles|acao|acion))\b"
+    r"|\b[LD]'", re.I)
+
+
+def iap_language(name: str) -> str | None:
+    """None for a magazine that is neither English nor Dutch."""
+    if IAP_DUTCH_RE.search(name):
+        return "Dutch"
+    return None if IAP_FOREIGN_RE.search(re.sub(r"\(.*?\)", " ", name)) else "English"
+
+
+def iap_read(text: str) -> Read:
+    """'Two Worlds V4 N210 Nov 20 1891', 'Magonia N16 Jul 1984'."""
+    r = read(text)
+    if r.issue is None and (m := re.search(r"(?<!\w)N(\d{1,4})(?!\d)", text)):
+        r.issue = str(int(m[1]))
+    if r.volume is None and (m := re.search(r"(?<!\w)V(\d{1,3})(?!\d)", text)):
+        r.volume = int(m[1])
+    return r
+
+
+def crawl_iap(site):
+    names = {}
+    for href, name in site.get(IAP_ROOT).links():
+        p = f"{(site.path_of(href, IAP_ROOT) or '').rstrip('/')}/"
+        if re.fullmatch(rf"{IAP_ROOT}[^/]+/", p) and name:
+            names.setdefault(p, name)
+    for folder, name in names.items():
+        language = iap_language(name)
+        if not language:
+            continue
+        try:
+            page = site.get(folder)
+        except urllib.error.HTTPError as e:
+            if e.code not in (403, 404):
+                raise
+            continue
+        for p, text in files_on(site, page):
+            if p.startswith(folder) and not re.search(r"\bindex\b|prospectus|supplement|contents", text, re.I):
+                yield Entry(p, name, iap_read(text or _stem(p).replace("_", " ")), language)
+
+
+# ---------- batc.org.uk: CQ-TV (amateur television) ----------
+
+def crawl_batc(site):
+    for p, text in files_on(site, site.get("cq-tv/cq-tv-archive/")):
+        if m := re.match(r"cq-?tv-?(\d{1,3})(?!\d)", _stem(p), re.I):
+            d = read(_stem(p).replace("-", " "))
+            yield Entry(p, "CQ-TV", Read(m[1], None, d.year, d.month))
+
+
+# ---------- ihpva.org: Human Power ----------
+
+def crawl_hpv(site):
+    """'08-v2n1-1982.pdf': the first number counts through; the first years only have a season, later ones only the number."""
+    for p, _ in files_on(site, site.get("hparchive.htm")):
+        if m := re.match(r"(?:hp)?(\d\d)-(.*)", _stem(p)):
+            d = read(m[2].replace("-", " "))
+            yield Entry(p, "Human Power", Read(str(int(m[1])), None, d.year, d.month))
+
+
+# ---------- ecmwf.int: ECMWF Newsletter (weather forecasting) ----------
+
+def crawl_ecmwf(site):
+    path, seen = "en/publications/newsletters", set()
+    for n in range(100):
+        before = len(seen)
+        for p, _ in files_on(site, site.get(path, f"page={n}")):
+            m = re.search(r"newsletter-no-?(\d+)-([a-z]+)-(\d{4})", _stem(p))
+            if m and p not in seen:
+                seen.add(p)
+                yield Entry(p, "ECMWF Newsletter", Read(m[1], None, int(m[3]), read(f"{m[2]} {m[3]}").month))
+        if len(seen) == before:
+            return
+
+
 SITES = {s.NAME: s for s in (
     Site("worldradiohistory.com", "https://www.worldradiohistory.com", crawl_wrh, pause=5, genre="Electronics & radio"),
     Site("vintageapple.org", "https://vintageapple.org", crawl_va, genre="Computers"),
@@ -711,4 +1364,46 @@ SITES = {s.NAME: s for s in (
          genre="Cars, trains, planes & boats"),
     Site("telecomerfgoed.nl", "https://www.telecomerfgoed.nl", crawl_ptt, pause=2, genre="Electronics & radio",
          query_files=True),
+    Site("eso.org", "https://messenger.eso.org", crawl_eso, pause=2, genre="Science", files="https://www.eso.org"),
+    Site("slac.stanford.edu", "https://www.slac.stanford.edu", crawl_slac, pause=2, days=90, genre="Science"),
+    Site("pyth.eu", "https://pyth.eu", crawl_pyth, pause=2, genre="Science"),
+    Site("lvzc.be", "https://lvzc.be", crawl_lvzc, pause=2, genre="Cars, trains, planes & boats"),
+    Site("pclosmag.com", "https://pclosmag.com", crawl_pclos, pause=2, genre="Computers", query_files=True),
+    Site("cerncourier.com", "https://cerncourier.com", crawl_cern, pause=2, genre="Science"),
+    Site("graflex.org", "https://journal.graflex.org", crawl_graflex, pause=2, genre="Photography"),
+    Site("apple3.org", "https://apple3.org", crawl_a3, pause=2, days=90, genre="Computers"),
+    Site("rcsoaringdigest.com", "https://www.rcsoaringdigest.com", crawl_rcsd, pause=2,
+         genre="Cars, trains, planes & boats"),
+    Site("ninfinger.org", "https://www.ninfinger.org", crawl_ninf, pause=2, days=90, genre="Science"),
+    Site("vos.noaa.gov", "https://www.vos.noaa.gov", crawl_mwl, pause=2, days=90, genre="Science"),
+    Site("nsta.org", "https://www.nsta.org", crawl_quantum, pause=2, days=90, genre="Science", files="https://static.nsta.org"),
+    Site("cs.arizona.edu", "https://www2.cs.arizona.edu", crawl_weave, pause=2, days=90, genre="House, garden & crafts"),
+    Site("marxists.org", "https://www.marxists.org", crawl_mia, pause=2, days=90, genre="Politics"),
+    Site("pulpmags.org", "https://www.pulpmags.org", crawl_pulp, pause=2, days=90, genre="Pulp & science fiction"),
+    Site("dutchbirding.nl", "https://dutchbirding.nl", crawl_db, pause=2, genre="Science"),
+    Site("caltech.edu", "https://calteches.library.caltech.edu", crawl_caltech, pause=2, days=90, genre="Science"),
+    Site("pigwa.net", "https://ftp.pigwa.net", crawl_pigwa, pause=2, genre="Computers"),
+    Site("retro-commodore.eu", "https://retro-commodore.eu", crawl_rc, pause=2, downloads=False, genre="Computers"),
+    Site("oud-utrecht.nl", "https://oud-utrecht.nl", crawl_ou, pause=2, genre="History"),
+    Site("oudede.nl", "https://www.oudede.nl", crawl_ede, pause=2, genre="History"),
+    Site("uschess.org", "http://uscf1-nyc1.aodhosting.com", crawl_uscf, pause=10, days=90, downloads=False,
+         genre="Board games, role-playing & zines"),
+    Site("britgo.org", "https://www.britgo.org", crawl_bgj, pause=2, days=90, genre="Board games, role-playing & zines"),
+    Site("sac.ca", "https://sac.ca", crawl_sac, pause=2, genre="Cars, trains, planes & boats"),
+    Site("bostonaudiosociety.org", "https://www.bostonaudiosociety.org", crawl_bas, pause=2, days=90, genre="Music & audio"),
+    Site("pi4raz.nl", "https://www.pi4raz.nl", crawl_raz, pause=2, genre="Electronics & radio"),
+    Site("nss.org", "https://nss.org", crawl_nss, pause=30, days=90, genre="Science"),
+    Site("thekitesociety.org.uk", "https://thekitesociety.org.uk", crawl_kites, pause=2, days=90, genre="Hobby & outdoors"),
+    Site("kitelife.com", "https://kitelife.com", crawl_kl, pause=2, days=90, genre="Hobby & outdoors"),
+    Site("ayrs.org", "https://www.ayrs.org", crawl_ayrs, pause=2, days=90, genre="Cars, trains, planes & boats"),
+    Site("soaringmuseum.org", "https://soaringmuseum.org", crawl_nsm, pause=2, days=90, genre="Cars, trains, planes & boats"),
+    Site("railwaypages.com", "https://www.railwaypages.com", crawl_ucrs, pause=10, days=90,
+         genre="Cars, trains, planes & boats"),
+    Site("linuxvoice.com", "https://www.linuxvoice.com", crawl_lv, pause=2, days=90, genre="Computers"),
+    Site("faa.gov", "https://www.faa.gov", crawl_faa, pause=2, genre="Cars, trains, planes & boats"),
+    Site("bnl.gov", "https://www.bnl.gov", crawl_bnl, pause=2, days=90, genre="Science"),
+    Site("iapsop.com", "https://iapsop.com", crawl_iap, pause=2, days=90, genre="Religion"),
+    Site("batc.org.uk", "https://batc.org.uk", crawl_batc, pause=2, days=90, genre="Electronics & radio"),
+    Site("ihpva.org", "https://ihpva.org", crawl_hpv, pause=2, days=90, genre="Cars, trains, planes & boats"),
+    Site("ecmwf.int", "https://www.ecmwf.int", crawl_ecmwf, pause=2, genre="Science"),
 )}

@@ -81,7 +81,8 @@
 - [x] More sources (2026-12-22): World Radio History, VintageApple, Bitsavers, Pix's Origin Adventures (PC Zone, PC Review), MSX Computer Magazine (Dutch), RetroMags (look only)
 - [x] World Radio History names checked and fixed (2026-12-22): decade, year and volume folders no longer count as magazines (`scripts/wrh_rename.py`)
 - [x] 17 more sites as sources (2026-12-23): merged, deployed, listings imported
-- [ ] Possible further sources: Amiga Magazine Rack (page images only). Not possible: see DECISIONS.md
+- [x] 39 more sites as sources (2026-12-23), see DECISIONS.md
+- [ ] Possible further sources: BNA Topics (bnaps.org, stamps, a page per issue), The MagPi (free, behind a page), wtfda.org (VUD, 30 s between requests), Westerheem (awn-archeologie.nl, Dutch, per article), Amiga Magazine Rack (page images only). Not possible: see DECISIONS.md
 
 ## Later
 - [ ] Downloader: compare the library against sites like retromags.com, archive.org and the Video Game History Foundation archive (https://archive.gamehistory.org/folder/9a193e8c-67e0-45ff-98d2-a33e85721cc4), Gaming Alexandria magazine sets (https://www.gamingalexandria.com/wp/magazine-sets/) to find missing issues, download them and sort them into the library

@@ -3,7 +3,7 @@
 set -euo pipefail
 HOST=${HOST:-root@192.168.0.44}
 cd "$(dirname "$0")/.."
-rsync -a --delete --exclude .git --exclude .venv --exclude __pycache__ --exclude 'scripts/' \
+rsync -a --delete --exclude .git --exclude .claude --exclude .venv --exclude __pycache__ --exclude 'scripts/' \
   ./ "$HOST:/opt/magazine-index/"
 ssh "$HOST" bash -s <<'REMOTE'
 set -euo pipefail

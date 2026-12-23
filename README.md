@@ -40,7 +40,8 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
 - Search other sites for any magazine (`/find`): by title, year and language, grouped per magazine, showing which
   issues you already have. Sources are in `magindex/sources/`.
   Besides archive.org: World Radio History, VintageApple, Bitsavers, Pix's Origin Adventures (PC Zone, PC Review),
-  MSX Computer Magazine (Dutch) and RetroMags (shown only: downloads there are for members). The listings of these
+  MSX Computer Magazine (Dutch), RetroMags (shown only: downloads there are for members), and 17 more on architecture,
+  science fiction, gliding, music, military subjects and computers (three of them Dutch, see `magindex/sources/sites.py`). The listings of these
   smaller sites are kept locally and re-read now and then by `python -m magindex.sources.catalog`.
   archive.org is searched in a local index of its magazine collection (English, Dutch and unlabelled items),
   updated nightly by `python -m magindex.sources.index`; "Search live" asks the site itself.

@@ -205,6 +205,8 @@ class Site:
     downloads: bool = True       # False: only shows what is there (e.g. members-only downloads)
     genre: str | None = None     # for the browser (browse.GENRES), when archive.org doesn't know the magazine
     note: str = ""
+    files: str = ""              # address in front of the files, when they aren't on the site's own host
+    query_files: bool = False    # files are at 'path?query' instead of at a plain path
     _robots: Robots | None = field(default=None, repr=False)
     _pages: int = field(default=0, repr=False)
 
@@ -224,6 +226,12 @@ class Site:
 
     def url(self, path: str) -> str:
         return f"{self.base}/{urllib.parse.quote(path, safe='/()!,;+&@=~')}"
+
+    def file_url(self, ident: str) -> str:
+        path, _, query = ident.partition("?")
+        if self.query_files and query:
+            return f"{self.url(path)}?{urllib.parse.quote(query, safe=':=&')}"
+        return f"{self.files}/{urllib.parse.quote(ident, safe='/()!,;+&@=~')}" if self.files else self.url(ident)
 
     def _open(self, url: str, timeout: int = 60, method: str = "GET", headers=None):
         req = urllib.request.Request(url, headers={"User-Agent": AGENT, **(headers or {})}, method=method)
@@ -318,7 +326,7 @@ class Site:
     # --- the same functions as archive_org
 
     def _offer(self, r) -> Offer:
-        return Offer(r["ident"], "", r["title"], self.url(r["ident"]), None, r["issue"], r["volume"], r["year"],
+        return Offer(r["ident"], "", r["title"], self.file_url(r["ident"]), None, r["issue"], r["volume"], r["year"],
                      r["month"], region_of(r["title"]))
 
     def offer_of(self, ident: str) -> Offer:
@@ -367,7 +375,7 @@ class Site:
         self._check(ident)
 
         def head():
-            with self._open(self.url(ident), method="HEAD") as r:
+            with self._open(self.file_url(ident), method="HEAD") as r:
                 return r.headers.get("Content-Length")
         try:
             size = self._retry(head)
@@ -375,11 +383,14 @@ class Site:
             if e.code in (404, 410):
                 raise LookupError(f"no longer at {self.NAME}")
             raise
-        return {"name": ident, "size": int(size) if size else None, "md5": None}
+        name = ident if FILE_RE.search(ident) else ident.rsplit("/", 1)[-1] + ".pdf"     # 'page?download=57:1946-01'
+        return {"name": name, "size": int(size) if size else None, "md5": None}
 
     def open_file(self, ident: str, file: str, offset: int = 0, timeout: int = 60):
         self._check(ident)
-        return self._open(self.url(ident), timeout, headers={"Range": f"bytes={offset}-"} if offset else None)
+        if self.query_files:
+            offset = 0      # a download script: telecomerfgoed.nl answers 500 to a range, so start over
+        return self._open(self.file_url(ident), timeout, headers={"Range": f"bytes={offset}-"} if offset else None)
 
 
 # ---------- CLI ----------

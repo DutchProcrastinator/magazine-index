@@ -10,7 +10,7 @@
 - `deploy/deploy.sh` no longer copies `.claude/` to the server.
 
 ## Current State
-- Crawls on the PC as user units `magcrawl-*` (log and listing in `/tmp/magprobe/log`, `/tmp/magprobe/d`, gone after a reboot): iapsop.com, uschess.org and kitelife.com were still running when this was written. When done: export, copy, import. If lost, the weekly catalog timer reads them on the LXC.
+- Crawls on the PC as user units `magcrawl-*` (log and listing in `/tmp/magprobe/log`, `/tmp/magprobe/d`, gone after a reboot): iapsop.com, uschess.org and kitelife.com were still running when this was written. They keep running without a Claude session, but nothing imports them by itself: once a log ends in `SITE: N issues`, run `bash /tmp/magprobe/import_to_lxc.sh SITE...` (export, copy, import; skips unfinished ones), then remove this line. If lost, the weekly catalog timer reads them on the LXC.
 - `main`: 255 tests pass, everything deployed, committed and pushed.
 - 17 more sites merged and deployed 2026-12-23 (`magindex/sources/sites.py`). Their listings (70,379 issues) were read on the PC and imported on LXC 305, so the catalog timer only re-reads them once they are 30 days old. 4,878 fanac.org issues have no language label. No real download from the new sites has been filed yet.
 - The branch `claude/more-sources-4419bb`, its worktree and `.claude/source-crawls/` are no longer needed (user hasn't said to delete them). Same for the old `/opt/magazine-index/.claude` on LXC 305 (836 KB).
@@ -21,5 +21,6 @@
 - `magazine-summary` on 192.168.0.42 is stopped and disabled: don't re-enable it or start bulk summary runs without asking. codex is out until 2027-01-13, so `magazine-vision` backs off until then. The 93 `error` jobs are old attempts; those issues have a summary.
 
 ## Next Step
+0. Import the listings of iapsop.com, uschess.org and kitelife.com (see Current State).
 1. Download one issue from a new site through `/find` and check that it is filed correctly (`magindex/download.py`, `magindex/sources/catalog.py`; log: `journalctl -u magazine-download`).
 2. For the user: pick the better scan of 13 magazine and 2 guide duplicates, go through `/review`, try OPDS in a reader app. Details in `TASKS.md`.

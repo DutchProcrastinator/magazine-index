@@ -1,13 +1,17 @@
 # Handoff
 
 ## Completed (2026-12-23)
+- 39 more sources (62 sites in all), deployed and listings imported on LXC 305 (list and rejected sites in `DECISIONS.md`). One file per downloadable site was checked to be a real PDF. Deployed with plain `rsync` (no `--delete`), not with `deploy/deploy.sh`.
+- `/find` starts from the text index: 9 s → 0.1 s (`catalog.py`, CROSS JOIN).
+- `scripts/listings_export.py` / `scripts/listings_import.py`: move listings read on the PC to the LXC.
 - fanac.org read in full (23,041 issues). Yesterday's run had no error in its log; it was cut off, probably when that session ended.
 - 17 more sources merged and deployed (`magindex/sources/sites.py`, `catalog.py`, `tests/test_sites.py`); listings imported on LXC 305 and compared with the library.
 - MT Void's folders count as one magazine (`FANAC_PART_RE` in `sites.py`).
 - `deploy/deploy.sh` no longer copies `.claude/` to the server.
 
 ## Current State
-- `main`: 208 tests pass, everything deployed, committed and pushed.
+- Crawls on the PC as user units `magcrawl-*` (log and listing in `/tmp/magprobe/log`, `/tmp/magprobe/d`, gone after a reboot): iapsop.com, uschess.org and kitelife.com were still running when this was written. When done: export, copy, import. If lost, the weekly catalog timer reads them on the LXC.
+- `main`: 255 tests pass, everything deployed, committed and pushed.
 - 17 more sites merged and deployed 2026-12-23 (`magindex/sources/sites.py`). Their listings (70,379 issues) were read on the PC and imported on LXC 305, so the catalog timer only re-reads them once they are 30 days old. 4,878 fanac.org issues have no language label. No real download from the new sites has been filed yet.
 - The branch `claude/more-sources-4419bb`, its worktree and `.claude/source-crawls/` are no longer needed (user hasn't said to delete them). Same for the old `/opt/magazine-index/.claude` on LXC 305 (836 KB).
 - The 2026-12-23 03:00 Drive backup has to rename the moved guides (`--track-renames`), not upload them again. Not checked; the log is on the Proxmox host (ask first).

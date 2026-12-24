@@ -63,3 +63,13 @@ def test_routes(con, monkeypatch):  # noqa: F811
     c.post("/items/bulk", data={"id": ["1", "2"], "mark": "unread"})
     assert "Nothing yet" in c.get("/reading").text
     assert c.post("/item/1/mark", data={"what": "x"}).status_code == 400
+    # OPDS: the same lists for reader apps
+    con.execute("UPDATE item SET page_count=100, format='zip' WHERE id=1")
+    reading.save(con, 1, 4, 100)
+    reading.mark(con, [2], "later")
+    feed = c.get("/opds/reading/now").text
+    assert 'pse:count="100" pse:lastRead="5"' in feed and "urn:magindex:item:2" not in feed
+    assert "urn:magindex:item:2" in c.get("/opds/reading/later").text and "/opds/reading/now" in c.get("/opds").text
+    assert c.get("/opds/reading/x").status_code == 404
+    from xml.etree import ElementTree
+    ElementTree.fromstring(feed)

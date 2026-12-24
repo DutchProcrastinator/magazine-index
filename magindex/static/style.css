@@ -184,3 +184,15 @@ h2[id] { scroll-margin-top:4rem; }
 body.epub #hud { height:3.2rem; background:var(--panel); justify-content:center; }
 body.epub #hud.hidden { opacity:.25; pointer-events:auto; }
 #toc { flex:0 1 24rem; min-width:0; }
+
+/* phones: the menu wraps instead of running off the screen */
+@media (max-width: 700px) {
+  header.top { flex-wrap:wrap; gap:.4rem .9rem; position:static; }
+  header.top .search { order:9; flex:1 1 100%; margin:0; }
+  header.top .search input { width:100%; }
+  nav.years, .bulk, .dlbar { top:0; }
+  main { padding:.8rem .8rem 3rem; }
+  .grid { grid-template-columns:repeat(auto-fill, minmax(105px, 1fr)); gap:.7rem; }
+  .itemmain { min-width:0; }
+  .rv, .scan { flex-wrap:wrap; }
+}

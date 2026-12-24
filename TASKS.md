@@ -29,11 +29,11 @@
 - [x] Wikipedia lookup for series details
 - [x] Cover vision worker (`magazine-vision` on 192.168.0.42, codex) + `/review` for conflicts; started 2026-12-19
 - [x] `/review` leaves out cover misreads that the neighbouring issues disprove (2026-12-22, `meta.disproved`): 207 of 506 items gone
-- [ ] Check the cover run: the ~300 remaining `/review` conflicts (mostly month shifts and per-volume numbers)
+- [x] `/review` is empty (2026-12-25): 118 covers looked at in high resolution, the rest settled from the text. The filename was right nearly every time; 10 issues corrected (PU #58/#59 were swapped, Analog #1–3 are from 1981, …)
 - [x] Fill series details from Wikipedia for the main series (15+ issues: 34 filled, `scripts/wiki_fill.py` + `scripts/wiki_map.tsv`, empty fields only; 18 without a match, e.g. EGM2, Next Level, PSExtreme)
 - [ ] Check the pre-filled genres and Wikipedia details for smaller series
 - [x] Metadata pass 2026-12-20: PU years from jaargang, CGW #1–268 dates, PC Gamer UK/USA issue numbers, PC Zone/SCROLL/NP/NMS dates, auto type (special/annual/supplement) from names
-- [ ] Power Unlimited months for jaargang 1 and 29–32 (10 or fewer issues, no month known); 44 PU month conflicts left in `/review`
+- [ ] Power Unlimited months for jaargang 1 and 29–32 (10 or fewer issues, no month known)
 - [x] `PC Gamer UK/2011/PC Gamer 2011-03.pdf` was a partial copy (41 pages) of US #211 (Future US imprint): moved to `PC Gamer USA/2011/... (partial).pdf`
 - [x] Power Unlimited jaargang 32 (#500–502) = the PU specials folder (Outdoor Fun '97, PSP & DS 2005, Games Survival Handboek 2024); marked special, gaps page is clean
 - [x] Nintendo Power Flash/Advance/Gaming Super Stars and Gear and Stuff marked special (their #1–9 no longer count as dupes)
@@ -43,7 +43,6 @@
 - [ ] Remaining no-year regulars: Sega XS 19 and Inside EA Sports vol. 2 #2 (no date found in the pages checked); Total Gamer (Canada) has no issue numbers
 - [x] Derive dates for CGW and Power Unlimited (scripts `fix_dates.py`, `derive_pu_dates.py`, 2026-12-20)
 - [x] High-res re-read (page 0 at 1400 px, `--hires`) of items without year/issue and PU month gaps/conflicts (237 items, 2026-12-20)
-- [ ] Optional: high-res re-read of the remaining `/review` conflicts
 - [x] On-demand OCR: "OCR this issue" button / `python -m magindex.ocr` → Tesseract → FTS5 search with jump-to-page (trial: EDGE #6, 2026-12-20)
 - [x] OCR queue (`job` table, `magindex/jobs.py`): one OCR at a time in the app; OCR / OCR + summary from the series page selection or the issue page; `/jobs` page with cancel
 - [x] Trial OCR + summary on a Dutch issue (PU #58, `nld+eng`) and a CBR issue (GMR #6), 2026-12-20
@@ -55,7 +54,7 @@
 - [x] Title overview shows the cover of the latest regular issue
 - [x] Favicon for the web app
 - [x] Dedupe 2026-12-20: 863 byte-identical copies and 184 worse scans deleted (`scripts/dedupe_*.py`, logged in sort-deletes.tsv)
-- [ ] 13 duplicate issues left where the better scan has fewer pages (GamePro 40/53/75, Ultra Game Players 89/90/100, CGW 232/233, PC Zone 41/65, inCite 9, Electronic Fun 1, EDGE 66): pick by hand
+- [ ] 16 duplicate issues to choose on `/duplicates`, which shows the pages each scan lacks (2026-12-25); then run `scripts/apply_duplicates.py`. inCite #9 was no duplicate but another magazine (inCite Video Gaming), moved to its own folder
 - [x] Same-number items that are really different magazines (2026-12-22, `scripts/split_series.py`, 66 files moved): Game Players Nintendo Guide / PC Entertainment / Sega Guide, Dreamcast Monthly, Play (UK), PlayStation Plus, PlayStation Solutions and Video Games Player have their own folder and series
 - [x] `Video Games/VideoGame Issue 01 (March 1991).cbr` (Portuguese) deleted 2026-12-22, logged in `sort-deletes.tsv`
 - [x] Not English or Dutch: `Xtreme PC` (58), `Next Level` (45), `Next Level Extra` (20), `SuperGame` 1 and the Japanese `PlayStation Magazine` 106 deleted 2026-12-22 (125 issues, 11.3 GB, logged in `sort-deletes.tsv`)
@@ -92,4 +91,6 @@
 - [x] Sort `! Guides/` and `! RPG/` (2026-12-22, `scripts/sort_books.py`): 2,861 files moved, logged in `sort-moves.tsv`
 - [x] The 7 guides named `… - Prima (2)` are other editions, not duplicates: named after their platform (2026-12-22)
 - [ ] 2 real duplicates among the guides, pick by hand: Game Player's Strategy Guide to Game Boy Games Vol. 1 #1 (262 MB, 101 p. / 157 MB, 106 p.) and to Nintendo Games Vol. 2 #3 (330 MB, 134 p. / 196 MB, 135 p.)
-- [ ] Optional: EPUB support; 87 EPUBs in `! Guides/Game Books & Fiction/` don't show in the app
+- [x] EPUB support (2026-12-25): 87 game books in the app, with their own reader
+- [x] Reading progress on the server, continue reading, read later (2026-12-25)
+- [ ] Not English or Dutch, delete after the user's OK: Game Play 128 #3 and #6 (French), Super Power #21 and #66 (Finnish), Nintendo Fun Vision #30 (German)

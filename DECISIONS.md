@@ -71,3 +71,7 @@
   - No whole issues as files: parabola.unsw.edu.au, tijdschriftholland.nl, nieuwarchief.nl, sandia.gov (Lab News), freesoftwaremagazine.com, timexsinclair.com (text; scans on archive.org), internationaltimes.it, cgwmuseum.org, flightsafety.org, exporail.org, erausa.org, bytownrailwaysociety.ca.
   - Yearly volumes only: sydneytramwaymuseum.com.au (SPER News).
   - Domain taken over by gambling sites: dkars.nl, dehollandschemolen.nl.
+- 2026-12-25: Reading progress moved from the browser to the DB (replaces the choice of 2026-12-19), so every device continues at the same page. There are no accounts: one reader. The newest report wins; "finished" stays until it is marked unread.
+- 2026-12-25: Duplicate scans are compared by the pictures of their pages, because page counts don't show whether a missing page is an article or an ad. The web app only records the choice and never deletes: the library stays read-only for it.
+- 2026-12-25: EPUBs are shown a chapter at a time with scrolling instead of being turned into page images: text can then be resized. Scripts in books are blocked.
+- 2026-12-25: A cover number that equals the issue's month no longer counts as a conflict: it is nearly always the month from the barcode.

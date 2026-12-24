@@ -5,6 +5,7 @@ Moon+ Reader, Librera, Tachiyomi/Mihon...). Root: /opds.
 - /opds/lib/{id}             navigation: series (magazines) or top folders (books)
 - /opds/series/{id}[?dir=]   acquisition feed: issues newest first (magazines) / one folder (books),
                              100 entries per page; each entry links the file, the cover and a PSE stream
+- /opds/reading/{now|later}  acquisition feed: continue reading / read later
 - /opds/search?q=            acquisition feed of matching issues; /opds/search.xml is the OpenSearch description
 Registered at the bottom of app.py.
 """
@@ -17,6 +18,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 
 from . import app as A
+from . import reading
 from .parse import natural_key
 
 router = APIRouter()
@@ -61,12 +63,13 @@ def nav_entry(eid, title, href, content="", kind=NAV, cover=None):
             f'<link rel="subsection" href={quoteattr(href)} type={quoteattr(kind)}/></entry>')
 
 
-def item_entry(it, label):
+def item_entry(it, label, at_page=None):
     ext = os.path.splitext(it["relpath"])[1].lower()
     mime = EXT_MIME.get(ext) or MIME.get(it["format"] or "", "application/octet-stream")
     cover = A.cover_url(it["id"])
     summary = " · ".join(x for x in (it["date_label"], it["cover_story"]) if x)
     pse = (f'<link rel="http://vaemendis.net/opds-pse/stream" type="image/jpeg" pse:count="{it["page_count"]}"'
+           + (f' pse:lastRead="{at_page + 1}"' if at_page else "") +
            f' href="/page/{it["id"]}/{{pageNumber}}"/>' if it["page_count"] and it["format"] != "epub" else "")
     return (f"<entry><title>{escape(label)}</title><id>urn:magindex:item:{it['id']}</id>"
             f"<updated>{_now()}</updated>"
@@ -101,7 +104,21 @@ def root():
                            " FROM library l ORDER BY id").fetchall()
     return feed("urn:magindex:root", "magazine-index",
                 [nav_entry(f"urn:magindex:lib:{l['id']}", l["name"], f"/opds/lib/{l['id']}", f"{l['n']} items")
-                 for l in libs], self_href="/opds")
+                 for l in libs]
+                + [nav_entry(f"urn:magindex:reading:{k}", name, f"/opds/reading/{k}", kind=ACQ)
+                   for k, name in SHELVES.items()], self_href="/opds")
+
+
+SHELVES = {"now": "Continue reading", "later": "Read later"}
+
+
+@router.get("/opds/reading/{shelf}")
+def reading_list(shelf: str):
+    if shelf not in SHELVES:
+        raise HTTPException(404)
+    return feed(f"urn:magindex:reading:{shelf}", SHELVES[shelf],
+                [item_entry(it, issue_label(it["series_name"], it), it["at_page"] if shelf == "now" else None)
+                 for it in reading.shelf(A.con(), shelf)], ACQ, f"/opds/reading/{shelf}")
 
 
 @router.get("/opds/lib/{lib_id}")

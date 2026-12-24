@@ -135,3 +135,17 @@ def test_neighbours_disprove_cover_misreads():
     # no neighbour on one side, or a special
     assert meta.disproved(run + [it(2, "96", 1996, 9, cover(9, 1998, 9, "Sept 1998"))]) == {}
     assert meta.disproved(run + [it(2, "94", 1996, 7, cover(7, 1996, 7, "July 1996"), "special")]) == {}
+
+
+def test_cover_misreads_that_are_no_conflict():
+    eff = {"issue": "49", "year": 1998, "month": 7}
+    assert meta_conflicts(eff, {"issue": "7", "year": 1998, "month": 7}) == []        # the month
+    assert meta_conflicts(eff, {"issue": "8", "year": 1998, "month": 7}) == ["issue"]
+    for name in ("Computer + Video Games", "Computer & Video Games", "RetroMags.com", "null"):
+        assert meta_conflicts(eff, {}, "Computer and Video Games", name) == []
+    assert meta_conflicts(eff, {}, "Computer and Video Games", "Edge") == ["magazine"]
+
+
+def meta_conflicts(eff, sugg, series=None, magazine=None):
+    from magindex import meta
+    return meta.conflicts(eff, sugg, set(), series, magazine)

@@ -116,11 +116,14 @@ def conflicts(eff, sugg, dismissed, series_name=None, magazine=None):
             continue
         if f == "month" and eff["year"] != sugg.get("year"):
             continue
+        # "7" on a July issue is the month (often the barcode's), not the number.
+        if f == "issue" and eff["month"] and str(sugg[f]) == str(eff["month"]):
+            continue
         if str(eff[f]) != str(sugg[f]):
             out.append(f)
     if magazine and series_name and "magazine" not in dismissed:
-        a, b = (re.sub(r"[^a-z0-9]", "", x.lower()) for x in (magazine, series_name))
-        if a and b and a not in b and b not in a:
+        a, b = (re.sub(r"[^a-z0-9]", "", re.sub(r"[&+]", " and ", x.lower())) for x in (magazine, series_name))
+        if a and b and a not in b and b not in a and not re.fullmatch(r"null|none|(www)?retromags(com)?", a):
             out.append("magazine")
     return out
 

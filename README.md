@@ -1,7 +1,7 @@
 # magazine-index
 
 A small self-hosted web app to browse and read a personal library of
-magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
+magazines and books (CBZ, CBR, CB7, PDF and EPUB), organised by series and year.
 
 ## Features
 - Several libraries (e.g. magazines, strategy guides, RPG books), each with a root folder you
@@ -18,6 +18,10 @@ magazines (CBZ, CBR, CB7 and PDF), organised by series and year.
   (buttons, +/−/0, mouse wheel in fit-height mode or ctrl+wheel, pinch; drag to pan), browsing on into the previous/next issue,
   and reading progress. Arrow keys move through cover grids (Enter opens) and between issues on
   the issue page (Esc back to the series).
+- Reading progress on the server, so every device continues where you left off: a Reading page with
+  what you are reading, what comes next, a read-later list and what you finished.
+- EPUB reader with chapters, text size and dark, sepia and light themes.
+- Duplicate scans side by side, with the pages that one has and the other lacks.
 - Metadata per issue (issue, volume, year, month, type, cover story, cover lines, tags, notes)
   and per series (publisher, country, frequency, years, description, link). Manual edits
   override the filename values and survive rescans. Bulk edit from the series page (Select,

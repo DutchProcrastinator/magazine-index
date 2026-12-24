@@ -5,9 +5,10 @@
 - `/duplicates`: shows which pages one scan has and the other lacks. All 37 scans were read; 16 issues wait for a choice.
 - EPUB reader; the 87 game books are indexed.
 - `/review` is empty: 10 corrections, 327 wrong cover reads dismissed. inCite Video Gaming #9 moved to its own folder.
+- Cleanup (only `HANDOFF.md` changed): old sources branch, its worktree and the crawl folders deleted, on the PC and on LXC 305. All its commits are on `main`.
 
 ## Current State
-- `main`: 268 tests pass; everything deployed, committed and pushed.
+- `main`: 268 tests passed at the last code change (not rerun for the cleanup); everything deployed, committed and pushed.
 - DB from before the review work: `/var/lib/magazine-index/magindex.before-review.sqlite` on LXC 305. Delete it, and the older `magindex.before-idfix.sqlite`, once everything looks right.
 - PU #58 and #59 are corrected in the metadata; the files are still named `058.PDF` (is #59) and `059.PDF` (is #58).
 - The new listings were read on the PC, so the catalog timer only re-reads each once it is older than its `Site.days`. 4,878 fanac.org issues have no language label.
@@ -17,5 +18,5 @@
 - `magazine-summary` on 192.168.0.42 is stopped and disabled: don't re-enable it or start bulk summary runs without asking. codex is out until 2027-01-13, so `magazine-vision` backs off until then. The 93 `error` jobs are old attempts; those issues have a summary.
 
 ## Next Step
-1. Check the first automatic catalog run after 2026-12-26 (`journalctl -u magazine-source-catalog`; code: `magindex/sources/catalog.py`, `sites.py`).
-2. For the user: choose on `/duplicates`, pick between the 2 guide duplicates, try OPDS in a reader app.
+1. Check the first automatic catalog run on or after 2026-12-26 (`journalctl -u magazine-source-catalog`; code: `magindex/sources/catalog.py`, `sites.py`).
+2. For the user: choose on `/duplicates`, pick between the 2 guide duplicates (sizes in `TASKS.md`), try OPDS in a reader app.

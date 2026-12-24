@@ -1,6 +1,6 @@
 // Page reader: single/double page, fit height/width, keyboard + click navigation,
 // zoom (buttons, +/-/0, wheel/ctrl+wheel, pinch) with drag-to-pan, preloading,
-// browsing into the previous/next issue at either end, progress kept in localStorage ("progress:<id>").
+// browsing into the previous/next issue at either end, progress saved through progress.js.
 (() => {
   const stage = document.getElementById('stage');
   const id = stage.dataset.id, total = +stage.dataset.total;
@@ -87,7 +87,7 @@
     pos.textContent = `${pages.map(p => p + 1).join('–')} / ${total}`;
     slider.value = page + 1;
     history.replaceState(null, '', `#p=${page + 1}`);
-    localStorage.setItem(`progress:${id}`, JSON.stringify({page: last, total, t: Date.now()}));
+    saveProgress(id, last, total);
     prefetch(last);
   }
 
@@ -146,7 +146,7 @@
     else if (k === '0') zoomTo(1);
     else if (k === 'd' || k === 'D') toggleMode();
     else if (k === 'f' || k === 'F') toggleFit();
-    else if (k === 'Escape') { if (edgeDir) hideEdge(); else location.href = `/item/${id}`; }
+    else if (k === 'Escape') { if (edgeDir) hideEdge(); else leaveReader(`/item/${id}`); }
   });
 
   // The wheel zooms around the pointer in fit-height mode; in fit-width mode it scrolls the page
@@ -213,10 +213,11 @@
   document.getElementById('zin').onclick = () => zoomTo(zoom * 1.25);
   document.getElementById('zout').onclick = () => zoomTo(zoom / 1.25);
   zlabel.onclick = () => zoomTo(1);
+  hud.querySelector('a').onclick = e => { if (!e.ctrlKey && !e.metaKey) { e.preventDefault(); leaveReader(e.currentTarget.href); } };
   // Buttons keep focus after a click; drop it so Space/arrows go to the reader.
   hud.addEventListener('click', e => { if (e.target.matches('button')) e.target.blur(); });
 
   const m = location.hash.match(/p=(\d+|end)/);
-  show(m ? (m[1] === 'end' ? total - 1 : +m[1] - 1) : 0);
+  show(m ? (m[1] === 'end' ? total - 1 : +m[1] - 1) : +stage.dataset.page);
   fetch(`/api/warm/${id}?start=${page}`, {method: 'POST'}).catch(() => {});
 })();

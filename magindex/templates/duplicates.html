@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Duplicates · magazine-index{% endblock %}
+{% macro group(g, decided) %}
+<form method="post" action="/duplicates/choose" class="dupes">
+  <h2>{{ g.scans[0].series_name }} #{{ g.scans[0].issue }} <span class="muted small">{{ g.scans|map(attribute='date_label')|select|first or '' }}</span></h2>
+  <div class="scans">
+  {% for it in g.scans %}
+    {% set info = g.info.get(it.id) %}
+    <div class="scan{% if g.chosen.get(it.id) == false %} drop{% endif %}">
+      <input type="hidden" name="id" value="{{ it.id }}">
+      <a href="/item/{{ it.id }}"><img loading="lazy" src="{{ cover_url(it.id) }}" alt=""></a>
+      <div>
+        <div class="muted small"><code>{{ it.relpath.rsplit('/', 1)[-1] }}</code></div>
+        <b>{{ it.page_count or '?' }} pages</b> · {{ it.size|size }}{% if it.page_count %} · {{ (it.size / it.page_count)|size }} per page{% endif %}
+        {% if info and info.width %} · {{ info.width }}×{{ info.height }} px{% elif it.format %} · {{ it.format|upper }}{% endif %}
+        {% if info %}
+        <div>{% if info.only %}<b>{{ info.only|length }}</b> page{{ 's' if info.only|length != 1 }} not in the other{{ 's' if g.scans|length > 2 }}:
+          {% for n in info.only[:40] %}<a href="/read/{{ it.id }}#p={{ n + 1 }}">{{ n + 1 }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if info.only|length > 40 %} …{% endif %}
+          {% else %}<span class="muted">Every page is in the other scan too</span>{% endif %}</div>
+        {% if info.only %}<div class="extra">{% for n in info.only[:8] %}<a href="/read/{{ it.id }}#p={{ n + 1 }}" title="Page {{ n + 1 }}"><img loading="lazy" src="/page/{{ it.id }}/{{ n }}" alt="page {{ n + 1 }}"></a>{% endfor %}</div>{% endif %}
+        {% endif %}
+        <p><a class="btn ghost" href="/read/{{ it.id }}">Read</a>
+        {% if decided %}<b>{{ 'Keep' if g.chosen[it.id] else 'Remove' }}</b>
+        {% else %}<button class="btn" name="keep" value="{{ it.id }}">Keep only this one</button>{% endif %}</p>
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+  {% if decided %}<button name="undo" value="1">Undo</button>{% else %}<button name="all" value="1">Keep all: not duplicates, or both are useful</button>{% endif %}
+</form>
+{% endmacro %}
+{% block content %}
+<div class="bar"><h1>Duplicate scans</h1>
+  <span class="muted">{{ open|length }} to decide · {{ decided|length }} decided</span></div>
+<p class="muted">Issues that are in the library more than once. A choice is only noted down: the file stays until
+  <code>scripts/apply_duplicates.py</code> is run.{% if remove %} Waiting to be removed: {{ remove|length }} scans, {{ remove|sum(attribute='size')|size }}.{% endif %}</p>
+{% if state.running %}<p id="reading">Reading pages, <span>{{ state.todo or todo }}</span> scans to go…</p>
+{% elif todo %}<form method="post" action="/duplicates/read"><button class="btn">Compare the pages of {{ todo }} scans</button>
+  <span class="muted">reads them in full, a few seconds to a minute each</span></form>{% endif %}
+{% for id, error in state.failed.items() %}<p class="warn"><a href="/item/{{ id }}">Item {{ id }}</a> can’t be read: {{ error }}</p>{% endfor %}
+{% for g in open %}{{ group(g, false) }}{% else %}<p>Nothing to decide.</p>{% endfor %}
+{% if decided %}<details class="edit"><summary>Decided ({{ decided|length }})</summary>{% for g in decided %}{{ group(g, true) }}{% endfor %}</details>{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if state.running %}<script>
+setInterval(async () => {
+  const s = await (await fetch('/api/duplicates/state')).json();
+  if (!s.running) location.reload();
+  else document.querySelector('#reading span').textContent = s.todo;
+}, 3000);
+</script>{% endif %}
+{% endblock %}

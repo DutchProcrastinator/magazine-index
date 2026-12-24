@@ -1,4 +1,4 @@
-<a class="card" href="/item/{{ it.id }}" data-id="{{ it.id }}">
+<a class="card{% if it.id in reading and reading[it.id].done %} read{% endif %}" href="/item/{{ it.id }}" data-id="{{ it.id }}">
   <img loading="lazy" src="{{ cover_url(it.id) }}" alt="">
   <span class="t">{% if it.issue %}#{{ it.issue }}{% elif it.volume %}Vol. {{ it.volume }}{% else %}{{ it.title }}{% endif %}</span>
   <span class="s">{% set vs = view.sort if view is defined else '' %}
@@ -6,5 +6,5 @@
     {%- elif vs == 'pages' %}{{ it.page_count ~ ' pages' if it.page_count else '? pages' }}{% if it.date_label %} · {{ it.date_label }}{% endif %}
     {%- elif vs == 'added' %}{{ it.added_at[:10] }}
     {%- else %}{{ it.date_label or '' }}{% endif %}</span>
-  <span class="progress"></span>
+  {% set rd = reading.get(it.id) %}<span class="progress"{% if rd and rd.total %} style="width:{{ (100 * rd.share)|round|int }}%"{% endif %}></span>
 </a>

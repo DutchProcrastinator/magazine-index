@@ -5,6 +5,7 @@
   <h1>Collection gaps · {{ lib.name }}</h1>
   <span class="muted">{{ rows|length }} series</span>
   <label class="muted small"><input type="checkbox" id="onlygaps"> only series with gaps</label>
+  <a class="btn ghost" href="/duplicates">Compare duplicate scans</a>
 </div>
 <p class="muted small">Numbered regular issues only (specials, annuals and supplements are skipped). “Missing” is every number between the lowest and highest issue you have.{% if checked %} “Available” counts issues found on other sites that you don’t have, also outside that range (checked {{ checked[:10] }}).{% endif %}</p>
 <table class="gaps">

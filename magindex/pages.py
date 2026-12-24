@@ -17,6 +17,7 @@ from collections import defaultdict
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import epub
 from .db import CACHE_DIR
 from .parse import natural_key
 
@@ -67,7 +68,7 @@ def sniff(path: str) -> str:
     with open(path, "rb") as f:
         head = f.read(8)
     if head.startswith(b"PK"):
-        return "zip"
+        return "epub" if path.lower().endswith(".epub") else "zip"
     if head.startswith(b"Rar!"):
         return "rar"
     if head.startswith(b"7z\xbc\xaf"):
@@ -130,6 +131,10 @@ def ensure_pages(con, item, path, urgent=True) -> dict:
     try:
         if fmt == "zip":
             pages = _zip_pages(path)
+            count = len(pages)
+        elif fmt == "epub":
+            with epub.Book(path) as book:
+                pages = book.chapters()
             count = len(pages)
         elif fmt in ("rar", "7z"):
             pages, cover = _libarchive_scan(path)
@@ -287,6 +292,8 @@ def get_page(item, path, n):
     if n < 0 or n >= (item["page_count"] or 0):
         raise PageError("page out of range")
     fmt = item["format"]
+    if fmt == "epub":
+        raise PageError("an EPUB has chapters, not page images")
     if fmt == "pdf":
         return _render_pdf(item, path, n), "image/jpeg"
     pages = json.loads(item["pages"])
@@ -379,6 +386,19 @@ def _thumb_image(data: bytes):
     return img
 
 
+def _title_card(title: str):
+    """A plain cover with the title, for books without a cover picture."""
+    import textwrap
+
+    from PIL import Image, ImageDraw, ImageFont
+    img = Image.new("RGB", (THUMB_WIDTH, THUMB_WIDTH * 4 // 3), "#2e323a")
+    draw = ImageDraw.Draw(img)
+    draw.rectangle((12, 12, img.width - 13, img.height - 13), outline="#e0a526", width=2)
+    draw.multiline_text((img.width // 2, img.height // 2), textwrap.fill(title, 20), fill="#e6e6e6", anchor="mm",
+                        align="center", font=ImageFont.load_default(28), spacing=8)
+    return img
+
+
 def dhash(img) -> int:
     px = img.convert("L").resize((9, 8)).tobytes()
     return sum(1 << i for i in range(64) if px[(i // 8) * 9 + i % 8] > px[(i // 8) * 9 + i % 8 + 1])
@@ -409,6 +429,11 @@ def get_thumb(con, item, path) -> Path:
             return out
         if item["page_count"] == 0:
             raise PageError("no pages")
+        if item["format"] == "epub":
+            with epub.Book(path) as book:
+                data = book.cover()
+            _write_thumb(item["id"], _thumb_image(data) if data else _title_card(item["title"]))
+            return out
         for n in range(min(item["page_count"], FILLER_SKIP + 1)):
             if item["format"] == "pdf":
                 data = _render_pdf(item, path, n, width=THUMB_WIDTH * 2, urgent=False).read_bytes()

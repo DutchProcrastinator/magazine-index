@@ -43,7 +43,7 @@ SPECIAL_RE = re.compile(r"\bspecials?\b|\bguides?\b|\bhandbook\b|\bcode\s?book\b
                         r"|\bpresents\b|\bmanual\b|\bdirectory\b|\bindex\b|\bed\s?\d+\b|\bedition\b|\bcatalog", re.I)
 MONTH_NAMES = ["", "January", "February", "March", "April", "May", "June", "July", "August",
                "September", "October", "November", "December"]
-BOOK_EXTS = {".cbz", ".cbr", ".cb7", ".pdf", ".zip", ".rar", ".7z"}
+BOOK_EXTS = {".cbz", ".cbr", ".cb7", ".pdf", ".zip", ".rar", ".7z", ".epub"}
 
 
 @dataclass

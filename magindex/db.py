@@ -156,6 +156,29 @@ CREATE TABLE IF NOT EXISTS download (
     finished_at TEXT
 );
 CREATE INDEX IF NOT EXISTS download_status ON download(status);
+-- Reading state (magindex/reading.py). updated_at: milliseconds.
+CREATE TABLE IF NOT EXISTS reading (
+    item_id INTEGER PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,
+    page INTEGER NOT NULL DEFAULT 0,    -- last page seen, 0-based (EPUB: chapter)
+    total INTEGER NOT NULL DEFAULT 0,
+    pos REAL NOT NULL DEFAULT 0,        -- share of the page scrolled (EPUB)
+    done INTEGER NOT NULL DEFAULT 0,
+    later INTEGER NOT NULL DEFAULT 0,   -- on the "read later" list
+    updated_at INTEGER NOT NULL
+);
+-- Duplicate scans (magindex/duplicates.py): picture hash per page, and which scan the user wants to keep.
+CREATE TABLE IF NOT EXISTS page_hash (
+    item_id INTEGER PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,
+    phash TEXT NOT NULL,            -- item.phash when it was read
+    hashes TEXT NOT NULL,           -- JSON list of dHashes, one per page
+    width INTEGER,                  -- of the middle page in pixels (archives only)
+    height INTEGER
+);
+CREATE TABLE IF NOT EXISTS dupe_choice (
+    item_id INTEGER PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,
+    keep INTEGER NOT NULL,
+    chosen_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS scan_log (
     id INTEGER PRIMARY KEY,
     library_id INTEGER,
@@ -188,6 +211,7 @@ COLUMNS = [
     ("item", "cover_lines", "TEXT"),   # JSON list
     ("item", "tags", "TEXT"),          # comma-separated
     ("item", "notes", "TEXT"),
+    ("reading", "share", "REAL NOT NULL DEFAULT 0"),   # how much of the item was read, 0-1
     # A magazine that isn't in the library yet, while series_id is NULL.
     ("download", "name", "TEXT"),
     ("download", "language", "TEXT"),

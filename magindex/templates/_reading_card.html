@@ -1,0 +1,8 @@
+{# Opens the reader where you left off. No data-id: these cards can't be selected for bulk edits. #}
+{% set rd = reading.get(it.id) %}
+<a class="card" href="/read/{{ it.id }}" title="{{ it.title }}">
+  <img loading="lazy" src="{{ cover_url(it.id) }}" alt="">
+  <span class="t">{{ it.series_name if it.issue else it.title }}{% if it.issue %} #{{ it.issue }}{% endif %}</span>
+  <span class="s">{% if rd and rd.total and not rd.done and (rd.page or rd.pos) %}{{ 'Chapter' if it.format == 'epub' else 'Page' }} {{ rd.page + 1 }} of {{ rd.total }}{% else %}{{ it.date_label or '' }}{% endif %}</span>
+  <span class="progress"{% if rd and rd.total and not rd.done %} style="width:{{ (100 * rd.share)|round|int }}%"{% endif %}></span>
+</a>

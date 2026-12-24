@@ -24,9 +24,9 @@ PAGE = 100
 NAV = "application/atom+xml;profile=opds-catalog;kind=navigation"
 ACQ = "application/atom+xml;profile=opds-catalog;kind=acquisition"
 MIME = {"zip": "application/vnd.comicbook+zip", "rar": "application/vnd.comicbook-rar",
-        "7z": "application/x-cb7", "pdf": "application/pdf"}
+        "7z": "application/x-cb7", "pdf": "application/pdf", "epub": "application/epub+zip"}
 EXT_MIME = {".cbz": MIME["zip"], ".zip": "application/zip", ".cbr": MIME["rar"], ".rar": MIME["rar"],
-            ".cb7": MIME["7z"], ".pdf": MIME["pdf"]}
+            ".cb7": MIME["7z"], ".pdf": MIME["pdf"], ".epub": MIME["epub"]}
 
 
 def _now():
@@ -67,7 +67,7 @@ def item_entry(it, label):
     cover = A.cover_url(it["id"])
     summary = " · ".join(x for x in (it["date_label"], it["cover_story"]) if x)
     pse = (f'<link rel="http://vaemendis.net/opds-pse/stream" type="image/jpeg" pse:count="{it["page_count"]}"'
-           f' href="/page/{it["id"]}/{{pageNumber}}"/>' if it["page_count"] else "")
+           f' href="/page/{it["id"]}/{{pageNumber}}"/>' if it["page_count"] and it["format"] != "epub" else "")
     return (f"<entry><title>{escape(label)}</title><id>urn:magindex:item:{it['id']}</id>"
             f"<updated>{_now()}</updated>"
             + (f"<dcterms:issued>{it['year']}-{it['month'] or 1:02d}</dcterms:issued>" if it["year"] else "")

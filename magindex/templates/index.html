@@ -24,6 +24,10 @@
 {% if not groups %}
 <p class="muted">Nothing scanned yet for this library. Root: <code>{{ lib.root }}</code>. <a href="/settings">Scan in settings</a>.</p>
 {% endif %}
+{% if continue_reading %}
+<section class="reading-row"><h2><a href="/reading">Continue reading</a></h2>
+  <div class="grid row">{% for it in continue_reading %}{% include "_reading_card.html" %}{% endfor %}</div></section>
+{% endif %}
 {% for lang, series in groups.items() %}
 <section class="lang">
   {% if lang %}<h2>{{ lang }}</h2>{% endif %}
@@ -50,10 +54,11 @@ const on = new Set(decodeURIComponent((location.hash.match(/g=([^&]*)/) || [, ''
 let noGenre = false;
 function apply() {
   const q = f.value.toLowerCase().trim();
-  document.querySelectorAll('.card').forEach(c => {
+  document.querySelectorAll('section.lang .card').forEach(c => {
     const gs = c.dataset.genres.split(',').map(g => g.trim()).filter(Boolean);
     c.hidden = (q && !c.dataset.name.includes(q)) || [...on].some(g => !gs.includes(g)) || (noGenre && gs.length);
   });
+  document.querySelectorAll('.reading-row').forEach(s => s.hidden = !!(q || on.size || noGenre));
   document.querySelectorAll('section.lang').forEach(s => s.hidden = !s.querySelector('.card:not([hidden])'));
   chips.forEach(b => b.classList.toggle('on', b.dataset.g ? on.has(b.dataset.g) : noGenre));
   history.replaceState(null, '', on.size ? '#g=' + encodeURIComponent([...on].join('|')) : location.pathname + location.search);

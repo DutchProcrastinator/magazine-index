@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ item.title }} · reader{% endblock %}
+{% block bodyclass %}reader epub{% endblock %}
+{% block header %}{% endblock %}
+{% block content %}
+{% set rd = reading.get(item.id) %}
+{% set resume = rd and not rd.done %}
+<iframe id="book" data-id="{{ item.id }}" data-page="{{ rd.page if resume else 0 }}" data-pos="{{ rd.pos if resume else 0 }}" title="{{ item.title }}"></iframe>
+<div id="hud">
+  <a href="/item/{{ item.id }}" title="Back (Esc)">✕</a>
+  <button id="prev" title="Previous chapter (P)">⏮</button>
+  <select id="toc" title="Chapters"></select>
+  <button id="next" title="Next chapter (N)">⏭</button>
+  <span id="pos"></span>
+  <button id="smaller" title="Smaller text (−)">A−</button>
+  <button id="larger" title="Larger text (+)">A+</button>
+  <button id="theme" title="Dark, sepia, light (T)">◐</button>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>window.BOOK = {{ {'chapters': chapters, 'toc': toc}|tojson }};</script>
+<script src="{{ asset('epub.js') }}"></script>
+{% endblock %}

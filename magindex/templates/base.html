@@ -15,6 +15,7 @@
     {% for l in libraries %}<a href="/?lib={{ l.id }}" {% if lib is defined and lib.id == l.id %}class="on"{% endif %}>{{ l.name }}</a>{% endfor %}
   </nav>
   <form class="search" action="/search"><input name="q" placeholder="Search titles, covers, text…" value="{{ q or '' }}"></form>
+  <a href="/reading" title="Where you left off, read later, finished">Reading</a>
   <a href="/gaps{% if lib is defined %}?lib={{ lib.id }}{% endif %}" title="Collection gaps">Gaps</a>
   <a href="/browse" title="Browse the magazines at other sites by genre">Browse</a>
   <a href="/find" title="Search other sites for any magazine">Find</a>
@@ -24,6 +25,7 @@
 </header>
 {% endblock %}
 <main>{% block content %}{% endblock %}</main>
+<script src="{{ asset('progress.js') }}"></script>
 <script src="{{ asset('gridnav.js') }}"></script>
 <script src="{{ asset('jobstatus.js') }}"></script>
 {% block scripts %}{% endblock %}

@@ -4,7 +4,7 @@
 {% block header %}{% endblock %}
 {% block content %}
 <div id="stage" data-id="{{ item.id }}" data-total="{{ item.page_count }}"
-     data-prev="{{ prev_id or '' }}" data-next="{{ next_id or '' }}"></div>
+     data-page="{{ reading[item.id].page if item.id in reading and not reading[item.id].done else 0 }}" data-prev="{{ prev_id or '' }}" data-next="{{ next_id or '' }}"></div>
 <div id="edge" hidden></div>
 <div id="hud">
   <a href="/item/{{ item.id }}" title="Back (Esc)">✕</a>

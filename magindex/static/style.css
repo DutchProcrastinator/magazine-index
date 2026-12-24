@@ -163,3 +163,24 @@ h2[id] { scroll-margin-top:4rem; }
 .dlbar .sum a { text-decoration:underline; }
 .dlbar .sum details { display:inline-block; margin-left:.4rem; }
 .dlbar .sum ul { margin:.3rem 0; padding-left:1.2rem; max-height:12rem; overflow:auto; }
+
+/* reading state */
+.reading-row h2 a:hover { text-decoration:underline; }
+.grid.row { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:130px; overflow-x:auto; padding:.3rem 0 .6rem; }
+
+/* duplicate scans */
+.dupes { border-top:1px solid #2a2d33; padding-bottom:1rem; }
+.scans { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap:1rem; margin-bottom:.6rem; }
+.scan { display:flex; gap:1rem; background:var(--panel); padding:.7rem; border-radius:6px; min-width:0; }
+.scan > div { min-width:0; }
+.scan > a img { width:130px; border-radius:3px; }
+.scan.drop { opacity:.5; }
+.scan .extra { display:flex; flex-wrap:wrap; gap:.3rem; margin:.4rem 0; }
+.scan .extra img { height:110px; border-radius:2px; }
+.dupes .scan a[href^="/read/"]:not(.btn) { text-decoration:underline; }
+
+/* EPUB reader */
+#book { position:fixed; inset:0 0 3.2rem; width:100%; height:calc(100% - 3.2rem); border:0; }
+body.epub #hud { height:3.2rem; background:var(--panel); justify-content:center; }
+body.epub #hud.hidden { opacity:.25; pointer-events:auto; }
+#toc { flex:0 1 24rem; min-width:0; }

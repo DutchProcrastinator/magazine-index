@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Reading · magazine-index{% endblock %}
+{% block content %}
+<div class="bar"><h1>Reading</h1></div>
+{% for name, rows in shelves if rows %}
+<section><h2>{{ name }} <span class="muted small">{{ rows|length }}</span></h2>
+  <div class="grid">{% for it in rows %}{% include "_reading_card.html" %}{% endfor %}</div></section>
+{% else %}
+<p class="muted">Nothing yet. What you open in the reader shows up here, on every device.
+  On an issue page, “Read later” puts it on a list.</p>
+{% endfor %}
+{% endblock %}

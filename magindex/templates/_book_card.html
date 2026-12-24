@@ -1,9 +1,9 @@
-<a class="card book" href="/item/{{ it.id }}" data-id="{{ it.id }}" title="{{ it.title }}">
+<a class="card book{% if it.id in reading and reading[it.id].done %} read{% endif %}" href="/item/{{ it.id }}" data-id="{{ it.id }}" title="{{ it.title }}">
   <img loading="lazy" src="{{ cover_url(it.id) }}" alt="">
   <span class="t">{{ it.title }}</span>
   <span class="s">{%- if view.sort == 'size' %}{{ it.size|size }}
     {%- elif view.sort == 'pages' %}{{ it.page_count ~ ' pages' if it.page_count else '? pages' }}
     {%- elif view.sort == 'added' %}{{ it.added_at[:10] }}
-    {%- else %}{{ (it.format or it.relpath.rsplit('.', 1)[-1])|upper }}{% if it.page_count %} · {{ it.page_count }} p.{% endif %}{% endif %}</span>
-  <span class="progress"></span>
+    {%- else %}{{ (it.format or it.relpath.rsplit('.', 1)[-1])|upper }}{% if it.page_count %} · {{ it.page_count }} {{ 'ch.' if it.format == 'epub' else 'p.' }}{% endif %}{% endif %}</span>
+  {% set rd = reading.get(it.id) %}<span class="progress"{% if rd and rd.total %} style="width:{{ (100 * rd.share)|round|int }}%"{% endif %}></span>
 </a>

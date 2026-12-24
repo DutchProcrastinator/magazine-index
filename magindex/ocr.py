@@ -6,6 +6,7 @@ or from the app, which queues jobs (magindex/jobs.py) that run one at a time.
 Pages come from pages.get_page (PDFs rendered at 1800 px, low pdfium priority so the reader
 goes first). Tesseract runs single-threaded per page, WORKERS pages at a time.
 """
+import json
 import os
 import re
 import subprocess
@@ -15,7 +16,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import db, pages
+from . import db, epub, pages
 
 WORKERS = int(os.environ.get("MAGINDEX_OCR_WORKERS", "3"))
 LANGS = {"dutch": "nld+eng", "nl": "nld+eng"}  # series.language (lowercased) -> tesseract; default eng
@@ -42,6 +43,9 @@ def _page_image(item, path, n) -> tuple[Path, bool]:
 
 
 def ocr_page(item, path, n, lang) -> str:
+    if item["format"] == "epub":   # has its text already
+        with epub.Book(path) as book:
+            return book.text(json.loads(item["pages"])[n])
     img, temp = _page_image(item, path, n)
     try:
         p = subprocess.run(["tesseract", str(img), "stdout", "-l", lang, "--psm", "3"],

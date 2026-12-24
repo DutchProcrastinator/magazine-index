@@ -44,7 +44,6 @@
 {% elif not folders %}<p class="muted">Nothing here.</p>{% endif %}
 {% endblock %}
 {% block scripts %}
-<script src="{{ asset('progress.js') }}"></script>
 <script src="{{ asset('select.js') }}"></script>
 <script>
 document.querySelectorAll('.viewbar select').forEach(e => e.onchange = () => e.form.submit());

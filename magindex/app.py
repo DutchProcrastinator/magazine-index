@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db, download, jobs, meta, ocr, pages, scan, sources, wiki
+from . import db, download, duplicates, epub, jobs, meta, ocr, pages, reading, scan, sources, wiki
 from .parse import natural_key
 from .sources import archive_org, browse, find as source_search
 
@@ -118,6 +118,7 @@ def page_ready(item):
 
 def render(request, name, **ctx):
     ctx.setdefault("libraries", libraries())
+    ctx.setdefault("reading", reading.states(con()))
     return templates.TemplateResponse(request, name, ctx)
 
 
@@ -146,7 +147,51 @@ def index(request: Request, lib: int | None = None):
     used = sorted({g for s in series for g in db.split_genres(s["genres"])},
                   key=lambda g: (next((i for i, (k, v) in enumerate(db.GENRES.items()) if g in v), 9), g.lower()))
     return render(request, "index.html", lib=lib_row, groups=groups, total=sum(s["n"] for s in series),
-                  used_genres=used, GENRES=db.GENRES)
+                  used_genres=used, GENRES=db.GENRES, continue_reading=reading.shelf(con(), "now", 12))
+
+
+# ---------- reading state ----------
+
+@app.get("/reading")
+def reading_page(request: Request):
+    now = reading.shelf(con(), "now")
+    busy, seen, up_next = {r["series_id"] for r in now}, set(), []
+    for r in reading.shelf(con(), "done", 60):   # the issue after the last one finished, per magazine
+        if r["lib_kind"] == "books" or r["series_id"] in busy | seen:
+            continue
+        seen.add(r["series_id"])
+        nxt = _neighbours(r)[2]
+        state = nxt and con().execute("SELECT done FROM reading WHERE item_id=?", (nxt,)).fetchone()
+        if nxt and not (state and state["done"]):
+            up_next.append(con().execute("SELECT item.*, series.name AS series_name FROM item JOIN series"
+                                         " ON series.id=item.series_id WHERE item.id=?", (nxt,)).fetchone())
+    return render(request, "reading.html", shelves=[
+        ("Continue reading", now), ("Up next", up_next), ("Read later", reading.shelf(con(), "later")),
+        ("Finished", reading.shelf(con(), "done"))])
+
+
+@app.post("/api/progress")
+async def save_progress(request: Request):
+    """Progress reports from the reader: one {id, page, total, pos?, t?} or a list of them."""
+    try:
+        body = json.loads(await request.body())   # sendBeacon posts text/plain
+        rows = [(int(r["id"]), int(r["page"]), int(r["total"]), float(r.get("pos") or 0), int(r.get("t") or 0) or None)
+                for r in (body if isinstance(body, list) else [body])]
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
+        raise HTTPException(400, "bad progress report")
+    n = sum(reading.save(con(), *r) for r in rows)
+    con().commit()
+    return {"stored": n}
+
+
+@app.post("/item/{item_id}/mark")
+def item_mark(request: Request, item_id: int, what: str = Form(...)):
+    item_or_404(item_id)
+    if what not in ("read", "unread", "later", "notlater"):
+        raise HTTPException(400, "bad mark")
+    reading.mark(con(), [item_id], what)
+    con().commit()
+    return back(request, f"/item/{item_id}")
 
 
 @app.get("/series/{series_id}")
@@ -288,6 +333,10 @@ def reader(request: Request, item_id: int):
     item, _ = page_ready(item)
     folder, prev_id, next_id = _neighbours(item)
     title = lambda j: j and con().execute("SELECT title FROM item WHERE id=?", (j,)).fetchone()["title"]
+    if item["format"] == "epub":
+        with epub.Book(item_path(item)) as book:
+            toc = book.toc()
+        return render(request, "epub.html", item=item, chapters=json.loads(item["pages"]), toc=toc)
     return render(request, "reader.html", item=item, prev_id=prev_id, next_id=next_id,
                   prev_title=title(prev_id), next_title=title(next_id))
 
@@ -364,6 +413,10 @@ async def items_bulk(request: Request):
         if form["job"] != "ocr":
             jobs.enqueue(con(), ids, "summary")
         return RedirectResponse("/jobs", status_code=303)
+    if form.get("mark") in ("read", "unread", "later"):
+        reading.mark(con(), ids, form["mark"])
+        con().commit()
+        return back(request)
     for item_id in ids:
         if form.get("revert"):
             meta.clear_edits(con(), item_id)
@@ -639,6 +692,51 @@ def review(request: Request, page: int = 0, all: bool = False):
                   todo=todo, hidden=hidden, all=all)
 
 
+# ---------- duplicate scans ----------
+
+@app.get("/duplicates")
+def duplicates_page(request: Request):
+    chosen, open_, decided = duplicates.choices(con()), [], []
+    for g in duplicates.groups(con()):
+        ids = [it["id"] for it in g]
+        row = {"scans": g, "ids": ids, "info": duplicates.compare(con(), g), "chosen": chosen}
+        (decided if all(i in chosen for i in ids) else open_).append(row)
+    return render(request, "duplicates.html", open=open_, decided=decided, state=duplicates.state(),
+                  todo=len(duplicates.todo(con())), remove=duplicates.to_remove(con()))
+
+
+@app.post("/duplicates/read")
+def duplicates_read():
+    """Read the pages of all duplicates in the background, to line them up."""
+    duplicates.start()
+    return RedirectResponse("/duplicates", status_code=303)
+
+
+@app.post("/duplicates/choose")
+async def duplicates_choose(request: Request):
+    form = await request.form()
+    try:
+        ids, keep = [int(i) for i in form.getlist("id")], [int(i) for i in form.getlist("keep")]
+        if form.get("undo"):
+            duplicates.undo(con(), ids)
+        else:
+            duplicates.choose(con(), ids, ids if form.get("all") else keep)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return RedirectResponse("/duplicates", status_code=303)
+
+
+@app.get("/api/duplicates/remove")
+def duplicates_remove():
+    """What scripts/apply_duplicates.py should take out of the library."""
+    return duplicates.to_remove(con())
+
+
+@app.get("/api/duplicates/state")
+def duplicates_state():
+    return duplicates.state()
+
+
 # ---------- cover vision worker API (LAN only, like the rest) ----------
 
 @app.get("/api/vision/next")
@@ -856,6 +954,21 @@ async def page(item_id: int, n: int):
     if isinstance(data, Path):
         return FileResponse(data, media_type=mime, headers=IMMUTABLE)
     return Response(data, media_type=mime, headers=IMMUTABLE)
+
+
+@app.get("/epub/{item_id}/{path:path}")
+def epub_file(item_id: int, path: str):
+    """A chapter, picture or stylesheet inside an EPUB."""
+    item, full = page_ready(item_or_404(item_id))
+    if item["format"] != "epub":
+        raise HTTPException(404, "not an EPUB")
+    try:
+        with epub.Book(full) as book:
+            data, mime = book.file(path)
+    except KeyError:
+        raise HTTPException(404, "no such file in the book")
+    return Response(data, media_type=mime, headers={"Content-Security-Policy": epub.CSP, "X-Content-Type-Options": "nosniff",
+                                                    "Cache-Control": "private, max-age=3600"})
 
 
 @app.post("/api/warm/{item_id}")

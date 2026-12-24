@@ -93,4 +93,4 @@
 - [ ] 2 real duplicates among the guides, pick by hand: Game Player's Strategy Guide to Game Boy Games Vol. 1 #1 (262 MB, 101 p. / 157 MB, 106 p.) and to Nintendo Games Vol. 2 #3 (330 MB, 134 p. / 196 MB, 135 p.)
 - [x] EPUB support (2026-12-25): 87 game books in the app, with their own reader
 - [x] Reading progress on the server, continue reading, read later (2026-12-25)
-- [ ] Not English or Dutch, delete after the user's OK: Game Play 128 #3 and #6 (French), Super Power #21 and #66 (Finnish), Nintendo Fun Vision #30 (German)
+- [x] Not English or Dutch, deleted (2026-12-25): Game Play 128 #3 and #6 (French), Super Power #21 and #66 (Finnish), Nintendo Fun Vision #30 (German)

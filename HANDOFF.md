@@ -19,4 +19,4 @@
 
 ## Next Step
 1. Check the first automatic catalog run after 2026-12-26 (`journalctl -u magazine-source-catalog`; code: `magindex/sources/catalog.py`, `sites.py`).
-2. For the user: choose on `/duplicates`, OK the 5 foreign issues for deletion (see `TASKS.md`), pick between the 2 guide duplicates, try OPDS in a reader app.
+2. For the user: choose on `/duplicates`, pick between the 2 guide duplicates, try OPDS in a reader app.

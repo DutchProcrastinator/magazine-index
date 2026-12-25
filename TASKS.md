@@ -74,6 +74,7 @@
 - [x] 6TB mount writable for LXC 305 (2026-12-22: `ro=1` removed from `mp0`; backup of the config on the Proxmox host: `/root/305.conf.bak-20261222`). The app and scan services stay read-only through `ProtectSystem=strict`; only the downloader gets `ReadWritePaths`
 - [x] Download worker (2026-12-22): `magindex/download.py`, `magazine-download.service`; pick issues on `/available`, progress/cancel/retry on `/jobs`. Logs to `sort-downloads.tsv` (`sort-moves.tsv` isn't writable from the LXC)
 - [ ] Issues without a date (e.g. EDGE #184 and up) are filed in the series folder, not a year folder, unless the numbers around them share a year
+- [x] "Search for missing issues" on `/gaps` and `/available` (2026-12-25)
 - [x] Search across the added sources for any magazine (`/find`, `magindex/sources/find.py`, 2026-12-22): title, year, language and source filters, grouped per title, checked against the library
 - [x] Local index of archive.org's magazine collection behind `/find`, nightly update (2026-12-22)
 - [x] Sources can be switched on/off in the settings (2026-12-22)

@@ -149,6 +149,9 @@ label.chk { display:inline-flex; flex-direction:row; align-items:center; gap:.2r
 .live { background:var(--panel); border-radius:6px; padding:.6rem .8rem; margin:.5rem 0; }
 .live-row { display:flex; gap:.75rem; align-items:center; margin-top:.3rem; }
 .live-row progress { width:14rem; accent-color:var(--accent); }
+#gapstatus { position:sticky; top:3.35rem; z-index:1; }
+#gapstatus p { margin:.4rem 0 0; max-height:5rem; overflow:auto; }
+#gapstatus p a:not(.btn) { text-decoration:underline; }
 .live-kind { width:5.5rem; flex:none; }
 
 /* search at other sites */
@@ -209,7 +212,7 @@ body.epub #hud.hidden { opacity:.25; pointer-events:auto; }
   header.top { flex-wrap:wrap; gap:.4rem .9rem; position:static; }
   header.top .search { order:9; flex:1 1 100%; margin:0; }
   header.top .search input { width:100%; }
-  nav.years, .bulk, .dlbar { top:0; }
+  nav.years, .bulk, .dlbar, #gapstatus { top:0; }
   main { padding:.8rem .8rem 3rem; }
   .grid { grid-template-columns:repeat(auto-fill, minmax(105px, 1fr)); gap:.7rem; }
   .itemmain { min-width:0; }

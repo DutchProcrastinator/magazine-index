@@ -38,7 +38,7 @@
     {%- if gaps.unknown_year %}, {{ gaps.unknown_year }} without year{% endif %}.
     <span class="small">(specials, annuals and supplements not counted)</span></p>
   {% endif %}
-  {% if available %}<p><a href="/available/{{ series.id }}">{{ available }} issue{{ "" if available == 1 else "s" }} you don’t have, found elsewhere</a></p>{% endif %}
+  {% if available %}<p><a href="/available/{{ series.id }}">{{ available }} issue{{ "" if available == 1 else "s" }} you don’t have, found elsewhere</a></p>{% elif gaps.missing and can_search %}<p><a href="/available/{{ series.id }}">Search for the missing issues elsewhere</a></p>{% endif %}
 
   <details class="edit">
     <summary>Edit series details</summary>

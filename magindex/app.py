@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 
 from . import db, download, duplicates, epub, jobs, languages, meta, ocr, pages, reading, scan, schedule, sources, trash, wiki
 from .parse import natural_key
-from .sources import archive_org, browse, find as source_search
+from .sources import archive_org, browse, find as source_search, gapsearch
 
 HERE = Path(__file__).parent
 MONTH_NAMES = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -294,7 +294,9 @@ def _series_view(request, series_id, sort="date", desc=0, q="", kind="", year=""
     return render(request, "series.html", series=s, years=years, items=items, count=len(all_items),
                   total_size=sum(it["size"] for it in all_items),
                   shown=len(items), gaps=meta.series_gaps(all_items),
-                  available=len(sources.compare(con(), series_id)["missing"]), derived=derived, form=form, view=view, SORTS=SORTS,
+                  available=len(sources.compare(con(), series_id)["missing"]),
+                  can_search=any(l["id"] == s["library_id"] and l["kind"] == "magazines" for l in libraries())
+                  and bool(source_search.enabled(con())), derived=derived, form=form, view=view, SORTS=SORTS,
                   all_years=sorted({it["year"] for it in all_items if it["year"]}),
                   kinds=sorted({it["kind"] or "regular" for it in all_items}))
 
@@ -615,8 +617,29 @@ def gaps(request: Request, lib: int | None = None):
                               (s["id"],)).fetchall()
         if items:
             out.append((s, len(items), meta.series_gaps(items), len(sources.compare(con(), s["id"])["missing"])))
-    checked = con().execute("SELECT MAX(seen_at) FROM source_item").fetchone()[0]
-    return render(request, "gaps.html", lib=lib_row, rows=out, checked=checked)
+    checked = con().execute(   # the magazine that was looked up longest ago
+        "SELECT MIN(at) FROM (SELECT MAX(seen_at) AS at FROM source_item JOIN series ON series.id=series_id"
+        " WHERE library_id=? GROUP BY series_id)", (lib_row["id"],)).fetchone()[0]
+    return render(request, "gaps.html", lib=lib_row, rows=out, checked=checked,
+                  can_search=lib_row["kind"] == "magazines" and bool(source_search.enabled(con())))
+
+
+@app.post("/gaps/search", dependencies=[Depends(same_site)])
+def gaps_search(request: Request, lib: int | None = Form(None), series: int | None = Form(None)):
+    """Look for missing issues of one magazine, or of all in a library, at the sources now."""
+    gapsearch.start(con(), library_id=lib, series_id=series)
+    return back(request, f"/available/{series}" if series else "/gaps")
+
+
+@app.post("/gaps/search/stop", dependencies=[Depends(same_site)])
+def gaps_search_stop(request: Request):
+    gapsearch.stop()
+    return back(request, "/gaps")
+
+
+@app.get("/api/gaps/search")
+def gaps_search_status():
+    return gapsearch.status()
 
 
 @app.get("/available/{series_id}")
@@ -630,7 +653,10 @@ def available(request: Request, series_id: int):
     def active(offers):
         return any((d := states.get((o["source"], o["ident"], o["file"]))) and d["status"] in ("queued", "running")
                    for o in offers)
-    return render(request, "available.html", series=series, downloads=states, active=active,
+    checked = con().execute("SELECT MAX(seen_at) FROM source_item WHERE series_id=?", (series_id,)).fetchone()[0]
+    kind = con().execute("SELECT kind FROM library WHERE id=?", (series["library_id"],)).fetchone()[0]
+    return render(request, "available.html", series=series, downloads=states, active=active, checked=checked,
+                  can_search=kind == "magazines" and bool(source_search.enabled(con())),
                   busy_count=sum(d["status"] in ("queued", "running") for d in states.values()),
                   best_offer=download.best_offer, can_download=download.can_download, **sources.compare(con(), series_id))
 

@@ -76,3 +76,114 @@ def test_status_of_weeklies_and_yearly_numbers():
     assert (status(n2, n1), status(row("z", "5", None, 1984, 5), n1)) == ("missing", "have")
     assert status(row("Kijk 2010 9", "9", None, 2010), row("k", "9", None, 2009)) == "unsure"
     assert status(row("Edge 90", "90", None, 2001), row("e", "90", None, 2000)) == "have"
+
+
+# ---------- search on request ----------
+
+class FakeSite:
+    def __init__(self, name, offers):
+        self.NAME, self.offers, self.asked = name, offers, []
+
+    def search(self, name, language):
+        self.asked.append(name)
+        if isinstance(self.offers, Exception):
+            raise self.offers
+        return self.offers(name)
+
+
+def edge(*titles):
+    return lambda name: [o for n, t in enumerate(titles) for o in archive_org.offers_from(doc(str(n), t), name, lambda i: [])]
+
+
+@pytest.fixture
+def gap(con, monkeypatch):  # noqa: F811
+    """run(site, ...) searches with these sites in the test's own thread and returns the final state."""
+    from magindex.sources import find, gapsearch
+
+    class Now:
+        def __init__(self, target, daemon):
+            self.start = target
+
+    class Shared:   # the search closes its connection
+        def __getattr__(self, k):
+            return (lambda: None) if k == "close" else getattr(con, k)
+    monkeypatch.setattr(gapsearch.threading, "Thread", Now)
+    monkeypatch.setattr(gapsearch, "_lock", gapsearch.threading.RLock())
+    monkeypatch.setattr(gapsearch.db, "connect", lambda: Shared())
+
+    def run(*sites, **kw):
+        monkeypatch.setattr(find, "SOURCES", {s.NAME: s for s in sites})
+        # start() holds the lock while it starts the thread; the RLock lets the same thread in.
+        gapsearch.start(con, **kw)
+        return gapsearch.status()
+    return run
+
+
+def test_gap_search(con, gap):  # noqa: F811
+    small, live = FakeSite("small", edge("Edge Issue 44")), FakeSite("archive.org", edge("Edge 42", "Edge Issue 43"))
+    s = gap(live, small, library_id=1)
+    assert not s["running"] and s["done"] == s["total"] == len(sources.library_series(con)) and not s["errors"]
+    edge_id = con.execute("SELECT id FROM series WHERE name='EDGE'").fetchone()[0]
+    assert s["counts"][edge_id] == 2 and {"id": edge_id, "name": "EDGE", "count": 2} in s["new"]
+    # Again: the same issues are no longer new, also when a label gets a date.
+    live.offers = edge("Edge 42", "Edge Issue 43 (March 1997)", "Edge Issue 45")
+    s = gap(live, small, series_id=edge_id)
+    assert s["total"] == 1 and s["new"] == [{"id": edge_id, "name": "EDGE", "count": 1}] and s["counts"] == {edge_id: 3}
+
+
+def test_gap_search_failing_site(con, gap):  # noqa: F811
+    from magindex.sources import gapsearch
+    for n in range(4):
+        i = con.execute("INSERT INTO series (library_id, name, language) VALUES (1, ?, 'English')", (f"Mag{n}",)).lastrowid
+        con.execute("INSERT INTO item (library_id, series_id, relpath, title, size, mtime, phash)"
+                    " VALUES (1, ?, ?, 'x', 1, 1, 'x')", (i, f"m{n}.pdf"))
+    con.execute("INSERT INTO source_off (source) VALUES ('off')")
+    con.commit()
+    down, off = FakeSite("archive.org", OSError("no answer")), FakeSite("off", edge("Edge 50"))
+    sources.store(con, "archive.org", 1, edge("Edge Issue 43")("EDGE"))
+    s = gap(down, off, FakeSite("small", edge()), library_id=1)
+    assert len(down.asked) == len(s["errors"]) == gapsearch.MAX_FAILURES and not off.asked
+    assert s["done"] == s["total"] and s["counts"][1] == 1   # what was found before stays
+
+
+def test_hurry(monkeypatch):
+    tried = []
+
+    def fetch(url, timeout):
+        tried.append(timeout)
+        raise TimeoutError
+    monkeypatch.setattr(archive_org, "_fetch", fetch)
+    monkeypatch.setattr(archive_org.time, "sleep", lambda s: None)
+    with pytest.raises(TimeoutError), archive_org.hurry():
+        archive_org._get("x")
+    with pytest.raises(TimeoutError):
+        archive_org._get("x")
+    assert tried == [30, 30, 60, 60, 60, 60]
+
+
+def test_changed_set_is_listed_again(tmp_path, monkeypatch):
+    from magindex.sources import index
+    monkeypatch.setattr(index.db, "DATA_DIR", tmp_path)
+    listed = iter([[("1.pdf", 1)], [("1.pdf", 1), ("2.pdf", 1)]])
+    monkeypatch.setattr(archive_org, "files", lambda i: next(listed))
+    old = archive_org.changed_at({"oai_updatedate": ["2013-03-21T23:49:32Z", "2025-01-02T03:22:17Z"]})
+    assert 1.7e9 < old < 1.75e9 and archive_org.changed_at({}) == 0
+    assert len(index.files("x", old)) == len(index.files("x", old)) == 1
+    import time
+    assert len(index.files("x", time.time() + 5)) == 2
+
+
+def test_gap_search_pages(con, gap, monkeypatch):  # noqa: F811
+    TestClient = pytest.importorskip("fastapi.testclient").TestClient
+    monkeypatch.setenv("MAGINDEX_NO_RUNNER", "1")
+    from magindex import app
+    monkeypatch.setattr(app, "con", lambda: con)
+    gap(FakeSite("archive.org", edge("Edge Issue 43")), series_id=1)
+    c = TestClient(app.app)
+    page = c.get("/gaps").text
+    assert "Search for missing issues" in page and 'data-available="1">1</a>' in page
+    assert "Search again now" in c.get("/available/1").text and c.get("/series/1").status_code == 200
+    assert c.post("/gaps/search", data={"series": "1"}, headers={"origin": "http://elsewhere.example"}).status_code == 403
+    assert c.post("/gaps/search", data={"series": "1"}).status_code == 200
+    assert c.get("/api/gaps/search").json()["done"] == 1
+    assert c.post("/gaps/search/stop").status_code == 200

@@ -236,25 +236,34 @@ def compare(con, series_id: int) -> dict:
     return {"missing": out, "unsure": unsure}
 
 
-def check_series(con, sites, only=None) -> int:
-    """Look up the magazines of the library at these sites and store the offers. Returns the number of failures."""
-    rows = con.execute(
-        "SELECT series.id, series.name, series.language FROM series JOIN library ON library.id=series.library_id"
+def library_series(con) -> list:
+    """The magazines that can be looked up: those with issues in the library."""
+    return con.execute(
+        "SELECT series.* FROM series JOIN library ON library.id=series.library_id"
         " WHERE library.kind='magazines' AND EXISTS (SELECT 1 FROM item WHERE series_id=series.id AND missing=0)"
         " ORDER BY series.name COLLATE NOCASE").fetchall()
-    rows = [r for r in rows if not only or r["id"] in only]
+
+
+def look_up(con, series, site) -> int:
+    """Ask one site for a magazine and store what it offers. Returns the number of offers; if the site fails, what
+    was found before stays."""
+    offers = site.search(base_name(series["name"])[0], series["language"])
+    store(con, site.NAME, series["id"], offers)
+    return len(offers)
+
+
+def check_series(con, sites, only=None) -> int:
+    """Look up the magazines of the library at these sites and store the offers. Returns the number of failures."""
+    rows = [r for r in library_series(con) if not only or r["id"] in only]
     failed = 0
     for n, s in enumerate(rows, 1):
         t, offered = time.time(), 0
         for site in sites:
             try:
-                offers = site.search(base_name(s["name"])[0], s["language"])
-            except Exception as e:   # keep the previous offers of this series
+                offered += look_up(con, s, site)
+            except Exception as e:
                 failed += 1
                 print(f"[{n}/{len(rows)}] {s['name']}: {site.NAME} failed: {e}", flush=True)
-                continue
-            store(con, site.NAME, s["id"], offers)
-            offered += len(offers)
         if offered:
             c = compare(con, s["id"])
             print(f"[{n}/{len(rows)}] {s['name']}: {offered} offered, {len(c['missing'])} missing here,"

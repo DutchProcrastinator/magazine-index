@@ -1,6 +1,7 @@
 # Handoff
 
 ## Completed (2026-12-25)
+- Search for missing issues on request: button on `/gaps` (all magazines, or ↻ for one) and on `/available/{id}`. archive.org is asked live, the smaller sites from their stored listings. Deployed by hand 2026-12-25 (code only; docs and tests on LXC 305 lag). Files: `magindex/sources/gapsearch.py`, `static/gapsearch.js`, `tests/test_sources.py`.
 - Reading progress can be reset: ✕ on the covers of "Continue reading" (front page, `/reading`), "Reset progress" on the issue page. The front page was tested live, not on a touch screen. Files: `_reading_card.html`, `item.html`, `style.css`, `tests/test_reading.py`.
 
 ## Current State

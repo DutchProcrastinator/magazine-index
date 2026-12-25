@@ -1,9 +1,11 @@
 """archive.org: search by magazine title; list the files of multi-issue items."""
 import contextlib
+import datetime as dt
 import fcntl
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -19,6 +21,7 @@ MAX_PAGES = 5
 LANGS = languages.CODES
 ISSUE_FILE_RE = re.compile(r"\.(?:pdf|cbz|cbr|cb7)$", re.I)
 FIND_ROWS = 2000
+_patience = threading.local()
 
 
 @contextlib.contextmanager
@@ -39,7 +42,19 @@ def _fetch(url: str, timeout: int):
         return json.load(r)
 
 
-def _get(url: str, attempts: int = 4, timeout: int = 60):
+@contextlib.contextmanager
+def hurry():
+    """In this thread, give up on an answer sooner: someone is waiting for it."""
+    _patience.limits = 2, 30
+    try:
+        yield
+    finally:
+        del _patience.limits
+
+
+def _get(url: str, attempts: int | None = None, timeout: int | None = None):
+    limits = getattr(_patience, "limits", (4, 60))
+    attempts, timeout = attempts or limits[0], timeout or limits[1]
     for attempt in range(attempts):
         try:
             return _fetch(url, timeout)
@@ -150,17 +165,26 @@ def offers_from(doc, name: str, list_files=files) -> list[Offer]:
     return [Offer(ident, "", title, page, int(doc.get("item_size") or 0) or None, issue, volume, year, month, region)]
 
 
+def changed_at(doc) -> float:
+    """When an item last changed (0 if unknown): a set may have got more issues since its files were listed."""
+    dates = doc.get("oai_updatedate") or []
+    try:
+        return max(dt.datetime.fromisoformat(d).timestamp() for d in ([dates] if isinstance(dates, str) else dates))
+    except ValueError:
+        return 0
+
+
 def search(name: str, language: str | None) -> list[Offer]:
     """Asks the site, not the local index: 8% of what this finds is outside the indexed collection."""
     from . import index
     out = []
     for page in range(1, MAX_PAGES + 1):
         args = [("q", query(name)), ("rows", ROWS), ("page", page), ("output", "json"), ("sort[]", "identifier asc")]
-        args += [("fl[]", f) for f in ("identifier", "title", "date", "item_size", "language")]
+        args += [("fl[]", f) for f in ("identifier", "title", "date", "item_size", "language", "oai_updatedate")]
         res = _get("https://archive.org/advancedsearch.php?" + urllib.parse.urlencode(args))["response"]
         for doc in res["docs"]:
             if not wrong_language(doc, language):
-                out += offers_from(doc, name, index.files)
+                out += offers_from(doc, name, lambda ident, at=changed_at(doc): index.files(ident, at))
         if page * ROWS >= res["numFound"]:
             break
     return out

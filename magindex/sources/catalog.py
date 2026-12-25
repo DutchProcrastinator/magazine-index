@@ -340,13 +340,16 @@ class Site:
         return self._offer(r)
 
     def search(self, name: str, language: str | None) -> list[Offer]:
+        key = name_key(name)
         con = connect()
         try:
-            rows = con.execute("SELECT * FROM web_offer WHERE source=? AND (language IS NULL OR language=?)",
-                               (self.NAME, language)).fetchall()
+            # The words of the name narrow it down (big sites list 80,000 issues); title_rest decides.
+            rows = con.execute(
+                "SELECT * FROM web_offer WHERE source=? AND (language IS NULL OR language=?) AND (key=? OR id IN"
+                " (SELECT rowid FROM web_offer_fts WHERE web_offer_fts MATCH ?)) ORDER BY id",
+                (self.NAME, language, key, '"' + re.sub(r"^the ", "", name, flags=re.I).replace('"', " ") + '"')).fetchall()
         finally:
             con.close()
-        key = name_key(name)
         return [self._offer(r) for r in rows if r["key"] == key or title_rest(r["title"], name) is not None]
 
     def find(self, words, years=None):

@@ -265,12 +265,12 @@ def doc_of(ident: str) -> dict | None:
         con.close()
 
 
-def files(ident: str) -> list[tuple[str, int]]:
-    """archive_org.files, kept for FILES_DAYS."""
+def files(ident: str, changed_at: float = 0) -> list[tuple[str, int]]:
+    """archive_org.files, kept until the item changed, or for FILES_DAYS if the caller doesn't know when that was."""
     con = connect()
     try:
         r = con.execute("SELECT files FROM files WHERE ident=? AND fetched_at>?",
-                        (ident, time.time() - FILES_DAYS * 86400)).fetchone()
+                        (ident, changed_at or time.time() - FILES_DAYS * 86400)).fetchone()
         if r:
             return [tuple(f) for f in json.loads(r[0])]
         found = archive_org.files(ident)

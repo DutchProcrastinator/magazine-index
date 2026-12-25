@@ -5,9 +5,11 @@
   <h1>Collection gaps · {{ lib.name }}</h1>
   <span class="muted">{{ rows|length }} series</span>
   <label class="muted small"><input type="checkbox" id="onlygaps"> only series with gaps</label>
+  {% if can_search %}<form method="post" action="/gaps/search" id="gapsearch"><input type="hidden" name="lib" value="{{ lib.id }}"><button title="Looks up every magazine: archive.org live, the smaller sites in their stored listings">Search for missing issues</button></form>{% endif %}
   <a class="btn ghost" href="/duplicates">Compare duplicate scans</a>
 </div>
-<p class="muted small">Numbered regular issues only (specials, annuals and supplements are skipped). “Missing” is every number between the lowest and highest issue you have.{% if checked %} “Available” counts issues found on other sites that you don’t have, also outside that range (checked {{ checked[:10] }}).{% endif %}</p>
+{% if can_search %}<div id="gapstatus" class="live" role="status" hidden></div>{% endif %}
+<p class="muted small">Numbered regular issues only (specials, annuals and supplements are skipped). “Missing” is every number between the lowest and highest issue you have.{% if checked %} “Available” counts issues found on other sites that you don’t have, also outside that range (all looked up on {{ checked[:10] }} or later).{% endif %}{% if can_search %} The search asks archive.org itself, so it also finds issues added since the weekly check; the smaller sites are searched in their stored listings. ↻ searches for one magazine.{% endif %}</p>
 <table class="gaps">
 <tr><th>Series</th><th>Files</th><th>Range</th><th>Missing</th><th>Available</th><th>Dupes</th><th>No number</th><th>No year</th></tr>
 {% for s, n, g, avail in rows %}
@@ -16,7 +18,7 @@
   <td>{{ n }}</td>
   <td>{% if g.have %}{{ g.first }}–{{ g.last }}{% endif %}</td>
   <td>{% if g.missing %}<span class="warn">{{ g.missing|length }}</span> <span class="muted small">{{ g.missing_text|truncate(120) }}</span>{% elif g.have %}✓{% endif %}</td>
-  <td>{% if avail %}<a href="/available/{{ s.id }}">{{ avail }}</a>{% endif %}</td>
+  <td><a href="/available/{{ s.id }}" data-available="{{ s.id }}">{{ avail or '' }}</a>{% if can_search %} <button class="mini" form="gapsearch" name="series" value="{{ s.id }}" title="Search for missing issues of {{ s.name }}" aria-label="Search for missing issues of {{ s.name }}">↻</button>{% endif %}</td>
   <td>{{ g.dupes|join(', ') }}</td>
   <td>{{ g.no_issue or '' }}</td>
   <td>{{ g.unknown_year or '' }}</td>
@@ -25,6 +27,7 @@
 </table>
 {% endblock %}
 {% block scripts %}
+<script src="{{ asset('gapsearch.js') }}"></script>
 <script>
 document.getElementById('onlygaps').onchange = e =>
   document.querySelectorAll('tr[data-gaps="0"]').forEach(r => r.hidden = e.target.checked);

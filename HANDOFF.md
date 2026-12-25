@@ -4,10 +4,11 @@
 - Reading progress can be reset: ✕ on the covers of "Continue reading" (front page, `/reading`), "Reset progress" on the issue page. The front page was tested live, not on a touch screen. Files: `_reading_card.html`, `item.html`, `style.css`, `tests/test_reading.py`.
 
 ## Current State
-- `main`: 305 tests pass, all pushed, nothing uncommitted. The three app files were copied to LXC 305 by hand (auto mode blocks `rsync --delete` in `deploy.sh` unless the user asks for it); docs and tests there lag until the next deploy.
+- `main`: 307 tests pass, all pushed, nothing uncommitted. The three app files were copied to LXC 305 by hand (auto mode blocks `rsync --delete` in `deploy.sh` unless the user asks for it); docs and tests there lag until the next deploy.
 - **OCR text import** (`magazine-ocr-import` on LXC 305, transient, started 10:27, 3,754 archive.org items), active at 11:54, 319 issues imported. Pauses 03:00–06:00; started again after a stop or reboot, it goes on where it was.
   - Log: `journalctl -u magazine-ocr-import`; count `: N pages from` (imported) and `: failed: `. `[n/3754]` counts uploads, not issues.
   - 2 failures: Electronic Games #2 (DNS hiccup) and CD-ROM Today #4 (item 1061, Tesseract hung on `raw/1061/00027.jpg`, may do so again). "Other text here", "no text there" and "too little text" are skips: those need Tesseract.
+  - Weekly from 2026-12-27: `magazine-source-ocr.timer` (Sundays 12:00, log `journalctl -u magazine-source-ocr`), enabled on LXC 305 and copied there by hand; the unit itself has not run yet. The transient run still uses the older code.
 - **Grok summary run**, started 10:41, active at 11:54. The user wants it to go on until 75% of Grok's weekly limit: at most 900 issues, EDGE first, then whatever has text and no summary.
   - Units: `magazine-grok-run` on 192.168.0.42 (`SUMMARY_MAX=834`, set at 11:44 with 66 done) and `magazine-summary-feed` on LXC 305 (`scripts/feed_summaries.py`). Stop: `systemctl stop` on both. A reboot ends them: lower the cap by what was done.
   - Only the user can read the limit: 6% after 79 issues, about 13 issues per percent. 900 plus 14 earlier ones should end at 69–75%; adjust the cap to the next reading. About a minute per issue, so until about 01:00.
@@ -22,6 +23,6 @@
 
 ## Next Step
 1. Check the Grok run and ask the user for the percentage; cancel what is left in the queue when it ends. Files: `worker/summarize.py`, `scripts/feed_summaries.py`.
-2. When the OCR import has ended, run it once more for the failures, then tick it in `TASKS.md`. File: `magindex/sources/ocr_text.py`.
+2. When the OCR import has ended, tick it in `TASKS.md`; the first weekly run (2026-12-27) retries the failures: check its log. File: `magindex/sources/ocr_text.py`.
 3. On or after 2026-12-26, check the first weekly catalog run (`journalctl -u magazine-source-catalog`). Files: `magindex/sources/catalog.py`, `sites.py`.
 4. For the user: choose on `/duplicates` (16 issues), pick between the 2 guide duplicates (`TASKS.md`), try OPDS in a reader app.

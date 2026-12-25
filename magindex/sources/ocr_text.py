@@ -4,7 +4,8 @@
 
 Same size, then same MD5: only then do the pages line up. As a last check two pages are read with
 Tesseract and must resemble the same page of the imported text most. Issues that already have text are left alone.
-Items that were looked up are remembered (table ocr_lookup) for RECHECK_DAYS, so a stopped run goes on where it was.
+Items that were looked up are remembered (table ocr_lookup) for RECHECK_DAYS, so a stopped run goes on where it was;
+one that may hold an issue added since is looked up again. Runs weekly (magazine-source-ocr.timer).
 Works one at a time and pauses during the quiet hours of the downloader (Drive backup).
 """
 import argparse
@@ -14,6 +15,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import time
 import xml.etree.ElementTree as ET
 
@@ -43,21 +45,25 @@ def wanted(con, series=None) -> dict[int, dict]:
     return {r["id"]: dict(r) for r in rows if not series or r["series_id"] in series}
 
 
-def candidates(con, items) -> list[str]:
-    """Items at archive.org that may hold one of these files, those that hold the most first."""
+def candidates(con, items) -> dict[str, str]:
+    """Items at archive.org that may hold one of these files, those that hold the most first,
+    each with the time the newest of those issues was added here."""
     by_series = collections.defaultdict(list)
     for i in items.values():
         by_series[i["series_id"]].append(i)
-    hits = collections.Counter()
+    hits, newest = collections.Counter(), {}
     for sid, own in by_series.items():
         region, sizes = base_name(own[0]["series"])[1], {i["size"] for i in own}
         for o in con.execute("SELECT * FROM source_item WHERE series_id=? AND source=?", (sid, archive_org.NAME)):
             if o["file"]:   # the size is that of the file itself
-                hits[o["ident"]] += o["size"] in sizes
-            elif any((not o["size"] or o["size"] >= i["size"]) and _status(o, [i], region, False) == "have"
-                     for i in own):
+                match = [i for i in own if i["size"] == o["size"]] if o["size"] in sizes else []
+            else:
+                match = [i for i in own if (not o["size"] or o["size"] >= i["size"])
+                         and _status(o, [i], region, False) == "have"]
+            if match:
                 hits[o["ident"]] += 1
-    return [ident for ident, n in hits.most_common() if n]
+                newest[o["ident"]] = max(newest.get(o["ident"], ""), *(i["added_at"] for i in match))
+    return {ident: newest[ident] for ident, _ in hits.most_common()}
 
 
 def original_of(name: str, files: dict) -> str | None:
@@ -193,9 +199,9 @@ def _wait_quiet(log):
 
 def run(con, series=None, limit=None, dry=False, again=False, log=print) -> collections.Counter:
     items, md5s, count = wanted(con, series), {}, collections.Counter()
-    seen = set() if again else {r[0] for r in con.execute(
-        "SELECT ident FROM ocr_lookup WHERE checked_at > datetime('now', ?)", (f"-{RECHECK_DAYS} days",))}
-    todo = [i for i in candidates(con, items) if i not in seen]
+    seen = {} if again else {r[0]: r[1] for r in con.execute(
+        "SELECT ident, checked_at FROM ocr_lookup WHERE checked_at > datetime('now', ?)", (f"-{RECHECK_DAYS} days",))}
+    todo = [i for i, added in candidates(con, items).items() if i not in seen or added > seen[i]]
     log(f"{len(items)} issues without text, {len(todo)} items to look up")
     for n, ident in enumerate(todo, 1):
         _wait_quiet(log)
@@ -230,7 +236,7 @@ def run(con, series=None, limit=None, dry=False, again=False, log=print) -> coll
                 t = time.time()
                 try:
                     k = take(con, item, ident, name, files, md5s)
-                except Mismatch as e:
+                except (Mismatch, subprocess.TimeoutExpired) as e:   # Tesseract hangs on some pages, every time
                     count["not usable"] += 1
                     log(f"{label}: {e} ({ident}/{name})")
                 except Exception as e:   # noqa: BLE001 - one bad issue doesn't end the run

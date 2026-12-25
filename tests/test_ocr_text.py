@@ -2,6 +2,7 @@ import gzip
 import hashlib
 import io
 import json
+import subprocess
 
 import pytest
 
@@ -93,6 +94,27 @@ def test_failure_is_tried_again(lib, site):
     assert ocr_text.run(lib) == {"failed": 1}
     site.data = data
     assert ocr_text.run(lib) == {"imported": 1}
+
+
+def test_issue_added_later_is_looked_up_again(lib, site):
+    site.files[0] = dict(site.files[0], md5="0" * 32)
+    assert ocr_text.run(lib) == {"not usable": 1}
+    lib.execute("UPDATE ocr_lookup SET checked_at=datetime('now', '-7 days')")
+    lib.execute("UPDATE item SET added_at=datetime('now', '-8 days')")
+    lib.commit()
+    assert ocr_text.run(lib) == {} and site.looked == 1
+    lib.execute("UPDATE item SET added_at=datetime('now', '-1 day')")
+    lib.commit()
+    assert ocr_text.run(lib) == {"not usable": 1} and site.looked == 2
+    assert ocr_text.run(lib) == {} and site.looked == 2
+
+
+def test_page_that_hangs_is_not_tried_every_week(lib, site, monkeypatch):
+    def hang(*_):
+        raise subprocess.TimeoutExpired("tesseract", 300)
+    monkeypatch.setattr(ocr, "ocr_page", hang)
+    assert ocr_text.run(lib) == {"not usable": 1}
+    assert ocr_text.run(lib) == {} and site.looked == 1
 
 
 def test_leaves_existing_text_alone(lib, site):

@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly import of OCR text from archive.org
+
+[Timer]
+# After the weekly check of the sources (Sun 05:00), which finds the items to look in.
+OnCalendar=Sun 12:00
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

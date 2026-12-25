@@ -7,7 +7,7 @@ Usage: summarize.py ITEM_ID [ITEM_ID ...] [--force]
 Env: MAGINDEX_URL (http://192.168.0.44:8080), LLM_DIR (/opt/homelab-bot/bin), SUMMARY_ORDER (codex; comma list, tried in order),
      SUMMARY_TIMEOUT (900 s), SUMMARY_POLL (60 s),
      SUMMARY_BACKOFF (3600 s wait when no model answers; a job fails after 3 such tries),
-     SUMMARY_STOP_AFTER (0 = off; exit after that many unanswered tries in a row, for a one-off run
+     SUMMARY_STOP_AFTER (0 = off; exit after that many failed tries in a row, for a one-off run
      that ends at the usage limit), SUMMARY_EXIT_EMPTY (set: exit once nothing is queued),
      SUMMARY_MAX (0 = off; exit after this many issues, failed ones included, to stay under a usage limit). Stdlib only.
 "agy" and "grok" in SUMMARY_ORDER are run here, not through llm.py: llm.py passes the text as one argument,
@@ -176,14 +176,15 @@ def queue_loop():
         except Exception as e:  # noqa: BLE001 - reported on the job
             err = repr(e)
         tried += 1
-        in_a_row = in_a_row + 1 if err == NO_ANSWER else 0
+        in_a_row = in_a_row + 1 if err else 0
         if err == NO_ANSWER:
             try:
                 http(f"/api/jobs/{job['job']}/release", {})  # not running while we wait
             except (urllib.error.URLError, OSError) as e:
                 print(f"queue: could not release the job: {e}", flush=True)
-        if STOP_AFTER and in_a_row >= STOP_AFTER:
-            print(f"queue: no answer {in_a_row} times in a row, stopping", flush=True)
+        stop = STOP_AFTER and in_a_row >= STOP_AFTER
+        if stop and err == NO_ANSWER:
+            print(f"queue: no answer, {in_a_row} failures in a row, stopping", flush=True)
             return
         if err == NO_ANSWER:
             unanswered[job["job"]] = unanswered.get(job["job"], 0) + 1
@@ -197,6 +198,9 @@ def queue_loop():
                 http(f"/api/jobs/{job['job']}/error", {"error": err[:500]})
             except (urllib.error.URLError, OSError) as e:
                 print(f"queue: could not report error: {e}", flush=True)
+            if stop:  # a limit notice can also come as an ordinary, unusable answer
+                print(f"queue: {in_a_row} failures in a row, stopping", flush=True)
+                return
         else:  # already summarised: the summary POST was skipped, so close the job explicitly
             http(f"/api/jobs/{job['job']}/done", {})
 

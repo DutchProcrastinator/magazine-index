@@ -52,6 +52,18 @@ def test_queue_stops_at_the_cap(worker, monkeypatch):
     assert calls.count("/api/jobs/summary/next") == 2
 
 
+@pytest.mark.parametrize("err", ["no usable answer after 3 s: 'limit reached'", "no answer from any model"])
+def test_queue_stops_after_failures_in_a_row(worker, monkeypatch, err):
+    calls, results = [], iter([err, None, err, err, err])
+    monkeypatch.setattr(worker, "STOP_AFTER", 3)
+    monkeypatch.setattr(worker, "BACKOFF", 0)
+    monkeypatch.setattr(worker, "http", lambda path, body=None: calls.append(path) or b'{"job": 1, "item_id": 7}')
+    monkeypatch.setattr(worker, "summarize", lambda i, force=False: next(results))
+    worker.queue_loop()
+    assert calls.count("/api/jobs/summary/next") == 5
+    assert calls[-1] in ("/api/jobs/1/error", "/api/jobs/1/release")  # not left running
+
+
 def test_feeder_order_depth_and_cap(tmp_path, monkeypatch):
     from magindex import db, jobs
     monkeypatch.setattr(db, "DATA_DIR", tmp_path)

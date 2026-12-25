@@ -81,7 +81,7 @@
         OCR queued{% if pj_ocr.position %} (#{{ pj_ocr.position }} in the <a href="/jobs">queue</a>){% endif %}.
         <form method="post" action="/jobs/{{ pj_ocr.id }}/cancel" class="inline"><button>Cancel</button></form>
       {% elif ocr and ocr.status == 'done' %}
-        <a href="/item/{{ item.id }}/text">Full text</a> <span class="muted">(OCR, {{ ocr.page_count }} pages, {{ '{:,}'.format(ocr.chars or 0) }} characters, {{ ocr.lang }})</span>
+        <a href="/item/{{ item.id }}/text">Full text</a> <span class="muted">({{ 'OCR by archive.org' if ocr.source else 'OCR' }}, {{ ocr.page_count }} pages, {{ '{:,}'.format(ocr.chars or 0) }} characters, {{ ocr.lang }})</span>
       {% else %}
         <form method="post" action="/item/{{ item.id }}/ocr" class="inline"><button>{{ 'Index the text' if item.format == 'epub' else 'OCR this issue' }}</button>
           <button name="summary" value="1">OCR + summarize</button></form>

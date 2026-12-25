@@ -109,6 +109,7 @@ def run(item_id, force=False, log=None) -> dict:
             "SELECT page FROM page_text WHERE item_id=?", (item_id,))}
         if force:
             con.execute("DELETE FROM page_text WHERE item_id=?", (item_id,))
+            con.execute("UPDATE item_ocr SET source=NULL WHERE item_id=?", (item_id,))
             con.commit()
         todo = [i for i in range(n) if i not in done]
         live["pages_done"] = n - len(todo)

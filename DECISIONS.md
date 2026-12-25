@@ -76,3 +76,4 @@
 - 2026-12-25: Duplicate scans are compared by the pictures of their pages, because page counts don't show whether a missing page is an article or an ad. The web app only records the choice and never deletes: the library stays read-only for it.
 - 2026-12-25: EPUBs are shown a chapter at a time with scrolling instead of being turned into page images: text can then be resized. Scripts in books are blocked.
 - 2026-12-25: A cover number that equals the issue's month no longer counts as a conflict: it is nearly always the month from the barcode.
+- 2026-12-25: OCR text from archive.org is only used when the file there is identical (size and MD5): with another scan of the same issue the pages don't line up. Other issues keep using Tesseract. The importer runs by hand, not on a timer.

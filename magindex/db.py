@@ -92,6 +92,11 @@ CREATE TABLE IF NOT EXISTS item_ocr (
     started_at TEXT,
     finished_at TEXT
 );
+-- Items at archive.org searched for text of our issues (magindex/sources/ocr_text.py).
+CREATE TABLE IF NOT EXISTS ocr_lookup (
+    ident TEXT PRIMARY KEY,
+    checked_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 -- LLM summary of an issue's OCR text (worker/summarize.py). data = JSON {summary, contents: [...]}.
 CREATE TABLE IF NOT EXISTS item_summary (
     item_id INTEGER PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,
@@ -215,6 +220,7 @@ COLUMNS = [
     # A magazine that isn't in the library yet, while series_id is NULL.
     ("download", "name", "TEXT"),
     ("download", "language", "TEXT"),
+    ("item_ocr", "source", "TEXT"),    # NULL = read here, else archive.org/<item>/<file> the text came from
     ("series", "publisher", "TEXT"),
     ("series", "country", "TEXT"),
     ("series", "frequency", "TEXT"),

@@ -9,6 +9,7 @@
 
 - One-off EDGE run (night of 2026-12-25): 127 of 187 issues OCRed, 55 summarised (49 Claude, 6 agy), no failures; the takeover by agy worked. The rest was cancelled at the usage limits.
 - Grok for summaries: `worker/summarize.py` sends it the text on stdin (`SUMMARY_ORDER=grok`), deployed. Tried on EDGE #54-#57 (items 1664-1667), saved.
+- Importer for archive.org's OCR text (`magindex/sources/ocr_text.py`), tried on a copy of the DB. **Not deployed or run on the live DB yet.**
 
 ## Current State
 - **EDGE, still to do:** 68 issues have OCR but no summary; 60 more (#125, July 2003, and later) need both. Nothing is queued or running. Item IDs: `/tmp/claude-run-ids` on LXC 305 (lost at a reboot).

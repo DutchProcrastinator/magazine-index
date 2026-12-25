@@ -454,8 +454,9 @@ def register(con, lib, rel: str, row) -> int:
     return item_id
 
 
-def run(con, row) -> str:
-    """Download and file one row; returns its path relative to the library root."""
+def run(con, row) -> tuple[str, int | None, dict]:
+    """Download and file one row; returns its path relative to the library root, its item id
+    (None when it isn't indexed yet) and the file it came from."""
     from .sources.find import target
     # A new magazine is an ordinary series once its first issue is in.
     series = con.execute("SELECT * FROM series WHERE id=?", (row["series_id"],)).fetchone() if row["series_id"] \
@@ -495,6 +496,7 @@ def run(con, row) -> str:
             f.write(f"{row['url']}\t{os.path.join(lib['root'], rel)}\n")
     except OSError as e:
         print(f"couldn't write {LOG_NAME}: {e}", file=sys.stderr, flush=True)
+    item_id = None
     try:
         item_id = register(con, lib, rel, row)
         con.execute("UPDATE download SET series_id=(SELECT series_id FROM item WHERE id=?) WHERE id=?",
@@ -502,7 +504,21 @@ def run(con, row) -> str:
         con.commit()
     except sqlite3.OperationalError as e:   # the file is in place: the hourly scan adds it
         print(f"not indexed yet ({e}): {rel}", file=sys.stderr, flush=True)
-    return rel
+    return rel, item_id, remote
+
+
+def take_text(con, row, item_id: int, remote: dict) -> None:
+    """Take over the OCR text archive.org has for the file just filed. Whatever goes wrong here, the download is done;
+    the nightly import (sources/ocr_text.py) tries again."""
+    from .sources import archive_org, ocr_text
+    if row["source"] != archive_org.NAME or quiet_until() or archive_org.NAME in sources.switched_off(con):
+        return
+    try:
+        n = ocr_text.take_one(con, item_id, row["ident"], remote)
+        print(f"[{row['id']}] text of {n} pages from archive.org", flush=True)
+    except Exception as e:  # noqa: BLE001
+        con.rollback()
+        print(f"[{row['id']}] no text from archive.org: {e or repr(e)}", flush=True)
 
 
 def finish(con, row_id: int, status: str, error=None):
@@ -532,7 +548,7 @@ def run_next(con) -> bool:
         return True
     print(f"[{row['id']}] {row['title']} ({row['url']})", flush=True)
     try:
-        rel = run(con, row)
+        rel, item_id, remote = run(con, row)
     except Stopped as e:
         print(f"[{row['id']}] stopped: {e}", flush=True)
         finish(con, row["id"], "queued")   # no effect on a cancelled one
@@ -542,6 +558,8 @@ def run_next(con) -> bool:
     else:
         print(f"[{row['id']}] filed as {rel}", flush=True)
         finish(con, row["id"], "done")
+        if item_id:
+            take_text(con, row, item_id, remote)
     return True
 
 

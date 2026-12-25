@@ -38,7 +38,7 @@ magazines and books (CBZ, CBR, CB7, PDF and EPUB), organised by series and year.
   `/gaps` and `/available/<series id>` list the issues you don't have, with links and download buttons.
   "Download missing" on a magazine's page queues the best copy of each of them at once.
   "Search for missing issues" looks again right away: archive.org live, the smaller sites in their stored listings.
-- Text from archive.org: `python -m magindex.sources.ocr_text` (every night) takes over the OCR text of issues whose
+- Text from archive.org: `python -m magindex.sources.ocr_text` (every night, and right after each download from there) takes over the OCR text of issues whose
   file there is identical, which saves reading them here.
 - Downloads: issues chosen on those pages, or on `/find` and `/browse`, go into a queue (`/jobs`); a magazine you
   don't have yet gets its own folder; `magazine-download.service` fetches them one at a time,

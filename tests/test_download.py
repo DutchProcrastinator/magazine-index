@@ -7,9 +7,10 @@ from types import SimpleNamespace
 import pytest
 
 from magindex import db, download, scan, sources
-from magindex.sources import archive_org
+from magindex.sources import archive_org, ocr_text
 
 PDF = b"%PDF-1.4 " + b"x" * 5000
+texts = []   # what serve() was asked the OCR text for
 
 
 class Response(io.BytesIO):
@@ -61,6 +62,7 @@ def serve(monkeypatch, *responses, data=PDF, md5=None, name="scan.pdf"):
         calls.append(offset)
         return todo.pop(0)(offset)
     monkeypatch.setattr(archive_org, "open_file", open_file)
+    monkeypatch.setattr(ocr_text, "take_one", lambda con, item_id, ident, remote: texts.append((item_id, remote["name"])) or 1)
     return calls
 
 
@@ -73,6 +75,7 @@ def test_download_files_and_indexes(lib, monkeypatch):
     assert download.enqueue(lib.con, lib.sid, picks) == 1
     assert download.enqueue(lib.con, lib.sid, picks) == 0
     serve(monkeypatch)
+    texts.clear()
     assert download.run_next(lib.con)
     rel = "! English/EDGE/1997/EDGE Issue 043 (March 1997).pdf"
     assert (last(lib)["status"], last(lib)["relpath"], last(lib)["error"]) == ("done", rel, None)
@@ -80,6 +83,7 @@ def test_download_files_and_indexes(lib, monkeypatch):
     assert os.listdir(lib.root / "! English/EDGE/1997") and not list(lib.root.rglob(".*"))
     item = lib.con.execute("SELECT * FROM item WHERE relpath=?", (rel,)).fetchone()
     assert (item["series_id"], item["issue"], item["year"], item["month"]) == (lib.sid, "43", 1997, 3)
+    assert texts == [(item["id"], "scan.pdf")]
     assert sources.compare(lib.con, lib.sid)["missing"] == []
     assert rel in (lib.root / download.LOG_NAME).read_text()
     assert not list(download.part_dir().iterdir())

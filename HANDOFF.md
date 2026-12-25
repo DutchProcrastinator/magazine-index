@@ -2,9 +2,10 @@
 
 ## Completed (2026-12-25)
 - "Download missing (N)" on the magazine pages (`/series/{id}`): queues the best copy of every issue that can be downloaded, after a confirmation with the size, then goes to `/jobs`. Leaves out look-only sites (RetroMags) and what was deleted or downloaded before. Files: `magindex/app.py` (`/gaps/download`, `what=all` with `series`), `series.html`, `tests/test_sources.py`.
+- The downloader takes over archive.org's OCR text right after filing an issue (`download.take_text`, `ocr_text.take_one`). Seen working live: PC Gamer UK #58, 184 pages, 14 s. Files copied to LXC 305 by hand.
 
 ## Current State
-- `main`: 330 tests pass, all pushed, nothing uncommitted. App files were copied to LXC 305 by hand (auto mode blocks `rsync --delete` in `deploy.sh` unless the user asks for it); docs and tests there lag until the next deploy.
+- `main`: 331 tests pass, all pushed, nothing uncommitted. App files were copied to LXC 305 by hand (auto mode blocks `rsync --delete` in `deploy.sh` unless the user asks for it); docs and tests there lag until the next deploy.
 - The bulk download buttons (`/gaps`, `/available/{id}`, `/series/{id}`) were tested live only up to the confirmation: no real bulk download has been queued yet.
 - `/jobs` lists the scheduled jobs with next and last run and a log per run (`magindex/schedule.py`), deployed by hand 2026-12-25. Once `magazine-ocr-import` has ended and its log no longer matters, its name can go from `schedule.JOBS`.
 - **OCR text import** (`magazine-ocr-import` on LXC 305, transient, started 10:27, 3,754 archive.org items), active at 16:45, at 2115 of 3754, 797 issues imported. Pauses 03:00–06:00; started again after a stop or reboot, it goes on where it was.

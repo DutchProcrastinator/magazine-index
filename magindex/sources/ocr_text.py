@@ -6,6 +6,7 @@ Same size, then same MD5: only then do the pages line up. As a last check two pa
 Tesseract and must resemble the same page of the imported text most. Issues that already have text are left alone.
 Items that were looked up are remembered (table ocr_lookup) for RECHECK_DAYS, so a stopped run goes on where it was;
 one that may hold an issue added since is looked up again. Runs every night, started by magazine-source-index.service when that is done.
+The downloader calls take_one() for each issue it fetched from archive.org.
 Works one at a time and pauses during the quiet hours of the downloader (Drive backup).
 """
 import argparse
@@ -191,6 +192,20 @@ def take(con, item, ident, name, files, md5s) -> int:
     return len(texts)
 
 
+def _files(ident: str) -> dict[str, dict]:
+    listed = archive_org._get(f"https://archive.org/metadata/{archive_org.urllib.parse.quote(ident)}/files")
+    return {f["name"]: f for f in listed.get("result", []) if f.get("name")}
+
+
+def take_one(con, item_id: int, ident: str, remote: dict) -> int:
+    """Import the text for an issue just downloaded as file `remote` (name, md5) of `ident`."""
+    item = wanted(con).get(item_id)
+    if not item:
+        raise Mismatch("has text by now")
+    # The downloader has checked the MD5 already.
+    return take(con, item, ident, remote["name"], _files(ident), {item_id: remote["md5"]} if remote["md5"] else {})
+
+
 def _wait_quiet(log):
     while end := download.quiet_until():
         log(f"paused until {end}")
@@ -211,12 +226,11 @@ def run(con, series=None, limit=None, dry=False, again=False, log=print) -> coll
         if not by_size:
             break
         try:
-            listed = archive_org._get(f"https://archive.org/metadata/{archive_org.urllib.parse.quote(ident)}/files")
+            files = _files(ident)
         except Exception as e:   # noqa: BLE001 - looked up again next time
             count["lookup failed"] += 1
             log(f"[{n}/{len(todo)}] {ident}: {e}")
             continue
-        files = {f["name"]: f for f in listed.get("result", []) if f.get("name")}
         complete = True
         for name, f in files.items():
             if f.get("source") != "original" or not archive_org.ISSUE_FILE_RE.search(name):

@@ -145,3 +145,23 @@ def test_djvu_xml_keeps_empty_pages(site):
            "<WORD>en</WORD></LINE></PARAGRAPH></HIDDENTEXT></OBJECT>"
     site.data["x_djvu.xml"] = f"<DjVuXML><BODY>{page}<OBJECT/>{page}</BODY></DjVuXML>".encode()
     assert ocr_text.fetch("i", {"_djvu.xml": "x_djvu.xml"}) == ["eerder\nvoor- en", "", "eerder\nvoor- en"]
+
+
+def test_right_after_a_download(lib, site, monkeypatch, capsys):
+    """Also for a magazine that has no stored offers yet."""
+    lib.execute("DELETE FROM source_item")
+    lib.commit()
+    row, remote = {"id": 7, "source": "archive.org", "ident": "edge"}, {"name": "E 6.pdf", "md5": site.files[0]["md5"]}
+    data, site.data = site.data, {}
+    download.take_text(lib, row, 1, remote)   # a failure is only logged
+    assert "no text from" in capsys.readouterr().out
+    site.data = data
+    download.take_text(lib, dict(row, source="Bitsavers"), 1, remote)
+    monkeypatch.setattr(download, "quiet_until", lambda: "06:00")
+    download.take_text(lib, row, 1, remote)
+    assert site.looked == 1 and not lib.execute("SELECT 1 FROM page_text").fetchone()
+    monkeypatch.setattr(download, "quiet_until", lambda: None)
+    download.take_text(lib, row, 1, remote)
+    assert [r["text"] for r in lib.execute("SELECT text FROM page_text ORDER BY page")] == WORDS
+    download.take_text(lib, row, 1, remote)
+    assert "has text by now" in capsys.readouterr().out and site.looked == 2

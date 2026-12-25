@@ -9,7 +9,7 @@
 
 - One-off EDGE run (night of 2026-12-25): 127 of 187 issues OCRed, 55 summarised (49 Claude, 6 agy), no failures; the takeover by agy worked. The rest was cancelled at the usage limits.
 - Grok for summaries: `worker/summarize.py` sends it the text on stdin (`SUMMARY_ORDER=grok`), deployed. Tried on EDGE #54-#57 (items 1664-1667), saved.
-- Importer for archive.org's OCR text (`magindex/sources/ocr_text.py`), deployed. Two issues imported on the live DB (Nintendo Power #89 and #90); the full run (~950 issues, several hours) hasn't been started: ask first.
+- Importer for archive.org's OCR text (`magindex/sources/ocr_text.py`), deployed. The full run was started 2026-12-25 10:27 as transient unit `magazine-ocr-import` on LXC 305 (3,754 archive.org items to look up). Log: `journalctl -u magazine-ocr-import`; stop: `systemctl stop magazine-ocr-import`. It pauses 03:00–06:00. A stopped run, or one ended by a reboot, goes on where it was when started again.
 
 ## Current State
 - **EDGE, still to do:** 68 issues have OCR but no summary; 60 more (#125, July 2003, and later) need both. Nothing is queued or running. Item IDs: `/tmp/claude-run-ids` on LXC 305 (lost at a reboot).

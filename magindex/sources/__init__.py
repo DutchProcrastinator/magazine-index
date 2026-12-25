@@ -21,9 +21,11 @@ OTHER_REGION_RE = re.compile(
     r"|czech|hungar\w+|india)\b", re.I)
 BUNDLE_RE = re.compile(r"\b(collection|complete|jaargang(?:en)?|archive|full run|magazines|issues|volumes|pack)\b", re.I)
 DISC_RE = re.compile(r"\b(?:cd[- ]?roms?|(?:cover ?)?(?:cds?|dis[ck]s?|dvds?)|floppy)\b", re.I)
-# What may directly follow the magazine's name. Anything else is another title ("PLAY Meter").
+# Country codes in archive names: "Video Games (1993-05)(Markt & Technik)(DE)".
+OTHER_COUNTRY_RE = re.compile(r"\((?:DE|FR|ES|IT|SE|NO|DK|FI|PL|RU|CZ|HU|GR|TR|PT|BR|JP|KR|AT|CH)\)")
+# What may directly follow the magazine's name. Anything else is another title ("PLAY Meter", "COMPUTE!'s Gazette").
 FOLLOW_RE = re.compile(
-    r"^(?:$|\d|['’#№]|(?:issues?|iss|numbers?|nr|no|n|vol|volume|v|jaargang(?:en)?|collection|complete|archive|full run|magazines"
+    r"^(?:$|\d|['’]\d|[#№]|(?:issues?|iss|numbers?|nr|no|n|vol|volume|v|jaargang(?:en)?|collection|complete|archive|full run|magazines"
     r"|january|" + MONTH_ALT + r")(?![a-z]))", re.I)
 
 
@@ -71,6 +73,11 @@ def name_key(name: str) -> str:
     return re.sub(r"[\W_]+", "", re.sub(r"^the | magazine$|\band\b", "", name.strip().lower()))
 
 
+def _possessive(title: str, name: str) -> bool:
+    """"Ahoy!'s AmigaUser" and "The Gamer's Connection" are other magazines."""
+    return bool(re.match(r"(?:the )?" + re.escape(re.sub(r"^the ", "", _squash(name), flags=re.I)) + r"['’]\D", _squash(title), re.I))
+
+
 def region_of(title: str) -> str | None:
     m = REGION_RE.search(_squash(title))
     return REGIONS[m.group(1).lower()] if m else None
@@ -80,6 +87,8 @@ def parse_offer(name: str, text: str):
     """(issue, volume, year, month, kind) from a title or file name, with the magazine's name taken out."""
     text = re.sub(r"\.(?:pdf|cb[rz7]|zip|rar)$", "", text, flags=re.I)
     text = re.sub(r"^\s*(?:the )?" + re.escape(name) + r"(?!\w)", "", text, flags=re.I)
+    if len(words := name.split()) > 1:   # "YourSinclair80_Aug_1992"
+        text = re.sub(r"^\s*" + "".join(map(re.escape, words)) + r"(?=[\d_\-])", "", text, flags=re.I)
     text = re.sub(r"(?<!\d)((?:19|20)\d\d)[_ ](0[1-9]|1[0-2])(?!\d)", r"\1-\2", text)   # 1989_08
     p = parse_path(f"! x/x/x {text}.pdf")
     return p.issue, p.volume, p.year, p.month, p.kind
@@ -168,7 +177,7 @@ def _status(offer, items, own_region, siblings) -> str:
     if num and offer["volume"]:   # numbering restarts per volume: a bare number proves nothing
         if (offer["volume"], num) in volnums:
             return "have"
-        return "missing" if date else "unsure"
+        return "missing" if date and not (siblings and not offer["region"]) else "unsure"
     if num and num in nums:
         same = [i for i in items if _number(i["issue"]) == num]
         years = [i["year"] for i in same if i["year"]]
@@ -185,21 +194,82 @@ def _status(offer, items, own_region, siblings) -> str:
     return "missing"
 
 
+def run_years(run: str | None, own_years) -> tuple[int, int] | None:
+    """First and last year of a series' `run` ("July 1993 – "), stretched to the years in the library: some runs come
+    from the wrong Wikipedia page."""
+    years = [int(y) for y in re.findall(r"\b(?:18|19|20)\d\d\b", run or "")]
+    if not years:
+        return None
+    still_runs = re.search(r"(?:[-–—]|present|heden|now)\s*$", run.strip(), re.I)
+    return min([*years, *own_years]), 9999 if still_runs else max([*years, *own_years])
+
+
+def _namesake(o, run, not_names) -> bool:
+    """An offer that carries the name but is another magazine: from another country, from years in which this one
+    wasn't published, or with one of the words the user gave (`series.not_names`)."""
+    if OTHER_COUNTRY_RE.search(o["title"]) or OTHER_REGION_RE.search(o["file"].rpartition("/")[0]):
+        return True
+    if run and o["year"] and not run[0] - 1 <= o["year"] <= run[1] + 1:
+        return True
+    text = f"{o['ident']}\n{o['file']}\n{o['title']}".lower()
+    return any(w in text for w in not_names)
+
+
+def _same_month(a, b) -> bool:
+    """Whether two numbers, as (volume, number), given for one month mean the same issue: with and without the volume,
+    or counted per volume and from the start. Close together they are two issues of a weekly."""
+    if a[0] and b[0] and a[0] != b[0]:
+        return False
+    if a[1] == b[1]:
+        return True
+    return a[1].isdigit() and b[1].isdigit() and bool(a[0] or b[0]) and abs(int(a[1]) - int(b[1])) > 4
+
+
+def _merge_numberings(groups, items=()) -> None:
+    # "Vol. 2 No. 8" and an undated "#20" of a monthly, if the date of an issue in the library confirms the count.
+    known = [(int(i["issue"]), i["year"] * 12 + i["month"]) for i in items
+             if (i["issue"] or "").isdigit() and i["year"] and i["month"] and (i["volume"] or 1) == 1]
+    for key in [k for k in groups if len(k) == 2 and k[0] and k[1].isdigit() and int(k[1]) <= 12]:
+        n = (key[0] - 1) * 12 + int(key[1])
+        date = next((o["year"] * 12 + o["month"] for o in groups[key] if o["year"] and o["month"]), None)
+        if date and (None, str(n)) in groups and any(n - m == date - d for m, d in known):
+            groups[key] += groups.pop((None, str(n)))
+    months = {}
+    for key, offers in groups.items():
+        if len(key) == 2 and (d := {(o["year"], o["month"]) for o in offers if o["year"] and o["month"]}):
+            months.setdefault(min(d), []).append(key)
+    for keys in months.values():
+        if len(keys) == 2 and _same_month(*keys):
+            groups[keys[0]] += groups.pop(keys[1])
+
+
 def compare(con, series_id: int) -> dict:
     """Offers for a series that the library lacks: {'missing': [(label, [offers])], 'unsure': [...]}."""
     series = con.execute("SELECT * FROM series WHERE id=?", (series_id,)).fetchone()
     base, region = base_name(series["name"])
     names = [r[0] for r in con.execute("SELECT name FROM series WHERE library_id=? AND id<>?",
                                        (series["library_id"], series_id))]
-    siblings = any(base_name(n)[0].lower() == base.lower() for n in names)
+    others = [base_name(n) for n in names]
+    same_name = [r for n, r in others if n.lower() == base.lower()]
+    siblings = bool(same_name)
+    # "Compute!'s Gazette" also begins with "COMPUTE!": those offers belong to the magazine with the longer name.
+    longer = [n for n, _ in others if len(name_key(n)) > len(name_key(base)) and n.lower().startswith(base.lower())]
+    not_names = [w.strip().lower() for w in (series["not_names"] or "").split(",") if w.strip()]
     items = con.execute("SELECT title, issue, volume, year, month FROM item WHERE series_id=? AND missing=0",
                         (series_id,)).fetchall()
+    run = run_years(series["run"], [i["year"] for i in items if i["year"]])
     groups, unsure, days = {}, [], {}
     for o in con.execute("SELECT * FROM source_item WHERE series_id=?"
                          " AND source NOT IN (SELECT source FROM source_off) ORDER BY year IS NULL, year, month,"
                          " CAST(issue AS INTEGER), title", (series_id,)):
+        if not region and o["region"] in same_name and o["region"]:   # "Play (UK)" has its own series next to "PLAY"
+            continue
+        if any(title_rest(o["title"], n) is not None for n in longer):
+            continue
         st = _status(o, items, region, siblings)
         if st == "missing" and o["file"] and names_other(o["file"], base):
+            st = "unsure"
+        if st == "missing" and (_namesake(o, run, not_names) or _possessive(o["title"], base)):
             st = "unsure"
         if st == "missing":
             num = (o["issue"] or "").lstrip("0")
@@ -214,6 +284,7 @@ def compare(con, series_id: int) -> dict:
             groups.update({(*date, "date", d or 0): offers for d, offers in by_day.items()})
         else:
             groups[(*date, "date")] = [o for offers in by_day.values() for o in offers]
+    _merge_numberings(groups, items)
     # One site gives only a date, another also the number: the same issue, unless a month has several.
     by_date = {}
     for key, offers in groups.items():

@@ -54,6 +54,7 @@
         <label>Other (comma-separated)<input name="genres_extra" value="{{ have|reject('in', known)|join(', ') }}"></label>
       </fieldset>
       <label class="wide">Description<textarea name="description" rows="4">{{ series.description or '' }}</textarea></label>
+      <label class="wide">Not this magazine<input name="not_names" value="{{ series.not_names or '' }}" placeholder="RetroMagazine, Retro Gamer" title="Comma-separated. Issues found on other sites with one of these in their name aren’t offered as missing. Neither are issues from years outside “Published”."></label>
       <label class="wide">Link<input name="url" value="{{ series.url or '' }}"></label>
       <p class="wide"><button class="btn">Save</button> <a class="btn ghost" href="/series/{{ series.id }}/wiki">Look up on Wikipedia…</a></p>
     </form>

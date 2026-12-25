@@ -263,8 +263,9 @@ COLUMNS = [
     ("series", "url", "TEXT"),
     ("series", "run", "TEXT"),          # years published, e.g. "July 1993 – "
     ("series", "genres", "TEXT"),       # comma-separated, from GENRES (free values allowed)
+    ("series", "not_names", "TEXT"),    # comma-separated: offers with one of these in the name are another magazine
 ]
-SERIES_META = ("publisher", "country", "frequency", "run", "description", "url", "genres")
+SERIES_META = ("publisher", "country", "frequency", "run", "description", "url", "genres", "not_names")
 # Suggested series genres (series.genres), grouped for the edit form and the overview filter.
 GENRES = {
     "Platform": ["PC", "Nintendo", "PlayStation", "Sega", "Xbox", "Multi-format", "Atari", "Commodore & Amiga",

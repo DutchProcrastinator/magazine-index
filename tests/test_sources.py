@@ -18,6 +18,8 @@ from tests.test_meta import con  # noqa: F401  (fixture: EDGE #42 Feb 1997, plus
     ("Edgeworth Issue 3", "EDGE", False),
     ("Amiga Format Issue #21 CDROM Disc (Apr 1991)", "Amiga Format", False),
     ("CD-ROM Today Issue 3", "CD-ROM Today", True),
+    ("COMPUTE!'s Gazette Issue 3", "COMPUTE!", False),
+    ("Edge '97 Issue 3", "EDGE", True),
 ])
 def test_title_match(title, name, ok):
     assert (title_rest(title, name) is not None) == ok
@@ -233,3 +235,59 @@ def test_download_all_skips_what_was_deleted(con):  # noqa: F811
     download.enqueue(con, 1, [("archive.org", o["ident"], o["file"]) for o in download.takeable(con, 1)][:1])
     con.execute("UPDATE download SET status='done'")
     assert take() == ["Edge Issue 45"]
+
+
+def missing(con, series_id, *titles, **kw):
+    name = sources.base_name(con.execute("SELECT name FROM series WHERE id=?", (series_id,)).fetchone()[0])[0]
+    offers = [o for n, t in enumerate(titles) for o in archive_org.offers_from(doc(kw.get("ident", "x") + str(n), t), name, lambda i: [])]
+    sources.store(con, "archive.org", series_id, offers)
+    c = sources.compare(con, series_id)
+    return [label for label, _ in c["missing"]], [o["title"] for o in c["unsure"]]
+
+
+def add_series(con, name, **meta):
+    i = con.execute("INSERT INTO series (library_id, name, language) VALUES (1, ?, 'English')", (name,)).lastrowid
+    for k, v in meta.items():
+        con.execute(f"UPDATE series SET {k}=? WHERE id=?", (v, i))
+    return i
+
+
+def test_namesakes(con):  # noqa: F811
+    s = add_series(con, "Analog", run="1981 – 1989", not_names="Something, Other-One")
+    assert missing(con, s, "Analog (May 1985)", "Analog (May 1965)", "Analog (June 1985)(X)(DE)") == (
+        ["May 1985"], ["Analog (May 1965)", "Analog (June 1985)(X)(DE)"])
+    assert missing(con, s, "Analog (May 1985)", ident="other-one")[0] == []
+
+
+def test_run_years():
+    assert sources.run_years(None, [1990]) is None
+    assert sources.run_years("July 1993 –", [1995]) == (1993, 9999)
+    assert sources.run_years("1990 – 1995", []) == (1990, 1995)
+    assert sources.run_years("October 1992 –", [1988, 1998]) == (1988, 9999)
+
+
+def test_offers_of_a_sibling(con):  # noqa: F811
+    play, _uk = add_series(con, "PLAY"), add_series(con, "Play (UK)")
+    assert missing(con, play, "Play Issue 45 (2005-09)(X)(US)", "Play Issue 191 (2010-05)(X)(GB)") == (["#45 · September 2005"], [])
+    compute, _gazette = add_series(con, "COMPUTE!"), add_series(con, "Compute!'s Gazette")
+    sources.store(con, "archive.org", compute, [
+        sources.Offer("set", f, f, "u", 1, n, None, 1983, 9, None) for f, n in (("Compute! Issue 40.pdf", "40"), ("COMPUTE!'s Gazette 3.pdf", "3"))])
+    c = sources.compare(con, compute)
+    assert [label for label, _ in c["missing"]] == ["#40 · September 1983"] and not c["unsure"]
+
+
+def test_two_numberings_are_one_issue(con):  # noqa: F811
+    s = add_series(con, "Video Games")
+    assert len(missing(con, s, "Video Games Vol. 2 No. 1 (October 1983)", "Video Games Issue 13 Vol. 2 (October 1983)", "Video Games (October 1983)")[0]) == 1
+    assert len(missing(con, s, "Video Games Vol. 1 No. 12 (October 1983)", "Video Games Vol. 2 No. 1 (October 1983)")[0]) == 2
+    assert len(missing(con, s, "Video Games Vol. 9 No. 23 (October 1983)", "Video Games Vol. 9 No. 24 (October 1983)")[0]) == 2
+    u = add_series(con, "Atari User")
+    con.execute("INSERT INTO item (library_id, series_id, relpath, title, issue, year, month, size, mtime, phash)"
+                " VALUES (1, ?, 'au1.pdf', 'Atari User 1', '1', 1985, 5, 1, 1, 'x')", (u,))
+    # No. 8 of the second volume of a monthly that began in May 1985 is #20; the other date doesn't add up.
+    assert len(missing(con, u, "Atari User Vol. 2 No. 8 (December 1986)", "Atari User Issue 20")[0]) == 1
+    assert len(missing(con, u, "Atari User Vol. 2 No. 8 (March 1987)", "Atari User Issue 20")[0]) == 2
+
+
+def test_name_without_spaces():
+    assert sources.parse_offer("Your Sinclair", "YourSinclair80 Aug 1992.pdf")[:4] == ("80", None, 1992, 8)

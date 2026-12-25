@@ -30,7 +30,7 @@ Queue several issues with Select on a series page. Downloads are fetched one at 
     <td class="muted">{{ s.often }}</td>
     <td data-label="Next">{% if not s.on %}<span class="muted">switched off</span>{% elif s.next %}{{ s.next|day }}{% else %}<span class="muted">after this run</span>{% endif %}</td>
     <td data-label="Last">{% if s.last %}{{ s.last.started|day }} <span class="st-{{ s.last.state }}">{{ s.last.state }}</span>{% if s.last.ended %} <span class="muted small">{{ (s.last.ended - s.last.started)|duration }}</span>{% endif %}{% else %}<span class="muted">not yet</span>{% endif %}</td>
-    <td>{% if s.last %}<a href="/jobs/log/{{ s.name }}">Log</a>{% endif %}</td>
+    <td>{% if s.last %}<a href="/jobs/log/{{ s.name }}?run={{ s.last.id }}">Log</a>{% endif %}</td>
   </tr>
   {% endfor %}
 </table>

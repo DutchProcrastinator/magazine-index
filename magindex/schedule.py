@@ -16,9 +16,11 @@ JOBS = {
                        ("magazine-source-catalog",)),
     "sources": ("Missing issues", "Every week", "Looks up which issues you lack and where they can be found (Gaps).",
                 ("magazine-sources",)),
-    "source-ocr": ("Text from archive.org", "Every week", "Takes over the OCR text of issues whose file there is the"
+    "source-ocr": ("Text from archive.org", "Every night, after the index", "Takes over the OCR text of issues whose file there is the"
                    " same as yours.", ("magazine-source-ocr", "magazine-ocr-import")),
 }
+# Jobs without a timer of their own: another job starts them when it has succeeded (OnSuccess= in its service).
+AFTER = {"source-ocr": "source-index"}
 MAX_LINES = 5000
 
 
@@ -65,10 +67,10 @@ def _group(entries, active) -> list[dict]:
     for ident, lines in by_id.items():
         unit = lines[0].get("UNIT", "")
         said = [e["MESSAGE"].removeprefix(unit + ": ") for e in lines]
-        if any(s.startswith("Failed ") for s in said):
-            state = "failed"
-        elif any(s.startswith(("Stopping ", "Stopped ")) for s in said):
+        if any(s.startswith(("Stopping ", "Stopped ")) for s in said):   # also logs "Failed with result 'signal'"
             state = "stopped"
+        elif any(s.startswith("Failed ") for s in said):
+            state = "failed"
         elif any(s.startswith(("Finished ", "Deactivated successfully")) for s in said):
             state = "done"
         elif unit in active and unit not in newest:
@@ -95,13 +97,14 @@ def overview() -> list[dict]:
     units = _units([f"{j[3][0]}.timer" for j in JOBS.values()] + [f"{u}.service" for j in JOBS.values() for u in j[3]])
     rows = []
     for name, (title, often, about, own) in JOBS.items():
-        timer = units.get(own[0] + ".timer", {})
-        if timer.get("LoadState") != "loaded":
+        timer = units.get(JOBS[AFTER.get(name, name)][3][0] + ".timer", {})
+        if any(u.get("LoadState") != "loaded" for u in (timer, units.get(own[0] + ".service", {}))):
             continue
+        recent = runs(name, 5, units)
         at = timer.get("NextElapseUSecRealtime", "").removeprefix("@")
         rows.append({"name": name, "title": title, "often": often, "about": about,
                      "next": int(at) if at.isdigit() else None, "on": timer.get("ActiveState") == "active",
-                     "last": next(iter(runs(name, 1, units)), None)})
+                     "last": next((r for r in recent if r["state"] == "running"), recent[0] if recent else None)})
     return rows
 
 

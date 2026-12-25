@@ -25,7 +25,7 @@ SYSTEMD = [   # newest first, as with journalctl -r
 def systemd(monkeypatch):
     """systemctl and journalctl; .state is that of magazine-sources.service."""
     class S:
-        state, calls = "activating", []
+        state, calls, installed = "activating", [], ("magazine-sources",)
 
     def out(*cmd):
         S.calls.append(cmd)
@@ -33,7 +33,7 @@ def systemd(monkeypatch):
             return "\n\n".join(
                 f"Id={u}\nLoadState=loaded\nActiveState={'active' if u.endswith('timer') else S.state}"
                 + ("\nNextElapseUSecRealtime=@1000000" if u.endswith("timer") else "")
-                for u in cmd if "magazine-sources" in u)
+                for u in cmd if u.startswith(S.installed))
         lines = SYSTEMD if "_PID=1" in cmd else [entry(101, "<b>EDGE</b>: 3 offered", A), entry(102, [255, 72, 105], A)]
         return "\n".join(map(json.dumps, lines)) + "\nnot json\n"
     monkeypatch.setattr(schedule, "_out", out)
@@ -47,9 +47,29 @@ def test_runs_and_how_they_ended(systemd):
     assert schedule.runs("sources")[0]["state"] == "interrupted"
 
 
+def test_stopped_by_hand_is_no_failure_and_does_not_hide_a_run(systemd, monkeypatch):
+    unit = "magazine-source-ocr.service"
+    hand = "magazine-ocr-import.service"
+    monkeypatch.setitem(schedule.JOBS, "sources", (*schedule.JOBS["sources"][:3], ("magazine-sources", "magazine-ocr-import")))
+    monkeypatch.setattr(schedule, "_journal", lambda *a: [dict(e, at=int(e["__REALTIME_TIMESTAMP"]) / 1e6) for e in (
+        entry(203, f"Stopped {unit} - x.", B, unit), entry(203, f"{unit}: Failed with result 'signal'.", B, unit),
+        entry(200, f"Starting {unit} - x...", B, unit), entry(100, f"Started {hand} - x.", A, hand))])
+    units = {hand: {"ActiveState": "active"}}
+    assert [r["state"] for r in schedule.runs("sources", units=units)] == ["stopped", "running"]
+    systemd.installed = ("magazine-sources", "magazine-ocr-import")
+    assert schedule.overview()[0]["last"]["id"] == A
+
+
 def test_only_installed_timers_are_listed(systemd):
     row, = schedule.overview()
     assert (row["name"], row["next"], row["on"], row["last"]["state"]) == ("sources", 1000000, True, "running")
+
+
+def test_job_started_by_another_has_the_next_run_of_that_one(systemd):
+    systemd.installed = ("magazine-source-index", "magazine-source-ocr.service")
+    assert [(r["name"], r["next"]) for r in schedule.overview()] == [("source-index", 1000000), ("source-ocr", 1000000)]
+    systemd.installed = ("magazine-source-ocr.service",)
+    assert schedule.overview() == []
 
 
 def test_without_systemd(monkeypatch):

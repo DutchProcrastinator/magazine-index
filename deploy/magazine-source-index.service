@@ -2,6 +2,8 @@
 Description=magazine-index: update the local index of archive.org's magazines
 After=network-online.target
 Wants=network-online.target
+# Then take over the OCR text archive.org has for issues that are new here.
+OnSuccess=magazine-source-ocr.service
 
 [Service]
 Type=oneshot

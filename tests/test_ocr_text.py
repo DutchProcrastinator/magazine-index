@@ -117,6 +117,13 @@ def test_page_that_hangs_is_not_tried_every_week(lib, site, monkeypatch):
     assert ocr_text.run(lib) == {} and site.looked == 1
 
 
+def test_switched_off_is_no_failure(lib, site, monkeypatch, capsys):
+    monkeypatch.setattr(ocr_text, "switched_off", lambda con: {archive_org.NAME})
+    monkeypatch.setattr("sys.argv", ["ocr_text"])
+    ocr_text.main()
+    assert "switched off" in capsys.readouterr().out and not site.looked
+
+
 def test_leaves_existing_text_alone(lib, site):
     lib.execute("INSERT INTO page_text (item_id, page, text) VALUES (1, 0, 'ours')")
     lib.commit()

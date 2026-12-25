@@ -5,7 +5,7 @@
 Same size, then same MD5: only then do the pages line up. As a last check two pages are read with
 Tesseract and must resemble the same page of the imported text most. Issues that already have text are left alone.
 Items that were looked up are remembered (table ocr_lookup) for RECHECK_DAYS, so a stopped run goes on where it was;
-one that may hold an issue added since is looked up again. Runs weekly (magazine-source-ocr.timer).
+one that may hold an issue added since is looked up again. Runs every night, started by magazine-source-index.service when that is done.
 Works one at a time and pauses during the quiet hours of the downloader (Drive backup).
 """
 import argparse
@@ -265,7 +265,8 @@ def main():
     db.init()
     con = db.connect()
     if archive_org.NAME in switched_off(con):
-        raise SystemExit("archive.org is switched off in the settings")
+        print("archive.org is switched off in the settings", flush=True)   # not a failure: this runs every night
+        return
     count = run(con, a.series, a.limit, a.dry_run, a.again, log=lambda m: print(m, flush=True))
     print(", ".join(f"{n} {k}" for k, n in count.items()) or "nothing found")
 

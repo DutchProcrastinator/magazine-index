@@ -15,11 +15,10 @@ install -m644 deploy/magazine-index.service deploy/magazine-download.service dep
   deploy/magazine-sources.service deploy/magazine-sources.timer \
   deploy/magazine-source-index.service deploy/magazine-source-index.timer \
   deploy/magazine-source-catalog.service deploy/magazine-source-catalog.timer \
-  deploy/magazine-source-ocr.service deploy/magazine-source-ocr.timer /etc/systemd/system/
+  deploy/magazine-source-ocr.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable -q magazine-index magazine-download magazine-trash
-systemctl enable -q --now magazine-scan.timer magazine-sources.timer magazine-source-index.timer magazine-source-catalog.timer \
-  magazine-source-ocr.timer
+systemctl enable -q --now magazine-scan.timer magazine-sources.timer magazine-source-index.timer magazine-source-catalog.timer
 systemctl restart magazine-index magazine-download magazine-trash
 sleep 2
 systemctl is-active magazine-index magazine-download magazine-trash

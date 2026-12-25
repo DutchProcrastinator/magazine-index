@@ -16,6 +16,8 @@
   <h1>{{ series.name }}</h1>
   <span class="muted">{{ count }} issues</span>
   <span class="tools">
+    {% if every.count %}<form method="post" action="/gaps/download" class="inline" data-download='{{ every|tojson }}'><input type="hidden" name="what" value="all"><input type="hidden" name="series" value="{{ series.id }}">
+      <button title="The best copy of every issue you don’t have that can be downloaded, except what you deleted or downloaded before">Download missing ({{ '{:,}'.format(every.count) }})</button></form>{% endif %}
     <button type="button" id="selmode">Select</button>
     <form method="post" action="/series/delete" class="inline"><input type="hidden" name="id" value="{{ series.id }}">
       <button class="danger" onclick="return confirm({{ ('Delete the whole magazine “%s”: %d issue%s, %s? You can restore from the trash.'|format(series.name, count, '' if count == 1 else 's', total_size|size))|tojson|forceescape }})">Delete magazine</button></form>
@@ -116,6 +118,7 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ asset('select.js') }}"></script>
+<script src="{{ asset('gapsearch.js') }}"></script>
 <script>
 document.querySelectorAll('.viewbar select').forEach(e => e.onchange = () => e.form.submit());
 </script>

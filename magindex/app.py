@@ -291,10 +291,11 @@ def _series_view(request, series_id, sort="date", desc=0, q="", kind="", year=""
         for it in items:
             years.setdefault(it["year"], []).append(it)
     view = {"sort": sort, "desc": desc, "q": q, "kind": kind, "year": year, "filtered": filtered}
+    missing = sources.compare(con(), series_id)["missing"]
     return render(request, "series.html", series=s, years=years, items=items, count=len(all_items),
                   total_size=sum(it["size"] for it in all_items),
                   shown=len(items), gaps=meta.series_gaps(all_items),
-                  available=len(sources.compare(con(), series_id)["missing"]),
+                  available=len(missing), every=download.totals(download.takeable(con(), series_id, missing)),
                   can_search=any(l["id"] == s["library_id"] and l["kind"] == "magazines" for l in libraries())
                   and bool(source_search.enabled(con())), derived=derived, form=form, view=view, SORTS=SORTS,
                   all_years=sorted({it["year"] for it in all_items if it["year"]}),
@@ -650,12 +651,13 @@ def gaps_search_status(series: int | None = None):
 
 @app.post("/gaps/download", dependencies=[Depends(same_site)])
 def gaps_download(what: str = Form(...), lib: int | None = Form(None), series: int | None = Form(None)):
-    """Queue the best copy of every issue the last search found (`what`=new), or of all that is available for the
-    magazines of a library (`what`=all)."""
+    """Queue the best copy of every issue the last search found (`what`=new), or of all that is available for one
+    magazine or for those of a library (`what`=all)."""
     if what == "new":
         wanted = gapsearch.found(con(), series)
-    elif what == "all" and lib:
-        wanted = {s["id"]: download.takeable(con(), s["id"]) for s in sources.library_series(con()) if s["library_id"] == lib}
+    elif what == "all" and (series or lib):
+        wanted = {s["id"]: download.takeable(con(), s["id"]) for s in sources.library_series(con())
+                  if (s["id"] == series if series else s["library_id"] == lib)}
     else:
         raise HTTPException(400, "nothing to download")
     for series_id, offers in wanted.items():

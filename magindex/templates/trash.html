@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Trash · magazine-index{% endblock %}
+{% macro ids(rows) %}{{ rows|map(attribute='id')|join(',') }}{% endmacro %}
+{% macro buttons(rows, what) %}
+  {% set held = rows|selectattr('status', 'equalto', 'trashed')|list %}
+  {% set failed = rows|selectattr('status', 'equalto', 'failed')|list %}
+  {% if held %}<button class="mini" name="restore" value="{{ ids(held) }}">Restore</button>
+  <button class="mini danger" name="purge" value="{{ ids(held) }}" onclick="return confirm({{ ('Permanently delete ' ~ what ~ '? This can’t be undone here.')|tojson|forceescape }})">Delete permanently</button>{% endif %}
+  {% if failed %}<button class="mini" name="dismiss" value="{{ ids(failed) }}" title="Forget the delete that failed; the file stays in the library">Keep in library</button>{% endif %}
+{% endmacro %}
+{% block content %}
+{% set all = groups|map(attribute='rows')|sum(start=[]) %}
+{% set held = all|selectattr('status', 'equalto', 'trashed')|list %}
+<form method="post" action="/trash">
+<div class="bar">
+  <h1>Trash</h1>
+  <span class="muted">{{ held|length }} file{{ 's' if held|length != 1 }} · {{ held|sum(attribute='size')|size }}</span>
+  {% if held %}<span class="tools"><button class="danger" name="purge" value="{{ ids(held) }}" onclick="return confirm('Permanently delete everything in the trash ({{ held|length }} file{{ 's' if held|length != 1 }})? This can’t be undone here.')">Empty trash</button></span>{% endif %}
+</div>
+<p class="muted small">Deleted issues still take up disk space until they are removed for good{% if keep_days %}, which happens {{ keep_days }} days after deleting{% endif %}. Restoring puts a file back where it was, with its metadata.</p>
+{% if busy %}<p>Working on {{ busy }} file{{ 's' if busy != 1 }}…</p>{% endif %}
+{% for g in groups %}
+<details class="edit" {% if groups|length == 1 or g.rows|selectattr('error')|list %}open{% endif %}>
+  <summary>{{ g.name }} <span class="muted">{{ g.rows|length }} · {{ g.size|size }}</span></summary>
+  {% if g.rows|length > 1 %}<p>All {{ g.rows|length }}: {{ buttons(g.rows, 'these %d files of %s'|format(g.rows|length, g.name)) }}</p>{% endif %}
+  <table class="gaps">
+    <tr><th>File</th><th>Size</th><th>Deleted</th><th></th></tr>
+    {% for r in g.rows %}<tr>
+      <td><a href="/item/{{ r.item_id }}">{{ r.title }}</a> <span class="muted small">{{ r.relpath }}</span>
+        {% if r.error %}<br><span class="st-error">{{ 'Not deleted' if r.status == 'failed' else 'Failed' }}: {{ r.error }}</span>{% endif %}</td>
+      <td class="muted">{{ r.size|size }}</td>
+      <td class="muted">{{ r.trashed_local or '' }}</td>
+      <td>{% if r.status in ('trashed', 'failed') %}{{ buttons([r], r.title) }}{% else %}<span class="muted">{{ {'queued': 'deleting…', 'restoring': 'restoring…', 'purging': 'removing…'}[r.status] }}</span>{% endif %}</td>
+    </tr>{% endfor %}
+  </table>
+</details>
+{% else %}<p class="muted">The trash is empty. Delete an issue from its own page, several with Select in a cover grid, or a whole magazine from its page.</p>{% endfor %}
+</form>
+{% endblock %}
+{% block scripts %}{% if busy %}<script>setTimeout(() => location.reload(), 3000);</script>{% endif %}{% endblock %}

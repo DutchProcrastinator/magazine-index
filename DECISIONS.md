@@ -77,3 +77,4 @@
 - 2026-12-25: EPUBs are shown a chapter at a time with scrolling instead of being turned into page images: text can then be resized. Scripts in books are blocked.
 - 2026-12-25: A cover number that equals the issue's month no longer counts as a conflict: it is nearly always the month from the barcode.
 - 2026-12-25: OCR text from archive.org is only used when the file there is identical (size and MD5): with another scan of the same issue the pages don't line up. Other issues keep using Tesseract. The importer runs by hand, not on a timer.
+- 2026-12-25: Issues and whole magazines can be deleted in the app (user's request). They go to a trash folder in the library first and are removed after 30 days, because the app has no login and one click can cover a whole magazine. A separate service does it, so the web app itself still can't write to the library. Whole-series delete is for magazines only: in the books libraries a series is a folder of unrelated books.

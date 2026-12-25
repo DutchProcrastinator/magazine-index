@@ -9,12 +9,12 @@ import time
 from pathlib import Path
 
 import anyio
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db, download, duplicates, epub, jobs, meta, ocr, pages, reading, scan, sources, wiki
+from . import db, download, duplicates, epub, jobs, meta, ocr, pages, reading, scan, sources, trash, wiki
 from .parse import natural_key
 from .sources import archive_org, browse, find as source_search
 
@@ -119,6 +119,7 @@ def page_ready(item):
 def render(request, name, **ctx):
     ctx.setdefault("libraries", libraries())
     ctx.setdefault("reading", reading.states(con()))
+    ctx.setdefault("trashed", trash.count(con()))
     return templates.TemplateResponse(request, name, ctx)
 
 
@@ -287,6 +288,7 @@ def _series_view(request, series_id, sort="date", desc=0, q="", kind="", year=""
             years.setdefault(it["year"], []).append(it)
     view = {"sort": sort, "desc": desc, "q": q, "kind": kind, "year": year, "filtered": filtered}
     return render(request, "series.html", series=s, years=years, items=items, count=len(all_items),
+                  total_size=sum(it["size"] for it in all_items),
                   shown=len(items), gaps=meta.series_gaps(all_items),
                   available=len(sources.compare(con(), series_id)["missing"]), derived=derived, form=form, view=view, SORTS=SORTS,
                   all_years=sorted({it["year"] for it in all_items if it["year"]}),
@@ -369,6 +371,81 @@ def search(request: Request, q: str = ""):
     return render(request, "search.html", q=q, rows=rows, hits=hits, series_hits=series_hits)
 
 
+# ---------- deleting ----------
+
+def same_site(request: Request):
+    """Refuse a form that another website sends through the user's browser (there is no login to protect this)."""
+    origin = request.headers.get("origin")
+    if origin and urllib.parse.urlsplit(origin).hostname != request.url.hostname:
+        raise HTTPException(403, "this form was sent by another site")
+
+
+async def _settle(seconds=4) -> bool:
+    """Give the trash worker a moment, so the next page shows the result. False when it needs longer."""
+    until = time.monotonic() + seconds
+    while trash.pending(con()):
+        if time.monotonic() > until:
+            return False
+        await anyio.sleep(0.1)
+    return True
+
+
+async def _delete(request, item_ids, to: str | None = None):
+    """Move items to the trash, then go to `to` (default: the page this came from)."""
+    marks = ",".join("?" * len(item_ids))
+    series = con().execute(f"SELECT DISTINCT series_id, library_id FROM item WHERE id IN ({marks})", item_ids).fetchall()
+    trash.enqueue(con(), item_ids)
+    if not await _settle() or con().execute(
+            f"SELECT 1 FROM deletion WHERE status='failed' AND item_id IN ({marks})", item_ids).fetchone():
+        return RedirectResponse("/trash", status_code=303)
+    if len(series) == 1 and not con().execute("SELECT 1 FROM item WHERE series_id=? AND missing=0",
+                                              (series[0]["series_id"],)).fetchone():
+        to = to if to == "/jobs" else f"/?lib={series[0]['library_id']}"   # nothing left to show there
+    return RedirectResponse(to, status_code=303) if to else back(request)
+
+
+@app.post("/item/{item_id}/delete", dependencies=[Depends(same_site)])
+async def item_delete(request: Request, item_id: int):
+    item = item_or_404(item_id)
+    folder = _neighbours(item)[0]
+    if request.query_params.get("back") == "jobs":
+        return await _delete(request, [item_id], "/jobs")
+    return await _delete(request, [item_id], f"/series/{item['series_id']}"
+                         + (f"?dir={urllib.parse.quote(folder)}" if folder else ""))
+
+
+@app.post("/series/delete", dependencies=[Depends(same_site)])
+async def series_delete(request: Request):
+    """Whole magazines. Not for books: there a "series" is a folder with hundreds of different books."""
+    ids = [int(i) for i in (await request.form()).getlist("id")]
+    items, lib = [], None
+    for sid in ids:
+        s = con().execute("SELECT library.id, library.kind FROM series JOIN library ON library.id=series.library_id"
+                          " WHERE series.id=?", (sid,)).fetchone()
+        if not s or s["kind"] == "books":
+            raise HTTPException(400, "not a magazine")
+        lib = s["id"]
+        items += [r["id"] for r in con().execute("SELECT id FROM item WHERE series_id=? AND missing=0", (sid,))]
+    return await _delete(request, items, f"/?lib={lib}" if lib else "/")
+
+
+@app.get("/trash")
+def trash_page(request: Request):
+    return render(request, "trash.html", groups=trash.listing(con()), keep_days=trash.KEEP_DAYS,
+                  busy=trash.pending(con()))
+
+
+@app.post("/trash", dependencies=[Depends(same_site)])
+async def trash_action(request: Request):
+    """One button: restore, purge or dismiss = the ids it stands for, comma-separated."""
+    form = await request.form()
+    for action in ("restore", "purge", "dismiss"):
+        if form.get(action):
+            trash.request(con(), [int(i) for i in form[action].split(",")], action)
+    await _settle()
+    return RedirectResponse("/trash", status_code=303)
+
+
 # ---------- metadata ----------
 
 def back(request, default="/"):
@@ -413,6 +490,9 @@ async def items_bulk(request: Request):
         if form["job"] != "ocr":
             jobs.enqueue(con(), ids, "summary")
         return RedirectResponse("/jobs", status_code=303)
+    if form.get("delete"):
+        same_site(request)
+        return await _delete(request, ids)
     if form.get("mark") in ("read", "unread", "later"):
         reading.mark(con(), ids, form["mark"])
         con().commit()

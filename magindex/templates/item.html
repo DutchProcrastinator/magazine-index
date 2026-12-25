@@ -54,6 +54,8 @@
       {% if rd and (rd.done or started) %}<button name="what" value="unread" title="Also forgets the page you were on">Mark unread</button>{% endif %}
       {% if rd and rd.later %}<button name="what" value="notlater">Remove from Read later</button>{% else %}<button name="what" value="later">Read later</button>{% endif %}
     </form>
+    {% if item.missing %}<p class="warn">This file isn’t in the library (any more).{% if trashed %} See the <a href="/trash"><u>trash</u></a>.{% endif %}</p>
+    {% else %}<form method="post" action="/item/{{ item.id }}/delete" class="inline"><button class="danger" onclick="return confirm({{ ('Delete “' ~ item.title ~ '”? It goes to the trash and can be restored from there.')|tojson|forceescape }})">Delete</button></form>{% endif %}
 
     {% if summary %}
     <section class="summary">

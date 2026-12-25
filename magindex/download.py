@@ -189,7 +189,7 @@ def listing(con, limit=200) -> list[dict]:
         SELECT d.*, COALESCE(s.name, d.name) AS series, i.id AS item_id, datetime(d.created_at, 'localtime') AS created_local,
                datetime(d.finished_at, 'localtime') AS finished_local
         FROM download d LEFT JOIN series s ON s.id=d.series_id
-        LEFT JOIN item i ON i.relpath=d.relpath AND i.library_id=s.library_id
+        LEFT JOIN item i ON i.relpath=d.relpath AND i.library_id=s.library_id AND i.missing=0
         ORDER BY d.status='running' DESC, d.status='queued' DESC,
                  CASE WHEN d.status='queued' THEN d.id END, d.finished_at DESC, d.id DESC LIMIT ?""", (limit,))
     return [dict(r, label=label(r, r["series"])) for r in rows]

@@ -39,6 +39,9 @@ magazines and books (CBZ, CBR, CB7, PDF and EPUB), organised by series and year.
 - Downloads: issues chosen on those pages, or on `/find` and `/browse`, go into a queue (`/jobs`); a magazine you
   don't have yet gets its own folder; `magazine-download.service` fetches them one at a time,
   checks them and files them in the series' folder. It never overwrites a file and pauses during the nightly backup.
+- Deleting: an issue from its own page or `/jobs`, several with Select, whole magazines from the overview or their page.
+  Files move to `.trash` in the library root and can be restored on `/trash`; after 30 days (`MAGINDEX_TRASH_DAYS`,
+  0 = never) they are removed for good. The work is done by `magazine-trash.service`; the web app can't write to the library.
 - Browse everything other sites list (`/browse`): by genre, then magazine, then issue, marking what the library has.
   Each site can be switched on or off in the settings.
 - Search other sites for any magazine (`/find`): by title, year and language, grouped per magazine, showing which

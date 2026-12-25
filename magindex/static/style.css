@@ -9,9 +9,13 @@ header.top { position:sticky; top:0; z-index:5; display:flex; gap:1rem; align-it
 header nav { display:flex; gap:.25rem; }
 header nav a { padding:.25rem .6rem; border-radius:4px; color:var(--muted); }
 header nav a.on, header nav a:hover { background:#2e323a; color:var(--fg); }
-.search { margin-left:auto; }
+.search { margin-left:auto; flex:0 1 14rem; min-width:5rem; }
+.search input { width:100%; }
+header.top > a { white-space:nowrap; }
 input, select, button { background:#2a2d33; color:var(--fg); border:1px solid #3a3e46; border-radius:4px; padding:.35rem .5rem; font:inherit; }
 button { cursor:pointer; }
+button.danger { color:#ff9a80; border-color:#7a4034; }
+button.danger:hover { background:#4a2a24; }
 main { padding:1rem 1.25rem 3rem; }
 .bar { display:flex; gap:1rem; align-items:baseline; flex-wrap:wrap; margin-bottom:1rem; }
 .bar h1 { margin:0; font-size:1.5rem; }
@@ -86,7 +90,9 @@ form.inline { display:block; margin:.3rem 0; }
 form.inline button { padding:.1rem .5rem; font-size:.85rem; }
 .seriesinfo { max-width:1000px; }
 .seriesinfo .desc { white-space:pre-line; }
-.bar .tools { margin-left:auto; }
+.bar .tools { margin-left:auto; display:flex; gap:.5rem; align-items:center; }
+.bar .tools form.inline { margin:0; }
+.bar .tools form.inline button { padding:.35rem .5rem; font-size:1rem; }
 .bulk { position:sticky; top:3rem; z-index:6; display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; background:var(--panel); padding:.5rem .8rem; border-radius:4px; margin:.5rem 0; box-shadow:0 2px 8px #0008; }
 .bulk[hidden] { display:none; }
 body.selecting .card img { outline:3px solid transparent; }

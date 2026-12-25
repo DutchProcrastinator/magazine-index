@@ -24,7 +24,8 @@ Queue several issues with Select on a series page. Downloads are fetched one at 
     <td class="muted">{{ d.created_local[5:16] }}</td>
     <td class="muted">{{ (d.finished_local or '')[5:16] }}</td>
     <td>{% if d.status in ('queued', 'running') %}<form method="post" action="/downloads/{{ d.id }}/cancel" class="inline"><button>Cancel</button></form>
-      {%- elif d.status in ('error', 'cancelled') and (d.series_id or d.name) %}<form method="post" action="/downloads/{{ d.id }}/retry" class="inline"><button>Retry</button></form>{% endif %}</td>
+      {%- elif d.status in ('error', 'cancelled') and (d.series_id or d.name) %}<form method="post" action="/downloads/{{ d.id }}/retry" class="inline"><button>Retry</button></form>
+      {%- elif d.item_id %}<form method="post" action="/item/{{ d.item_id }}/delete?back=jobs" class="inline"><button class="danger" onclick="return confirm({{ ('Delete “' ~ d.label ~ '”? It goes to the trash and can be restored from there.')|tojson|forceescape }})">Delete</button></form>{% endif %}</td>
   </tr>
   {% endfor %}
 </table>

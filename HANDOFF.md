@@ -1,6 +1,7 @@
 # Handoff
 
 ## Completed (2026-12-25)
+- Deleting in the app (issue, selection, whole magazine) with `/trash`; tested live with a throwaway magazine. Not possible yet in most Guides/RPG folders (permissions, see `TASKS.md`).
 - Reading progress on the server with `/reading` (continue, up next, read later, finished) and marking in bulk.
 - `/duplicates`: shows which pages one scan has and the other lacks. All 37 scans were read; 16 issues wait for a choice.
 - EPUB reader; the 87 game books are indexed.
@@ -14,7 +15,7 @@
 ## Current State
 - **EDGE, still to do:** 68 issues have OCR but no summary; 60 more (#125, July 2003, and later) need both. Nothing is queued or running. Item IDs: `/tmp/claude-run-ids` on LXC 305 (lost at a reboot).
 - Grok (Cursor `agent` CLI on 192.168.0.42, 2-week trial from 2026-12-25): `grok-4.7-medium` takes 70-100 s and about 75k input + 12k output tokens per issue. Low effort was no faster or cheaper. It lists more entries than Claude (80-90 against 45-60); titles and scores match the OCR text about as well. How many issues the trial's limit allows is unknown: the CLI doesn't show it.
-- `main`: 271 tests passed at the last code change; everything deployed, committed and pushed.
+- `main`: 288 tests passed at the last code change; everything deployed, committed and pushed.
 - DB from before the review work: `/var/lib/magazine-index/magindex.before-review.sqlite` on LXC 305. Delete it, and the older `magindex.before-idfix.sqlite`, once everything looks right.
 - PU #58 and #59 are corrected in the metadata; the files are still named `058.PDF` (is #59) and `059.PDF` (is #58).
 - The new listings were read on the PC, so the catalog timer only re-reads each once it is older than its `Site.days`. 4,878 fanac.org issues have no language label.

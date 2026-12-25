@@ -14,4 +14,5 @@
   <button name="mark" value="unread" title="Also forgets the page you were on">Mark unread</button>
   <button name="mark" value="later">Read later</button>
   <button name="revert" value="1" onclick="return confirm('Remove all manual edits from the selected issues?')">Revert edits</button>
+  <button name="delete" value="1" class="danger" onclick="const n = +document.getElementById('selcount').textContent; return n > 0 && confirm(`Delete the ${n} selected? You can restore from the trash.`)">Delete</button>
 </form>

@@ -21,6 +21,7 @@
   <a href="/find" title="Search other sites for any magazine">Find</a>
   <a id="jobs-link" href="/jobs" title="Downloads, OCR and summary queue">Jobs <span class="jobs-short"></span></a>
   <a href="/review" title="Cover suggestions that disagree with filenames">Review</a>
+  {% if trashed %}<a href="/trash" title="Deleted issues">Trash ({{ trashed }})</a>{% endif %}
   <a href="/settings" title="Settings">⚙</a>
 </header>
 {% endblock %}

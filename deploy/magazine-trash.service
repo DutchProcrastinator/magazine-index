@@ -1,0 +1,26 @@
+[Unit]
+Description=magazine-index: move deleted issues to the trash, restore them or remove them for good
+After=magazine-index.service
+
+[Service]
+Type=simple
+User=magindex
+Group=magindex
+WorkingDirectory=/opt/magazine-index
+Environment=MAGINDEX_DATA=/var/lib/magazine-index
+Environment=PYTHONUNBUFFERED=1
+# Days in the trash before a file is removed for good; 0: never by itself.
+Environment=MAGINDEX_TRASH_DAYS=30
+ExecStart=/opt/magazine-index/.venv/bin/python -m magindex.trash
+Restart=on-failure
+RestartSec=30
+UMask=0000
+ProtectSystem=strict
+# Change these when a library root changes; "-": a missing folder doesn't stop the service.
+ReadWritePaths=/var/lib/magazine-index "-/srv/storage/6tb/! Magazines" "-/srv/storage/6tb/! Guides" "-/srv/storage/6tb/! RPG"
+ProtectHome=true
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

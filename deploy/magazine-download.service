@@ -21,7 +21,7 @@ IOSchedulingClass=idle
 # New files and folders must stay writable for the SMB share.
 UMask=0000
 ProtectSystem=strict
-# The only service that may write to the library.
+# Only this service and magazine-trash may write to the library.
 ReadWritePaths=/var/lib/magazine-index /var/cache/magazine-index "/srv/storage/6tb/! Magazines"
 ProtectHome=true
 NoNewPrivileges=true

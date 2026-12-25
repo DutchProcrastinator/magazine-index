@@ -86,6 +86,10 @@
 - [x] 39 more sites as sources (2026-12-23), see DECISIONS.md
 - [ ] Possible further sources: BNA Topics (bnaps.org, stamps, a page per issue), The MagPi (free, behind a page), wtfda.org (VUD, 30 s between requests), Westerheem (awn-archeologie.nl, Dutch, per article), Amiga Magazine Rack (page images only). Not possible: see DECISIONS.md
 
+## Deleting
+- [x] Delete issues and whole magazines in the app, with a trash (`/trash`, 2026-12-25)
+- [ ] Folders the LXC can't write to (24 of 26 in Guides, 10 of 15 in RPG, 9 of 480 in Magazines): deleting there says "no permission". Needs a chmod on the Proxmox host (ask first)
+
 ## Later
 - [ ] Downloader: compare the library against sites like retromags.com, archive.org and the Video Game History Foundation archive (https://archive.gamehistory.org/folder/9a193e8c-67e0-45ff-98d2-a33e85721cc4), Gaming Alexandria magazine sets (https://www.gamingalexandria.com/wp/magazine-sets/) to find missing issues, download them and sort them into the library
   - More candidates (unverified): archive.org "Game and Gamer Magazines" + computer magazine collections, Amiga Magazine Rack (https://amr.abime.net), 8+bit Magazine Rack directory (https://sites.google.com/view/retromagz/northern), oldgamemags.com, Pix's Origin Adventures PC Zone/PC Review scans (https://www.pixsoriginadventures.co.uk/pc-review-scans), Spectrum Computing / RetroPDF, Atarimania

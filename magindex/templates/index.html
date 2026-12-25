@@ -20,6 +20,8 @@
   <datalist id="genrelist">{% for gs in GENRES.values() %}{% for g in gs %}<option value="{{ g }}">{% endfor %}{% endfor %}</datalist>
   <button name="action" value="add" class="btn">Add genre</button>
   <button name="action" value="remove">Remove genre</button>
+  <span class="sep">|</span>
+  <button formaction="/series/delete" formnovalidate class="danger" id="delseries">Delete magazines</button>
 </form>
 {% if not groups %}
 <p class="muted">Nothing scanned yet for this library. Root: <code>{{ lib.root }}</code>. <a href="/settings">Scan in settings</a>.</p>
@@ -63,6 +65,11 @@ function apply() {
   chips.forEach(b => b.classList.toggle('on', b.dataset.g ? on.has(b.dataset.g) : noGenre));
   history.replaceState(null, '', on.size ? '#g=' + encodeURIComponent([...on].join('|')) : location.pathname + location.search);
 }
+document.getElementById('delseries').onclick = e => {
+  const cards = [...document.querySelectorAll('.card.sel')], n = cards.reduce((s, c) => s + +c.dataset.n, 0);
+  const names = cards.slice(0, 10).map(c => c.querySelector('.t').textContent).join(', ') + (cards.length > 10 ? ` and ${cards.length - 10} more` : '');
+  if (!cards.length || !confirm(`Delete ${names}: all ${n} issue${n === 1 ? '' : 's'}? They go to the trash and can be restored from there.`)) e.preventDefault();
+};
 chips.forEach(b => b.onclick = () => {
   if (!b.dataset.g) noGenre = !noGenre;
   else on.has(b.dataset.g) ? on.delete(b.dataset.g) : on.add(b.dataset.g);

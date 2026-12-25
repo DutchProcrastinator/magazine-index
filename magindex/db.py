@@ -151,7 +151,7 @@ CREATE TABLE IF NOT EXISTS download (
     year INTEGER,
     month INTEGER,
     region TEXT,
-    status TEXT NOT NULL DEFAULT 'queued',  -- queued | running | done | error | cancelled
+    status TEXT NOT NULL DEFAULT 'queued',  -- queued | running | done | error | cancelled | deleted
     bytes_done INTEGER NOT NULL DEFAULT 0,
     size INTEGER,                   -- of the file itself, known once it starts
     error TEXT,
@@ -183,6 +183,18 @@ CREATE TABLE IF NOT EXISTS dupe_choice (
     item_id INTEGER PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,
     keep INTEGER NOT NULL,
     chosen_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Deleted issues (magindex/trash.py). A row lasts until the file is restored or removed for good.
+CREATE TABLE IF NOT EXISTS deletion (
+    id INTEGER PRIMARY KEY,         -- also the file's folder inside .trash
+    item_id INTEGER NOT NULL REFERENCES item(id),
+    library_id INTEGER NOT NULL REFERENCES library(id),
+    relpath TEXT NOT NULL,          -- where it was
+    size INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued',  -- queued | trashed | restoring | purging | failed (still in place)
+    error TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    trashed_at TEXT
 );
 CREATE TABLE IF NOT EXISTS scan_log (
     id INTEGER PRIMARY KEY,

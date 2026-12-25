@@ -10,6 +10,7 @@ Organise and search a personal magazine library (CBZ/CBR/PDF). Mostly PC/video g
 - Keep only English and Dutch magazines, on any subject. Never delete or reject a magazine because it isn't about games.
 
 ## Rules
+- Cold start: at the start of a session, read `HANDOFF.md`, `TASKS.md` and `DECISIONS.md` before exploring the codebase.
 - Never overwrite: use `mv -n`/skip existing. Log every move to `! Magazines/sort-moves.tsv` (old<TAB>new).
 - rclone mount renames can fail transiently (EIO): retry a few times.
 - Log permanent deletes to `! Magazines/sort-deletes.tsv`. Buyer's guides, supplements, catalogs and promo items may be deleted without asking. Sorting scripts: `scripts/`.
@@ -25,7 +26,7 @@ Organise and search a personal magazine library (CBZ/CBR/PDF). Mostly PC/video g
 ## Stack & commands
 - Python 3.14 + FastAPI/Jinja + plain JS, SQLite (WAL). Package `magindex/` (parse, scan, pages, epub, reading, duplicates, app).
 - Service on LXC 305: `magazine-index` (systemd, user `magindex`, port 8080); code `/opt/magazine-index`, DB `/var/lib/magazine-index`, cache `/var/cache/magazine-index`.
-- Deploy: `deploy/deploy.sh`. Tests: `python3 -m pytest -q tests`. Browser-test at `http://192.168.0.44:8080` (not the public domain).
+- Deploy: `deploy/deploy.sh`. Tests: `python3 -m pytest -q tests`, from a venv with `requirements.txt` + `pytest httpx` (route tests are skipped without them). Browser-test at `http://192.168.0.44:8080` (not the public domain).
 - Templates link JS/CSS via `{{ asset('file') }}` and covers via `{{ cover_url(id) }}` (mtime-versioned URLs), never bare `/static/...` or `/cover/...` paths.
 - `magazine-scan.timer` (hourly) runs the incremental scan, then `--thumbs` for new items; log: `journalctl -u magazine-scan`. `unrar` is installed on the LXC for solid RARs (the app's libarchive can't read them; repack those as CBZ).
 - Scanner on LXC (as `magindex`, with `MAGINDEX_DATA`/`MAGINDEX_CACHE` set): `.venv/bin/python -m magindex.scan [--reparse|--thumbs]`. `--thumbs` resumes (skips existing thumbs) and logs per item with ETA; run it with `PYTHONUNBUFFERED=1`, log to `/tmp/thumbs.log`.
@@ -39,7 +40,7 @@ Organise and search a personal magazine library (CBZ/CBR/PDF). Mostly PC/video g
 - `grok` summaries: `SUMMARY_ORDER=grok` (Cursor `agent` CLI, `GROK_MODEL`, default `grok-4.7-medium`), also on stdin. The prompt must tell it to use no tools, or it searches the empty workspace first (10x the tokens).
 - Live job status: `jobs.overview()` → `/api/jobs/status` → `static/jobstatus.js`.
 - Books libraries (`library.kind='books'`) use the folder view (`_folder_view`, `folder.html`); magazines use series → years.
-- Reading state: `magindex/reading.py`, table `reading` (page, share, done, later); readers report through `static/progress.js` → `POST /api/progress`, which keeps a copy in localStorage until the server has it. Page `/reading`.
+- Reading state: `magindex/reading.py`, table `reading` (page, share, done, later); readers report through `static/progress.js` → `POST /api/progress`, which keeps a copy in localStorage until the server has it. Page `/reading`. Resetting progress = `reading.mark(…, "unread")`, which keeps `later`.
 - EPUB: `magindex/epub.py`, format `epub`: chapters take the place of pages (`item.pages` = chapter files), no page images, so `/page` and PSE don't apply. Files at `/epub/{id}/{path}` with a CSP that blocks scripts; reader `epub.html` + `static/epub.js`. "OCR" of an EPUB just stores its text.
 - Duplicate scans: `magindex/duplicates.py`, `/duplicates`: lines up the pages of scans by dHash (`page_hash`), notes the choice (`dupe_choice`). Deleting is done by hand with `scripts/apply_duplicates.py` (dry run by default). `python -m magindex.duplicates` reads new duplicates.
 - OPDS 1.2 + PSE: `magindex/opds.py` at `/opds`; originals at `/file/{id}`.
@@ -54,9 +55,5 @@ Organise and search a personal magazine library (CBZ/CBR/PDF). Mostly PC/video g
 - Browser filters: adult toggle (`setting` key `adult`; genre `Adult` from archive.org's collections plus `browse.ADULT_KEYS`), `all=1&sort=name` + `letter` for the A–Z list (`browse.fold`). Settings live in table `setting` (JSON): `db.get_setting`/`set_setting`.
 - Languages: `magindex/languages.py`. English and Dutch are always on, others through the settings (`languages.enabled(con)`; use it, never a fixed pair). A new one means a full archive.org crawl at the next nightly run and a folder `! <Language>` with the first download. The small sites' crawlers only keep English and Dutch. OCR in an added language needs `apt install tesseract-ocr-<code>` on LXC 305 (falls back to `eng`).
 - Wrong-language check: `magindex/language_check.py` (table `item_language`), run by `magazine-scan.service` after the scan. Judges by common words in the OCR text, or in 5 sampled pages for issues added since the first run (`language_since`); goes through `trash.enqueue(..., reason)`, once per issue. `--dry-run`, `--all` (samples the whole library, hours of disk time) and item IDs by hand. Magazine libraries only.
-- Route tests need fastapi and httpx (skipped without): run pytest from a venv with `requirements.txt` + `pytest httpx`.
 - Index of archive.org's `magazine_rack` (English, Dutch, unlabelled): `magindex/sources/index.py` → `sources.sqlite` in the data dir (rebuildable). Nightly `magazine-source-index.timer` (seconds); full crawl (~20 min) every 30 days or with `python -m magindex.sources.index --full`. The scrape API caches by `count` and ignores the query: never use a round `count`, and check totals.
 - Series genres: `series.genres` (comma-separated, so no commas inside a genre), suggested vocabulary in `db.GENRES`.
-
-## Cold start
-- At the start of a session, read `HANDOFF.md`, `TASKS.md` and `DECISIONS.md` before exploring the codebase.

@@ -1,6 +1,7 @@
 # Handoff
 
 ## Completed (2026-12-25)
+- `/jobs` shows how many magazine issues still need OCR and a summary (`jobs.remaining()`; books not counted), worked out when the page loads.
 - `/browse`: adult toggle and A–Z list. Settings: more languages, and auto-delete of issues in other languages (on). Live check of the 570 issues with text: none found. Not tried yet: adding a language for real (full crawl the night after).
 - Deleting in the app (issue, selection, whole magazine) with `/trash`; tested live with a throwaway magazine. Works in all library folders since the permissions were fixed.
 - Reading progress on the server with `/reading` (continue, up next, read later, finished) and marking in bulk.

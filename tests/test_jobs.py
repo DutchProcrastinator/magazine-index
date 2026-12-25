@@ -76,3 +76,15 @@ def test_overview(tmp_path, monkeypatch):
     ocr_view = jobs.overview(con)["ocr"]
     assert [r["name"] for r in ocr_view["running"]] == ["EDGE"]
     assert (ocr_view["queued"], ocr_view["done_today"], ocr_view["eta_minutes"]) == (1, 0, None)
+
+
+def test_remaining(tmp_path, monkeypatch):
+    con = setup(tmp_path, monkeypatch, 6)
+    con.execute("UPDATE item SET missing=1 WHERE id=6")
+    con.executemany("INSERT INTO item_ocr (item_id, status, chars) VALUES (?,?,?)",
+                    [(1, "done", 50), (2, "done", 50), (3, "done", 0), (4, "error", None), (6, "done", 50)])
+    con.execute("INSERT INTO item_summary (item_id, data) VALUES (1, '{}')")
+    con.commit()
+    # 3 has no text to summarise, 4 failed and 5 was never read; 6 is gone from the disk
+    assert jobs.remaining(con) == {"total": 5, "ocr_done": 3, "ocr_left": 2, "summary_done": 1,
+                                   "summary_left": 3, "summary_ready": 1}

@@ -920,7 +920,7 @@ def jobs_status():
 @app.get("/jobs")
 def jobs_page(request: Request):
     jobs.fail_orphan_summaries(con())
-    return render(request, "jobs.html", jobs=jobs.listing(con(), 200), downloads=download.listing(con()))
+    return render(request, "jobs.html", jobs=jobs.listing(con(), 200), left=jobs.remaining(con()), downloads=download.listing(con()))
 
 
 @app.post("/jobs/{job_id}/cancel")

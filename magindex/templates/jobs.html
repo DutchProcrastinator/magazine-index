@@ -8,6 +8,17 @@
 </div>
 <p class="muted small">OCR runs in the app, one issue at a time. Summaries are written by the worker on the small scripts host once an issue's OCR is done.
 Queue several issues with Select on a series page. Downloads are fetched one at a time; start them from <a href="/gaps">Gaps</a>, <a href="/find">Find</a> or <a href="/browse">Browse</a>.</p>
+{% if left.total %}
+<div class="live">
+  <strong>Left to do</strong> <span class="muted">all magazine issues, queued or not (guides and RPG books not counted)</span>
+  <div class="live-row"><span class="live-kind">OCR</span>
+    <progress max="{{ left.total }}" value="{{ left.ocr_done }}"></progress>
+    <span><strong>{{ '{:,}'.format(left.ocr_left) }} left</strong> <span class="muted small">{{ '{:,}'.format(left.ocr_done) }} of {{ '{:,}'.format(left.total) }} done</span></span></div>
+  <div class="live-row"><span class="live-kind">Summaries</span>
+    <progress max="{{ left.summary_done + left.summary_left }}" value="{{ left.summary_done }}"></progress>
+    <span><strong>{{ '{:,}'.format(left.summary_left) }} left</strong> <span class="muted small">{{ '{:,}'.format(left.summary_done) }} of {{ '{:,}'.format(left.summary_done + left.summary_left) }} done · {{ '{:,}'.format(left.summary_ready) }} have text and can be summarised now</span></span></div>
+</div>
+{% endif %}
 <div id="jobs-live"></div>
 {% if downloads %}
 <h2>Downloads</h2>

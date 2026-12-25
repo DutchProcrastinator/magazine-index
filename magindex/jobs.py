@@ -191,6 +191,21 @@ def overview(con) -> dict:
     return out
 
 
+def remaining(con) -> dict:
+    """How far the magazine libraries are, queued or not: issues with text and with a summary.
+    `ready` = has text but no summary yet; `blank` = OCR found no text, so there is nothing to summarise."""
+    total, text, summary, ready, blank = con.execute("""
+        SELECT COUNT(*), COUNT(o.item_id), COUNT(z.item_id),
+               COUNT(CASE WHEN z.item_id IS NULL AND COALESCE(o.chars, 1) > 0 THEN o.item_id END),
+               COUNT(CASE WHEN z.item_id IS NULL AND o.chars = 0 THEN 1 END)
+        FROM item i JOIN library l ON l.id=i.library_id AND l.kind='magazines'
+        LEFT JOIN item_ocr o ON o.item_id=i.id AND o.status='done'
+        LEFT JOIN item_summary z ON z.item_id=i.id
+        WHERE i.missing=0""").fetchone()
+    return {"total": total, "ocr_done": text, "ocr_left": total - text, "summary_done": summary,
+            "summary_left": total - summary - blank, "summary_ready": ready}
+
+
 def listing(con, limit=100):
     return con.execute("""
         SELECT j.*, datetime(j.created_at, 'localtime') AS created_local,

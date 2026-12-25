@@ -13,7 +13,7 @@
 - Importer for archive.org's OCR text (`magindex/sources/ocr_text.py`), deployed. The full run was started 2026-12-25 10:27 as transient unit `magazine-ocr-import` on LXC 305 (3,754 archive.org items to look up). Log: `journalctl -u magazine-ocr-import`; stop: `systemctl stop magazine-ocr-import`. It pauses 03:00–06:00. A stopped run, or one ended by a reboot, goes on where it was when started again.
 
 ## Current State
-- **EDGE, still to do:** 58 issues have OCR but no summary; 60 more (#125, July 2003, and later) need both. Nothing is queued or running. Item IDs: `/tmp/claude-run-ids` on LXC 305 (lost at a reboot).
+- **EDGE, still to do:** 58 issues have OCR but no summary; 60 more (#125, July 2003, and later) need both. The Grok run below is working through the 58. Item IDs: `/tmp/claude-run-ids` on LXC 305 (lost at a reboot).
 - Grok (Cursor `agent` CLI on 192.168.0.42, 2-week trial from 2026-12-25): `grok-4.7-medium` takes 60-100 s and about 76k input + 11k output tokens per issue. Low effort was no faster or cheaper. It lists more entries than Claude (80-90 against 45-60); titles and scores match the OCR text about as well. The CLI doesn't show the limit; the user reads it: 1% of the week after the first 4 issues, still 1% while the 13th was done (may lag).
 - `main`: 288 tests passed at the last code change; everything deployed, committed and pushed.
 - DB from before the review work: `/var/lib/magazine-index/magindex.before-review.sqlite` on LXC 305. Delete it, and the older `magindex.before-idfix.sqlite`, once everything looks right.
@@ -24,7 +24,9 @@
 - World Radio History: 454 of 85,260 issues have no year. After changing `wrh_name`, run `scripts/wrh_rename.py --apply` on LXC 305 instead of crawling again.
 - `magazine-summary` on 192.168.0.42 is stopped and disabled: don't re-enable it or start bulk summary runs without asking. codex is out until 2027-01-13, so `magazine-vision` backs off until then. The 93 `error` jobs are old attempts; those issues have a summary.
 
+- **Grok run, started 2026-12-25 about 10:50** (user: keep going until about 50% of Grok's weekly limit): at most 300 issues, EDGE first, then whatever has text and no summary (the archive.org import keeps adding). Two transient units: `magazine-grok-run` on 192.168.0.42 (`SUMMARY_MAX=300`, stops after 3 unanswered tries) and `magazine-summary-feed` on LXC 305 (`scripts/feed_summaries.py`, copy in `/opt/magazine-feed/`). Stop: `systemctl stop` on both. A reboot ends them; the cap then has to be lowered by what was done. 300 is a guess from 14 issues reading as 1%: adjust it to the user's next reading.
+
 ## Next Step
-1. If the user agrees: summarise the remaining EDGE issues with Grok, the 58 with OCR first (`SUMMARY_ORDER=grok`, `SUMMARY_STOP_AFTER=3`, `SUMMARY_EXIT_EMPTY=1`, as a transient unit). Ask before any bulk run.
+1. Check the Grok run (`journalctl -u magazine-grok-run` on 192.168.0.42) and ask the user for the percentage. Cancel what is left in the queue when it ends. Ask before any other bulk run.
 2. Check the first automatic catalog run on or after 2026-12-26 (`journalctl -u magazine-source-catalog`; code: `magindex/sources/catalog.py`, `sites.py`).
 3. For the user: choose on `/duplicates`, pick between the 2 guide duplicates (sizes in `TASKS.md`), try OPDS in a reader app.

@@ -11,7 +11,10 @@
 
 - One-off EDGE run (night of 2026-12-25): 127 of 187 issues OCRed, 55 summarised (49 Claude, 6 agy), no failures; the takeover by agy worked. The rest was cancelled at the usage limits.
 - Grok for summaries: `worker/summarize.py` sends it the text on stdin (`SUMMARY_ORDER=grok`), deployed. Used for EDGE #54-#67 (items 1664-1677), saved, no failures.
-- Importer for archive.org's OCR text (`magindex/sources/ocr_text.py`), deployed. The full run was started 2026-12-25 10:27 as transient unit `magazine-ocr-import` on LXC 305 (3,754 archive.org items to look up). Log: `journalctl -u magazine-ocr-import`; stop: `systemctl stop magazine-ocr-import`. It pauses 03:00–06:00. A stopped run, or one ended by a reboot, goes on where it was when started again.
+- Importer for archive.org's OCR text (`magindex/sources/ocr_text.py`), deployed. The full run was started 2026-12-25 10:27 as transient unit `magazine-ocr-import` on LXC 305 (3,754 archive.org items to look up). Log: `journalctl -u magazine-ocr-import`; stop: `systemctl stop magazine-ocr-import`. It pauses 03:00–06:00. A stopped run, or one ended by a reboot, goes on where it was when started again. At 11:42: 300 imported, 2 failed.
+  - Status: count the log lines with `: N pages from` (imported) and `: failed: ` (failed); the last line it prints holds the totals. The `[n/3754]` counts archive.org uploads, not issues; ~950 issues is an estimate.
+  - When it has ended: run it once more for the failures. Electronic Games #2 failed on a DNS hiccup. CD-ROM Today #4 (item 1061) failed because Tesseract hung on `raw/1061/00027.jpg` (300 s timeout) and may do so again. "Other text here" and "too little text" are skips, not failures: those issues need Tesseract.
+  - Then tick the task in `TASKS.md`.
 
 ## Current State
 - **EDGE, still to do:** 58 issues have OCR but no summary; 60 more (#125, July 2003, and later) need both. The Grok run below is working through the 58. Item IDs: `/tmp/claude-run-ids` on LXC 305 (lost at a reboot).

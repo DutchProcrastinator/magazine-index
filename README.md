@@ -43,6 +43,9 @@ magazines and books (CBZ, CBR, CB7, PDF and EPUB), organised by series and year.
   Files move to `.trash` in the library root and can be restored on `/trash`; after 30 days (`MAGINDEX_TRASH_DAYS`,
   0 = never) they are removed for good. The work is done by `magazine-trash.service`; the web app can't write to the library.
 - Browse everything other sites list (`/browse`): by genre, then magazine, then issue, marking what the library has.
+  All magazines from A to Z too, with a switch for adult content.
+- Languages: English and Dutch, others can be added in the settings. Issues in any other language are recognised by
+  their text and moved to the trash (can be switched off).
   Each site can be switched on or off in the settings.
 - Search other sites for any magazine (`/find`): by title, year and language, grouped per magazine, showing which
   issues you already have. Sources are in `magindex/sources/`.

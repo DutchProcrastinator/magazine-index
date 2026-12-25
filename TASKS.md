@@ -78,6 +78,7 @@
 - [x] Local index of archive.org's magazine collection behind `/find`, nightly update (2026-12-22)
 - [x] Sources can be switched on/off in the settings (2026-12-22)
 - [x] Browser over the stored listings (`/browse`): genre → magazine → issues (2026-12-22)
+- [x] Adult toggle and A–Z list in `/browse`, languages in the settings, auto-delete of issues in other languages (2026-12-25)
 - [x] Download from `/find`, item sets and `/browse` (2026-12-22): same queue as `/available`; a title not in the library yet gets its own folder and series
 - [x] Neutral prompts in `worker/cover_vision.py` and `worker/summarize.py`, genres for other subjects in `db.GENRES` (2026-12-22; prompts not tried on a model yet, codex is out until 2027-01-13)
 - [x] More sources (2026-12-22): World Radio History, VintageApple, Bitsavers, Pix's Origin Adventures (PC Zone, PC Review), MSX Computer Magazine (Dutch), RetroMags (look only)

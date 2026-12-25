@@ -1,6 +1,7 @@
 # Handoff
 
 ## Completed (2026-12-25)
+- `/browse`: adult toggle and A–Z list. Settings: more languages, and auto-delete of issues in other languages (on). Live check of the 570 issues with text: none found. Not tried yet: adding a language for real (full crawl the night after).
 - Deleting in the app (issue, selection, whole magazine) with `/trash`; tested live with a throwaway magazine. Works in all library folders since the permissions were fixed.
 - Reading progress on the server with `/reading` (continue, up next, read later, finished) and marking in bulk.
 - `/duplicates`: shows which pages one scan has and the other lacks. All 37 scans were read; 16 issues wait for a choice.

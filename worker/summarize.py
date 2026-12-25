@@ -8,7 +8,8 @@ Env: MAGINDEX_URL (http://192.168.0.44:8080), LLM_DIR (/opt/homelab-bot/bin), SU
      SUMMARY_TIMEOUT (900 s), SUMMARY_POLL (60 s),
      SUMMARY_BACKOFF (3600 s wait when no model answers; a job fails after 3 such tries),
      SUMMARY_STOP_AFTER (0 = off; exit after that many unanswered tries in a row, for a one-off run
-     that ends at the usage limit), SUMMARY_EXIT_EMPTY (set: exit once nothing is queued). Stdlib only.
+     that ends at the usage limit), SUMMARY_EXIT_EMPTY (set: exit once nothing is queued),
+     SUMMARY_MAX (0 = off; exit after this many issues, failed ones included, to stay under a usage limit). Stdlib only.
 "agy" and "grok" in SUMMARY_ORDER are run here, not through llm.py: llm.py passes the text as one argument,
 which Linux caps at 128 KiB, so it goes to their stdin instead (AGY_BIN, AGY_MODEL; GROK_BIN = the Cursor
 `agent` CLI, GROK_MODEL).
@@ -32,6 +33,7 @@ TIMEOUT = int(os.environ.get("SUMMARY_TIMEOUT", "900"))
 POLL = int(os.environ.get("SUMMARY_POLL", "60"))
 BACKOFF = int(os.environ.get("SUMMARY_BACKOFF", "3600"))
 STOP_AFTER = int(os.environ.get("SUMMARY_STOP_AFTER", "0"))
+MAX = int(os.environ.get("SUMMARY_MAX", "0"))
 NO_ANSWER = "no answer from any model"
 
 PROMPT = """The input (stdin) is the OCR text of one magazine issue: {title}.
@@ -152,8 +154,11 @@ def summarize(item_id, force=False):
 
 def queue_loop():
     unanswered = {}  # job id -> tries without any model answering
-    in_a_row = 0
+    in_a_row = tried = 0
     while True:
+        if MAX and tried >= MAX:
+            print(f"queue: {tried} issues tried, stopping", flush=True)
+            return
         try:
             job = json.loads(http("/api/jobs/summary/next"))
         except (urllib.error.URLError, OSError, ValueError) as e:
@@ -170,6 +175,7 @@ def queue_loop():
             err = summarize(job["item_id"], bool(job.get("force")))
         except Exception as e:  # noqa: BLE001 - reported on the job
             err = repr(e)
+        tried += 1
         in_a_row = in_a_row + 1 if err == NO_ANSWER else 0
         if err == NO_ANSWER:
             try:

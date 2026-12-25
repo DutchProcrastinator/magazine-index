@@ -41,3 +41,37 @@ def test_grok_failures_count_as_no_answer(worker, tmp_path, monkeypatch):
 
 def test_words_before_the_json_are_ignored(worker):
     assert worker.parse("Let me read it." + json.dumps({"summary": "s"}))["summary"] == "s"
+
+
+def test_queue_stops_at_the_cap(worker, monkeypatch):
+    calls = []
+    monkeypatch.setattr(worker, "MAX", 2)
+    monkeypatch.setattr(worker, "http", lambda path, body=None: calls.append(path) or b'{"job": 1, "item_id": 7}')
+    monkeypatch.setattr(worker, "summarize", lambda i, force=False: "bad answer")
+    worker.queue_loop()
+    assert calls.count("/api/jobs/summary/next") == 2
+
+
+def test_feeder_order_depth_and_cap(tmp_path, monkeypatch):
+    from magindex import db, jobs
+    monkeypatch.setattr(db, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.sqlite")
+    db.init()
+    con = db.connect()
+    con.execute("INSERT INTO series (library_id, name) VALUES (1, 'ACE'), (1, 'EDGE')")
+    for i in range(1, 10):
+        con.execute("INSERT INTO item (library_id, series_id, relpath, title, size, mtime, phash)"
+                    " VALUES (1, ?, ?, 't', 1, 0, 'x')", (1 if i < 6 else 2, f"{i}.pdf"))
+        if i != 9:  # 9 has no text yet
+            con.execute("INSERT INTO item_ocr (item_id, status, chars) VALUES (?, 'done', 10)", (i,))
+    con.commit()
+    path = Path(__file__).parent.parent / "scripts" / "feed_summaries.py"
+    spec = importlib.util.spec_from_file_location("feed_summaries", path)
+    feeder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(feeder)
+    seen = set()
+    assert feeder.feed(con, 6, ["EDGE"], seen) == [6, 7, 8, 1, 2]
+    assert feeder.feed(con, 6, ["EDGE"], seen) == []  # queue is full
+    for i in (6, 7):
+        jobs.finish(con, jobs.pending(con, i)["summary"]["id"], "failed")
+    assert feeder.feed(con, 6, ["EDGE"], seen) == [3]  # up to the cap; failed ones don't come back

@@ -5,7 +5,7 @@
 - Reading progress can be reset: ✕ on the covers of "Continue reading" (front page, `/reading`), "Reset progress" on the issue page. The front page was tested live, not on a touch screen. Files: `_reading_card.html`, `item.html`, `style.css`, `tests/test_reading.py`.
 
 ## Current State
-- `main`: 314 tests pass, all pushed, nothing uncommitted. The three app files were copied to LXC 305 by hand (auto mode blocks `rsync --delete` in `deploy.sh` unless the user asks for it); docs and tests there lag until the next deploy.
+- `main`: 319 tests pass, all pushed, nothing uncommitted. The three app files were copied to LXC 305 by hand (auto mode blocks `rsync --delete` in `deploy.sh` unless the user asks for it); docs and tests there lag until the next deploy.
 - `/jobs` lists the scheduled jobs with next and last run and a log per run (`magindex/schedule.py`), deployed by hand 2026-12-25. Once `magazine-ocr-import` has ended and its log no longer matters, its name can go from `schedule.JOBS`.
 - **OCR text import** (`magazine-ocr-import` on LXC 305, transient, started 10:27, 3,754 archive.org items), active at 11:54, 319 issues imported. Pauses 03:00–06:00; started again after a stop or reboot, it goes on where it was.
   - Log: `journalctl -u magazine-ocr-import`; count `: N pages from` (imported) and `: failed: `. `[n/3754]` counts uploads, not issues.

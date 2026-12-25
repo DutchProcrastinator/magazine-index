@@ -9,14 +9,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .. import db
+from .. import db, languages
 from . import BUNDLE_RE, Offer, parse_offer, region_of, title_rest
 
 NAME = "archive.org"
 PAUSE = 1.0          # seconds between requests
 ROWS = 1000
 MAX_PAGES = 5
-LANGS = {"English": {"eng", "en", "english"}, "Dutch": {"dut", "nld", "nl", "dutch"}}
+LANGS = languages.CODES
 ISSUE_FILE_RE = re.compile(r"\.(?:pdf|cbz|cbr|cb7)$", re.I)
 FIND_ROWS = 2000
 

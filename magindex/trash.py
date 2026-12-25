@@ -28,7 +28,7 @@ class Failed(Exception):
 
 # ---------- used by the app ----------
 
-def enqueue(con, item_ids) -> int:
+def enqueue(con, item_ids, reason: str | None = None) -> int:
     """Queue items for the trash; returns how many. Items that are gone or already queued are left out."""
     n = 0
     for i in dict.fromkeys(item_ids):
@@ -36,8 +36,8 @@ def enqueue(con, item_ids) -> int:
         if not item or con.execute("SELECT 1 FROM deletion WHERE item_id=? AND status='queued'", (i,)).fetchone():
             continue
         con.execute("DELETE FROM deletion WHERE item_id=? AND status='failed'", (i,))
-        con.execute("INSERT INTO deletion (item_id, library_id, relpath, size) VALUES (?,?,?,?)",
-                    (i, item["library_id"], item["relpath"], item["size"]))
+        con.execute("INSERT INTO deletion (item_id, library_id, relpath, size, reason) VALUES (?,?,?,?,?)",
+                    (i, item["library_id"], item["relpath"], item["size"], reason))
         n += 1
     con.commit()
     return n

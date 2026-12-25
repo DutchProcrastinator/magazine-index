@@ -11,11 +11,12 @@ import json
 import re
 import threading
 import time
+import unicodedata
 
 from ..parse import MONTH_ALT
 from . import archive_org, catalog, index, name_key
 
-VERSION = 2             # raise it when the grouping or the genres change
+VERSION = 3             # raise it when the grouping or the genres change
 FEW = 3                 # magazines with fewer issues than this are hidden unless asked for
 PER_PAGE = 120
 ISSUES = 300            # up to here all issues are on one page, above it one year at a time
@@ -25,7 +26,7 @@ CREATE TABLE IF NOT EXISTS browse_mag (
     key TEXT NOT NULL UNIQUE,        -- name_key(name)
     name TEXT NOT NULL,
     genre TEXT NOT NULL,
-    language TEXT                    -- English | Dutch, if most labelled issues say so
+    language TEXT                    -- if most labelled issues say so
 );
 CREATE INDEX IF NOT EXISTS browse_mag_genre ON browse_mag(genre);
 CREATE TABLE IF NOT EXISTS browse_count (
@@ -44,7 +45,7 @@ CREATE TABLE IF NOT EXISTS browse_item (
     PRIMARY KEY (mag_id, source, ident)
 ) WITHOUT ROWID;
 """
-OTHER, LETTERS = "Other", "Newsletters"
+OTHER, LETTERS, ADULT = "Other", "Newsletters", "Adult"
 # Genre -> archive.org collections. An issue in several goes to the first genre here; "newsletters" says the least.
 GENRES = {
     "Video games": "videogamemagazines game-newsletters",
@@ -83,6 +84,10 @@ GENRES = {
     LETTERS: "newsletters",
     OTHER: "",
 }
+# Magazines that archive.org doesn't mark as adult, or not all of their issues (name_key).
+ADULT_KEYS = frozenset("""playboy penthouse hustler playgirl mayfair knave swank oui razzle fiesta clubinternational
+    clubmag menonly futuresex barelylegal avnadultvideonews adultvideonews adultpcguide techgian jockeroticnovels
+    pcangel pasocomparadise bugbug chickmagazine nudesstudio""".split())
 ORDER = {g: n for n, g in enumerate(GENRES)}
 BY_COLLECTION = {c: g for g, cs in GENRES.items() for c in cs.split()}
 SORTS = {"views": "Most viewed", "n": "Most issues", "name": "Name", "y0": "Oldest first", "y1": "Newest first"}
@@ -127,7 +132,7 @@ def collection_name(collections_: str | None, names: dict) -> str | None:
 
 def genre_of(collections_: str | None) -> str | None:
     found = [BY_COLLECTION[c] for c in (collections_ or "").split() if c in BY_COLLECTION]
-    return min(found, key=ORDER.get, default=None)
+    return ADULT if ADULT in found else min(found, key=ORDER.get, default=None)
 
 
 # ---------- grouping ----------
@@ -173,6 +178,8 @@ class _Mag:
 
     @property
     def genre(self) -> str:
+        if name_key(self.name) in ADULT_KEYS:
+            return ADULT
         # Newsletters are only that when nothing better is known.
         return max(self.genres, key=lambda g: (g != LETTERS, self.genres[g], -ORDER[g]), default=OTHER)
 
@@ -203,6 +210,7 @@ def _stamp(con) -> list:
 def connect():
     con = catalog.connect()
     con.executescript(SCHEMA)
+    con.create_function("fold", 1, fold, deterministic=True)
     return con
 
 
@@ -262,6 +270,26 @@ def ensure() -> bool:
 
 # ---------- use by the app ----------
 
+def fold(key: str) -> str:
+    """For sorting and picking by letter: "élan" is with the E. The key has no "The" and punctuation."""
+    return "".join(c for c in unicodedata.normalize("NFKD", key.lower()) if not unicodedata.combining(c))
+
+
+INITIALS = {**{c: c.upper() for c in "abcdefghijklmnopqrstuvwxyz"}, "0-9": "0–9", "other": "Other"}
+
+
+def _wanted(languages, adult: bool) -> tuple[str, list]:
+    """SQL for the magazines to show: in these languages (None: any) or without a label, and with or without adult ones."""
+    where, args = "", []
+    if languages is not None:
+        where += f" AND (m.language IS NULL OR m.language IN ({','.join('?' * len(languages))}))"
+        args += languages
+    if not adult:
+        where += " AND m.genre<>?"
+        args.append(ADULT)
+    return where, args
+
+
 def _on(sources) -> tuple[str, list]:
     sources = list(sources)
     return f"source IN ({','.join('?' * len(sources))})", sources
@@ -276,9 +304,13 @@ def _mags(sources, where="", args=(), few=False):
             f" WHERE c.{on}{where} GROUP BY m.id{'' if few else f' HAVING SUM(c.n)>={FEW}'}", [*on_args, *args])
 
 
-def genres(sources, language: str = "", few: bool = False) -> list[dict]:
+def genres(sources, language: str = "", few: bool = False, languages=None, adult: bool = True) -> list[dict]:
     """[{'name', 'mags', 'issues', 'top': [names]}] in a fixed order, empty genres left out."""
-    sql, args = _mags(sources, " AND m.language=?" if language else "", [language] if language else [], few)
+    where, args = _wanted(languages, adult)
+    if language:
+        where += " AND m.language=?"
+        args.append(language)
+    sql, args = _mags(sources, where, args, few)
     con, out = connect(), {}
     try:
         for r in con.execute(f"SELECT name, genre, n FROM ({sql}) ORDER BY views DESC, n DESC", args):
@@ -293,9 +325,16 @@ def genres(sources, language: str = "", few: bool = False) -> list[dict]:
 
 
 def magazines(sources, genre: str = "", language: str = "", q: str = "", sort: str = "views", few: bool = False,
-              page: int = 1) -> tuple[list, int]:
-    """(one page of magazines, how many there are)."""
-    where, args = "", []
+              page: int = 1, letter: str = "", languages=None, adult: bool = True) -> tuple[list, int]:
+    """(one page of magazines, how many there are). `letter` is a key of INITIALS."""
+    where, args = _wanted(languages, adult)
+    if letter == "0-9":
+        where += " AND fold(m.key) GLOB '[0-9]*'"
+    elif letter == "other":
+        where += " AND fold(m.key) NOT GLOB '[a-z0-9]*'"
+    elif letter in INITIALS:
+        where += " AND fold(m.key) GLOB ?"
+        args.append(letter + "*")
     if genre:
         where += " AND m.genre=?"
         args.append(genre)
@@ -305,7 +344,7 @@ def magazines(sources, genre: str = "", language: str = "", q: str = "", sort: s
     for w in q.split():
         where += " AND m.name LIKE ? ESCAPE '\\'"
         args.append("%" + re.sub(r"([\\%_])", r"\\\1", w) + "%")
-    order = {"n": "n DESC", "name": "name COLLATE NOCASE", "y0": "y0 IS NULL, y0",
+    order = {"n": "n DESC", "name": "fold(key) GLOB '[a-z]*' DESC, fold(key)", "y0": "y0 IS NULL, y0",
              "y1": "y1 IS NULL, y1 DESC"}.get(sort, "views DESC, n DESC")
     sql, args = _mags(sources, where, args, few)
     con = connect()

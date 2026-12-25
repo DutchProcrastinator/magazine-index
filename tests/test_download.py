@@ -290,3 +290,12 @@ def test_new_magazine_needs_the_library_disk(lib, listed, monkeypatch):
     download.run_next(lib.con)
     assert "not found" in last(lib)["error"] and not (lib.root / "! Dutch").exists()
     assert download.retry(lib.con, last(lib)["id"])
+
+
+def test_added_language_gets_its_folder(lib, listed, monkeypatch):
+    from magindex import languages
+    languages.enable(lib.con, ["German"])
+    assert listed("Kijk", "k1", language="German")["queued"] == 1
+    serve(monkeypatch, lambda off: Response(PDF))
+    download.run_next(lib.con)
+    assert last(lib)["relpath"].startswith("! German/Kijk/") and (lib.root / "! German").is_dir()

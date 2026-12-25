@@ -12,6 +12,7 @@ Environment=MAGINDEX_CACHE=/var/cache/magazine-index
 Environment=PYTHONUNBUFFERED=1
 ExecStart=/opt/magazine-index/.venv/bin/python -m magindex.scan
 ExecStart=/opt/magazine-index/.venv/bin/python -m magindex.scan --thumbs
+ExecStart=/opt/magazine-index/.venv/bin/python -m magindex.language_check
 Nice=10
 IOSchedulingClass=idle
 ProtectSystem=strict

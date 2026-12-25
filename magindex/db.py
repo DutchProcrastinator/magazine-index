@@ -1,4 +1,5 @@
 """SQLite schema and connection helpers."""
+import json
 import os
 import sqlite3
 from pathlib import Path
@@ -196,6 +197,16 @@ CREATE TABLE IF NOT EXISTS deletion (
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     trashed_at TEXT
 );
+-- What language_check.py found; a row counts as long as the file is the same.
+CREATE TABLE IF NOT EXISTS item_language (
+    item_id INTEGER PRIMARY KEY REFERENCES item(id),
+    phash TEXT,
+    language TEXT,                  -- NULL: a wanted one, a mixture, or not enough text
+    source TEXT NOT NULL,           -- text | sample | unclear (looked at pages, couldn't tell)
+    trashed INTEGER NOT NULL DEFAULT 0,   -- moved to the trash for it once; not again after restoring
+    checked_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);   -- value: JSON
 CREATE TABLE IF NOT EXISTS scan_log (
     id INTEGER PRIMARY KEY,
     library_id INTEGER,
@@ -221,6 +232,17 @@ def connect() -> sqlite3.Connection:
     return con
 
 
+def get_setting(con, key: str, default=None):
+    r = con.execute("SELECT value FROM setting WHERE key=?", (key,)).fetchone()
+    return json.loads(r[0]) if r else default
+
+
+def set_setting(con, key: str, value) -> None:
+    con.execute("INSERT INTO setting (key, value) VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value=excluded.value",
+                (key, json.dumps(value)))
+    con.commit()
+
+
 # Columns added after the first release: (table, column, type).
 COLUMNS = [
     ("item", "kind", "TEXT"),          # regular | special | annual | supplement
@@ -233,6 +255,7 @@ COLUMNS = [
     ("download", "name", "TEXT"),
     ("download", "language", "TEXT"),
     ("item_ocr", "source", "TEXT"),    # NULL = read here, else archive.org/<item>/<file> the text came from
+    ("deletion", "reason", "TEXT"),    # NULL: deleted by the user
     ("series", "publisher", "TEXT"),
     ("series", "country", "TEXT"),
     ("series", "frequency", "TEXT"),

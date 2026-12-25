@@ -31,6 +31,10 @@ h2 { font-size:1.15rem; margin:1.5rem 0 .6rem; color:var(--accent); }
 .card.read img { opacity:.55; }
 .viewbar { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:1rem 0 .5rem; }
 .viewbar input[type=search] { min-width:14em; }
+.letters { display:flex; flex-wrap:wrap; gap:.15rem; margin:.5rem 0 1rem; }
+.letters a, .letters b { padding:.15rem .5rem; border-radius:4px; }
+.letters a { background:#2e323a; }
+.letters b { background:var(--accent); color:#000; }
 nav.years { display:flex; flex-wrap:wrap; gap:.3rem; position:sticky; top:3rem; background:var(--bg); padding:.4rem 0; z-index:4; }
 nav.years a { padding:.15rem .45rem; background:var(--panel); border-radius:3px; font-size:.85rem; }
 section[id] { scroll-margin-top:6rem; }

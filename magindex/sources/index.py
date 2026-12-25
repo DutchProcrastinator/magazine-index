@@ -1,7 +1,8 @@
 """Local index of archive.org's magazine collection, so /find doesn't have to ask the site.
 
 Lives in its own SQLite file (`sources.sqlite` in the data dir): crawling never locks the app's DB,
-and it can be deleted and rebuilt. Holds English, Dutch and unlabelled items of `magazine_rack`.
+and it can be deleted and rebuilt. Holds the items of `magazine_rack` in the wanted languages (settings)
+and the unlabelled ones; switching a language on leads to a full crawl at the next run.
 CLI: python -m magindex.sources.index [--full]
   Without --full: fetch what changed since the last run; does a full crawl when there is none yet,
   or the last one is older than FULL_DAYS. An interrupted full crawl resumes.
@@ -15,11 +16,9 @@ import sqlite3
 import time
 import urllib.parse
 
-from .. import db
+from .. import db, languages
 from . import archive_org, switched_off
 
-SCOPE = ("collection:magazine_rack AND (language:(eng OR en OR English OR dut OR nld OR nl OR Dutch OR mul OR und"
-         " OR zxx) OR (*:* AND NOT language:[* TO *])) AND mediatype:texts AND NOT access-restricted-item:true")
 FIELDS = ("identifier", "title", "date", "language", "item_size", "subject", "downloads", "collection")
 FULL_DAYS = 30
 RESUME_DAYS = 2
@@ -60,6 +59,12 @@ CREATE TABLE IF NOT EXISTS files (   -- what is inside a multi-issue item, fetch
 );
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
 """
+
+
+def scope(langs=languages.BASE) -> str:
+    codes = " OR ".join(c for l in langs for c in sorted(languages.CODES[l]))
+    return (f"collection:magazine_rack AND (language:({codes} OR mul OR und OR zxx) OR (*:* AND NOT language:[* TO *]))"
+            " AND mediatype:texts AND NOT access-restricted-item:true")
 
 
 class CrawlError(RuntimeError):
@@ -123,8 +128,8 @@ def _search(q: str, rows: int, page: int = 1) -> dict:
     return res["response"]
 
 
-def _scrape(count: int, cursor: str | None) -> dict:
-    args = {"q": SCOPE, "fields": ",".join(FIELDS), "count": count}
+def _scrape(q: str, count: int, cursor: str | None) -> dict:
+    args = {"q": q, "fields": ",".join(FIELDS), "count": count}
     if cursor:
         args["cursor"] = cursor
     return archive_org._get("https://archive.org/services/search/v1/scrape?" + urllib.parse.urlencode(args))
@@ -134,19 +139,20 @@ def _today() -> str:
     return dt.datetime.now(dt.timezone.utc).date().isoformat()
 
 
-def full(con) -> int:
+def full(con, langs=languages.BASE) -> int:
     """Read the whole collection, then drop what is gone from it."""
+    q, langs = scope(langs), sorted(langs)
     job = get_state(con, "full_job")
-    if job and time.time() - job["started"] > RESUME_DAYS * 86400:
+    if job and (time.time() - job["started"] > RESUME_DAYS * 86400 or job.get("languages", sorted(languages.BASE)) != langs):
         job = None
     if not job:
         # The scrape API caches answers by `count` without looking at the query (seen 2026-12-22):
         # an unusual count avoids other people's answers, and the totals are checked below.
         job = {"run": (get_state(con, "run") or 0) + 1, "started": time.time(), "since": _today(), "cursor": None,
-               "count": PAGE + random.randint(1, 999), "seen": 0, "expected": _search(SCOPE, 0)["numFound"]}
+               "count": PAGE + random.randint(1, 999), "seen": 0, "expected": _search(q, 0)["numFound"], "languages": langs}
     slack = max(100, job["expected"] * TOLERANCE)
     while True:
-        res = _scrape(job["count"], job["cursor"])
+        res = _scrape(q, job["count"], job["cursor"])
         docs, left = res.get("items") or [], res.get("total")
         if left is None or abs(job["expected"] - job["seen"] - left) > slack:   # `total` counts from the cursor on
             set_state(con, full_job=None)
@@ -166,7 +172,7 @@ def full(con) -> int:
         raise CrawlError(f"listing stopped at {job['seen']} of {job['expected']}")
     gone = con.execute("DELETE FROM offer WHERE run<?", (job["run"],)).rowcount
     set_state(con, run=job["run"], full_job=None, full_at=time.time(), since=job["since"], updated_at=time.time(),
-              fields=list(FIELDS))
+              fields=list(FIELDS), languages=langs)
     con.commit()
     con.execute("INSERT INTO offer_fts(offer_fts) VALUES ('optimize')")
     con.commit()
@@ -174,12 +180,12 @@ def full(con) -> int:
     return job["seen"]
 
 
-def update(con) -> int | None:
+def update(con, langs=languages.BASE) -> int | None:
     """Fetch what changed since the last run; None when that is too much and a full crawl is needed."""
     today = _today()
     # A day of overlap, because the search index lags behind.
     since = (dt.date.fromisoformat(get_state(con, "since")) - dt.timedelta(days=1)).isoformat()
-    q, page, seen = f"{SCOPE} AND oai_updatedate:[{since} TO 2099-12-31]", 1, 0
+    q, page, seen = f"{scope(langs)} AND oai_updatedate:[{since} TO 2099-12-31]", 1, 0
     while True:
         res = _search(q, UPDATE_ROWS, page)
         if res["numFound"] > UPDATE_MAX:
@@ -280,18 +286,21 @@ def main():
     ap.add_argument("--full", action="store_true", help="read the whole collection again")
     a = ap.parse_args()
     db.init()
-    if archive_org.NAME in switched_off(db.connect()) and not a.full:
+    main_db = db.connect()
+    if archive_org.NAME in switched_off(main_db) and not a.full:
         print("archive.org is switched off", flush=True)
         return
+    langs = languages.enabled(main_db)
     con = connect()
     full_at = get_state(con, "full_at")
-    # A field that was added later is only complete after a full crawl.
+    # A field or language that was added later is only complete after a full crawl.
     if a.full or get_state(con, "full_job") or not full_at or get_state(con, "fields") != list(FIELDS) \
+            or (get_state(con, "languages") or sorted(languages.BASE)) != sorted(langs) \
             or time.time() - full_at > FULL_DAYS * 86400:
-        full(con)
-    elif update(con) is None:
+        full(con, langs)
+    elif update(con, langs) is None:
         print("too many changes for an update, doing a full crawl", flush=True)
-        full(con)
+        full(con, langs)
     known = get_state(con, "collections")
     if not known or time.time() - known["at"] > FULL_DAYS * 86400:
         print(f"{read_collections(con)} collections", flush=True)

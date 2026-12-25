@@ -27,6 +27,7 @@
     <tr><th>File</th><th>Size</th><th>Deleted</th><th></th></tr>
     {% for r in g.rows %}<tr>
       <td><a href="/item/{{ r.item_id }}">{{ r.title }}</a> <span class="muted small">{{ r.relpath }}</span>
+        {% if r.reason %}<br><span class="muted small">Deleted automatically: {{ r.reason }}</span>{% endif %}
         {% if r.error %}<br><span class="st-error">{{ 'Not deleted' if r.status == 'failed' else 'Failed' }}: {{ r.error }}</span>{% endif %}</td>
       <td class="muted">{{ r.size|size }}</td>
       <td class="muted">{{ r.trashed_local or '' }}</td>

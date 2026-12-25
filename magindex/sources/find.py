@@ -10,11 +10,11 @@ import urllib.parse
 from collections import Counter
 from dataclasses import asdict, dataclass, replace
 
+from .. import languages
 from ..parse import MONTH_ALT
 from . import (BUNDLE_RE, OTHER_REGION_RE, Offer, _squash, _status, archive_org, base_name, index, name_key, names_other,
                parse_offer, region_of, switched_off, title_rest)
 
-LANGUAGES = {"": "English + Dutch", "English": "English", "Dutch": "Dutch", "any": "Any language"}
 CACHE_SECONDS = 900
 CACHE_MAX = 40
 _cache = {}
@@ -44,6 +44,12 @@ class Hit:
     offer: Offer
     languages: list
     thumb: str | None
+
+
+def language_options(con) -> dict[str, str]:
+    """The choices of the language filter; "" stands for all wanted languages."""
+    on = languages.enabled(con)
+    return {"": " + ".join(on) if len(on) < 4 else "My languages", **{l: l for l in on}, "any": "Any language"}
 
 
 def words_of(q: str) -> list[str]:
@@ -256,7 +262,7 @@ def find(con, q: str, source: str = "", language: str = "", years=None, hide_hav
     """{'groups': [...], 'shown': n, 'capped': [(source, fetched, total)], 'errors': [(source, message)],
     'index': index status if it was used}"""
     words, hits, capped, errors = words_of(q), [], [], []
-    # The index only holds English, Dutch and unlabelled items.
+    # The index only holds the wanted languages and unlabelled items.
     indexed = None if live or language == "any" else index.status()
     names = enabled(con)
     if archive_org.NAME not in names:
@@ -273,7 +279,7 @@ def find(con, q: str, source: str = "", language: str = "", years=None, hide_hav
         hits += found
         if total > len(found):
             capped.append((name, len(found), total))
-    wanted = {"": {"English", "Dutch"}, "any": None}.get(language, {language})
+    wanted = {"": set(languages.enabled(con)), "any": None}.get(language, {language})
     lib, groups = _Library(con), {}
     for h in hits:
         o = h.offer

@@ -14,19 +14,33 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 from pathlib import Path
 
-from . import db, epub, pages
+from . import db, epub, languages, pages
 
 WORKERS = int(os.environ.get("MAGINDEX_OCR_WORKERS", "3"))
-LANGS = {"dutch": "nld+eng", "nl": "nld+eng"}  # series.language (lowercased) -> tesseract; default eng
+# series.language (lowercased) -> tesseract; default eng
+LANGS = {"nl": "nld+eng", **{n.lower(): f"{k[1]}+eng" for n, k in languages.KNOWN.items() if n != "English"}}
 
 _running: dict[int, dict] = {}  # item_id -> live progress
 
 
+@cache
+def _installed() -> set | None:
+    """Tesseract's language models, None if it can't say."""
+    try:
+        out = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=30).stdout
+    except OSError:
+        return None
+    return set(out.split()) or None
+
+
 def lang_for(con, item) -> str:
     row = con.execute("SELECT language FROM series WHERE id=?", (item["series_id"],)).fetchone()
-    return LANGS.get((row["language"] or "").lower() if row else "", "eng")
+    lang = LANGS.get((row["language"] or "").lower() if row else "", "eng")
+    have = _installed()
+    return lang if not have or set(lang.split("+")) <= have else "eng"
 
 
 def _page_image(item, path, n) -> tuple[Path, bool]:

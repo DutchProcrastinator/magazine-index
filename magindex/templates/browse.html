@@ -1,22 +1,28 @@
 {% extends "base.html" %}
 {% block title %}Browse{% if genre %} · {{ genre }}{% endif %}{% endblock %}
-{% macro link(text, extra) %}<a href="/browse?{{ dict({"genre": genre, "language": language, "q": bq, "sort": sort, "few": few}, **extra)|urlencode }}">{{ text }}</a>{% endmacro %}
+{% macro link(text, extra) %}<a href="/browse?{{ dict({"genre": genre, "language": language, "q": bq, "sort": sort, "few": few, "all": all, "letter": letter}, **extra)|urlencode }}">{{ text }}</a>{% endmacro %}
 {% macro pager() %}{% if pages > 1 %}<nav class="pager">{% if page > 1 %}{{ link("← Previous", {"page": page - 1}) }}{% endif %}
   <span class="muted">page {{ page }} of {{ pages }}</span>{% if page < pages %} {{ link("Next →", {"page": page + 1}) }}{% endif %}</nav>{% endif %}{% endmacro %}
 {% block content %}
-<div class="bar"><h1>{% if genre or bq %}<a href="/browse{% if language %}?language={{ language }}{% endif %}">Browse</a> · {{ genre or 'all genres' }}{% else %}Browse magazines elsewhere{% endif %}</h1>
-  <span class="muted">{% if genre or bq %}{{ '{:,}'.format(total) }} magazines{% elif genres %}{{ '{:,}'.format(genres|sum(attribute='mags')) }} magazines · {{ '{:,}'.format(genres|sum(attribute='issues')) }} issues{% endif %}</span></div>
+<div class="bar"><h1>{% if listing %}<a href="/browse{% if language %}?language={{ language }}{% endif %}">Browse</a> · {{ genre or ('all genres' if bq else 'all magazines') }}{% else %}Browse magazines elsewhere{% endif %}</h1>
+  <span class="muted">{% if listing %}{{ '{:,}'.format(total) }} magazines{% elif genres %}{{ '{:,}'.format(genres|sum(attribute='mags')) }} magazines · {{ '{:,}'.format(genres|sum(attribute='issues')) }} issues{% endif %}</span></div>
 <form class="viewbar" action="/browse">
   {% if genre %}<input type="hidden" name="genre" value="{{ genre }}">{% endif %}
+  {% if all %}<input type="hidden" name="all" value="1">{% endif %}
+  {% if letter %}<input type="hidden" name="letter" value="{{ letter }}">{% endif %}
   <input type="search" name="q" value="{{ bq }}" placeholder="Magazine title…" aria-label="Magazine title">
-  <select name="language" aria-label="Language" onchange="this.form.submit()">{% for k, label in [("", "All languages"), ("English", "English"), ("Dutch", "Dutch")] %}<option value="{{ k }}" {% if k == language %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-  {% if genre or bq %}<select name="sort" aria-label="Sort" onchange="this.form.submit()">{% for k, label in SORTS.items() %}<option value="{{ k }}" {% if k == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% endif %}
+  <select name="language" aria-label="Language" onchange="this.form.submit()"><option value="">All languages</option>{% for l in LANGS %}<option {% if l == language %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  {% if listing %}<select name="sort" aria-label="Sort" onchange="this.form.submit()">{% for k, label in SORTS.items() %}<option value="{{ k }}" {% if k == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% endif %}
   <label class="chk"><input type="checkbox" name="few" value="1" {% if few %}checked{% endif %} onchange="this.form.submit()"> Also titles with fewer than {{ FEW }} issues</label>
   <button>Show</button>
+  <a class="btn ghost" href="/browse?{{ {"all": 1, "sort": "name", "language": language, "few": few}|urlencode }}">All magazines A–Z</a>
+  <label class="chk"><input type="checkbox" form="adultform" name="on" value="1" {% if adult %}checked{% endif %} onchange="this.form.submit()"> Adult content</label>
 </form>
+<form id="adultform" method="post" action="/browse/adult"></form>
+{% if listing %}<nav class="letters" aria-label="First letter">{% for k, label in dict({"": "All"}, **INITIALS).items() %}{% if k == letter %}<b>{{ label }}</b>{% else %}{{ link(label, {"letter": k, "all": 1, "sort": "name"}) }}{% endif %} {% endfor %}</nav>{% endif %}
 {% if not sources %}<p class="warn">All sources are switched off. <a href="/settings#sources"><u>Switch one on in the settings</u></a>.</p>
 {% elif not ready %}<p>The list is being put together. This takes about a minute the first time: reload the page after that.</p>
-{% elif genre or bq %}
+{% elif listing %}
 {{ pager() }}
 <div class="grid">
 {% for m in mags %}
@@ -28,7 +34,7 @@
   </a>
 {% endfor %}
 </div>
-{% if not mags %}<p>No magazines here. {% if not few %}Titles with fewer than {{ FEW }} issues are hidden.{% endif %}</p>{% endif %}
+{% if not mags %}<p>No magazines here. {% if genre == 'Adult' and not adult %}Adult content is switched off. {% endif %}{% if not few %}Titles with fewer than {{ FEW }} issues are hidden.{% endif %}</p>{% endif %}
 {{ pager() }}
 {% else %}
 <div class="genres">

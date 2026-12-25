@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db, download, duplicates, epub, jobs, meta, ocr, pages, reading, scan, sources, trash, wiki
+from . import db, download, duplicates, epub, jobs, languages, meta, ocr, pages, reading, scan, sources, trash, wiki
 from .parse import natural_key
 from .sources import archive_org, browse, find as source_search
 
@@ -653,7 +653,7 @@ def _picks(values) -> list:
 def pick_context() -> dict:
     """What the pages with outside offers need to let the user download them (_pick_bar.html, _offer_card.html)."""
     return {"is_set": source_search.is_set, "can_download": download.can_download, "downloads": download.states(con()),
-            "series_names": source_search.series_names(con()), "LANGS": download.LANGUAGES}
+            "series_names": source_search.series_names(con()), "LANGS": languages.enabled(con())}
 
 
 @app.post("/downloads")
@@ -692,7 +692,7 @@ def find_page(request: Request, q: str = "", source: str = "", language: str = "
         except ValueError as e:
             error = str(e)
     return render(request, "find.html", fq=q, source=source, language=language, year=year, hide=hide, live=live, res=res,
-                  error=error, SOURCES=source_search.enabled(con()), LANGUAGES=source_search.LANGUAGES,
+                  error=error, SOURCES=source_search.enabled(con()), LANGUAGES=source_search.language_options(con()),
                   **pick_context())
 
 
@@ -714,19 +714,28 @@ def find_set(request: Request, ident: str):
 
 @app.get("/browse")
 def browse_page(request: Request, genre: str = "", language: str = "", q: str = "", sort: str = "views", few: int = 0,
-                page: int = 1):
-    """What the outside sources list: genres, or the magazines of one genre (or of a search)."""
-    on = source_search.enabled(con())
+                page: int = 1, all: int = 0, letter: str = ""):
+    """What the outside sources list: genres, or the magazines of one genre, of a search, or all of them."""
+    on, langs, adult = source_search.enabled(con()), languages.enabled(con()), db.get_setting(con(), "adult", True)
+    language, letter = language if language in langs else "", letter if letter in browse.INITIALS else ""
     ctx = {"genre": genre, "language": language, "bq": q.strip(), "sort": sort if sort in browse.SORTS else "views",
-           "few": few, "page": max(page, 1), "sources": on, "SORTS": browse.SORTS, "FEW": browse.FEW,
+           "few": few, "page": max(page, 1), "all": int(bool(all)), "letter": letter, "adult": adult,
+           "listing": bool(genre or q.strip() or all or letter), "INITIALS": browse.INITIALS, "LANGS": langs, "sources": on, "SORTS": browse.SORTS, "FEW": browse.FEW,
            "ready": browse.ensure(), "genres": [], "mags": [], "total": 0, "pages": 1, "mine": {}}
-    if on and (genre or ctx["bq"]):
-        ctx["mags"], ctx["total"] = browse.magazines(on, genre, language, q, sort, bool(few), page)
+    if on and ctx["listing"]:
+        ctx["mags"], ctx["total"] = browse.magazines(on, genre, language, q, sort, bool(few), page, letter, langs, adult)
         ctx["pages"] = max(1, -(-ctx["total"] // browse.PER_PAGE))
         ctx["mine"] = source_search.library_names(con())
     elif on:
-        ctx["genres"] = browse.genres(on, language, bool(few))
+        ctx["genres"] = browse.genres(on, language, bool(few), langs, adult)
     return render(request, "browse.html", **ctx)
+
+
+@app.post("/browse/adult", dependencies=[Depends(same_site)])
+def browse_adult(request: Request, on: int = Form(0)):
+    """Show or hide adult magazines in the browser (remembered)."""
+    db.set_setting(con(), "adult", bool(on))
+    return back(request, "/browse")
 
 
 @app.get("/browse/title/{key:path}")
@@ -1081,7 +1090,17 @@ def settings(request: Request):
     outside = [{"name": n, "url": getattr(s, "base", "https://archive.org/details/magazine_rack"), "on": n in on,
                 "downloads": download.can_download(n), "n": listed.get(n, (0, None))[0],
                 "read_at": listed.get(n, (0, None))[1]} for n, s in source_search.SOURCES.items()]
-    return render(request, "settings.html", scan=_scan, last=last, outside=outside)
+    return render(request, "settings.html", scan=_scan, last=last, outside=outside,
+                  languages=list(languages.KNOWN), base_languages=languages.BASE, wanted=languages.enabled(con()),
+                  auto_delete=languages.auto_delete(con()), keep_days=trash.KEEP_DAYS)
+
+
+@app.post("/settings/languages", dependencies=[Depends(same_site)])
+async def save_languages(request: Request):
+    form = await request.form()
+    languages.enable(con(), form.getlist("language"))
+    db.set_setting(con(), "auto_delete_languages", bool(form.get("auto_delete")))
+    return RedirectResponse("/settings#languages", status_code=303)
 
 
 @app.post("/settings/sources")

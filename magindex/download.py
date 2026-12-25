@@ -18,10 +18,9 @@ import urllib.error
 from collections import Counter
 from dataclasses import asdict
 
-from . import db, meta, scan, sources
+from . import db, languages, meta, scan, sources
 from .parse import MONTH_NAMES, day_of, parse_path
 
-LANGUAGES = ("English", "Dutch")   # the library has a folder for each: "! English"
 IDLE_SLEEP = 5
 ATTEMPTS = 5                # in a row without receiving anything
 KEEP_FREE = 3 * 2**30       # on the local disk and on the library disk
@@ -88,8 +87,8 @@ def enqueue_offers(con, picks, name: str, language: str) -> dict:
     magazine. Of several copies of an issue only the best one is taken.
     Returns {'queued': n, 'skipped': [reasons], 'name': where it goes, 'new': bool}. ValueError for a bad name."""
     from .sources import find
-    if language not in LANGUAGES:
-        raise ValueError("Choose English or Dutch.")
+    if language not in languages.enabled(con):
+        raise ValueError("Choose one of these languages: " + ", ".join(languages.enabled(con)) + ".")
     series = find.target(con, name, language)
     # "!" marks the language folders; a year or "jaargang 3" would be read as a subfolder.
     clean = clean_name(name).lstrip("! ")
@@ -250,7 +249,10 @@ def new_folder(root: str, name: str, language: str) -> str:
     try:
         there = os.listdir(os.path.join(root, top))
     except FileNotFoundError:   # an unmounted disk leaves an empty folder: don't fill the container's own disk
-        raise Failed(f"library folder not found: {top}")
+        # An added language gets its folder with the first download.
+        if language in languages.BASE or not any(os.path.isdir(os.path.join(root, f"! {b}")) for b in languages.BASE):
+            raise Failed(f"library folder not found: {top}")
+        there = []
     return f"{top}/" + next((d for d in there if d.lower() == name.lower()), name)
 
 

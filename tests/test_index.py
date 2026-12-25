@@ -23,7 +23,7 @@ def site(monkeypatch, docs, lie=0, fail_at=None):
     """A fake archive.org listing, two items per page."""
     calls = []
 
-    def scrape(count, cursor):
+    def scrape(q, count, cursor):
         n = int(cursor or 0)
         calls.append(n)
         if n == fail_at:

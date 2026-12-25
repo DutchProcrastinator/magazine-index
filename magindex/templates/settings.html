@@ -39,6 +39,15 @@
 <p><button>Save</button></p>
 </form>
 
+<h2 id="languages">Languages</h2>
+<p class="muted">The languages of your collection, for Browse, Find and downloads. A language you add gets its own folder (“! German”) with the first download. Archive.org’s list is read again for it in the coming night; the smaller sites only list English and Dutch magazines. Switching a language off doesn’t remove anything from its folder.</p>
+<form method="post" action="/settings/languages">
+<p>{% for l in languages %}<label class="chk"><input type="checkbox" name="language" value="{{ l }}" {% if l in wanted %}checked{% endif %} {% if l in base_languages %}disabled{% endif %}> {{ l }}</label> {% endfor %}</p>
+<p><label class="chk"><input type="checkbox" name="auto_delete" value="1" {% if auto_delete %}checked{% endif %}> Automatically delete issues in other languages</label></p>
+<p class="muted small">New issues are checked every hour by reading a few pages; older ones once their text has been read (OCR). They go to the <a href="/trash"><u>trash</u></a>{% if keep_days %}, where they are kept for {{ keep_days }} days{% endif %}. An issue you restore is left alone. When it isn’t clear what language an issue is in, it stays.</p>
+<p><button>Save</button></p>
+</form>
+
 <h2>Reader apps (OPDS)</h2>
 <p>Add <code>{{ request.base_url }}opds</code> as an OPDS catalog in a reader app (Panels, Chunky, KyBook, Librera, Mihon…).
 Apps with page streaming (OPDS-PSE) read page by page without downloading the whole file.</p>

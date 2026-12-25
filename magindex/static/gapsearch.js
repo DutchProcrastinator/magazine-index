@@ -1,11 +1,31 @@
-// "Search for missing issues" on /gaps and /available: starts the search, shows its progress and updates the counts.
+// "Search for missing issues" on /gaps and /available: starts the search, shows its progress, updates the counts and
+// offers to download what it found.
 (() => {
+// t: {count, size, unknown}, see download.totals()
+function confirmDownload(t) {
+  const known = t.count - t.unknown;
+  const size = known ? `at most ${(t.size / 2 ** 30).toFixed(1)} GB${t.unknown ? `, plus ${t.unknown} of unknown size` : ''}` : 'sizes unknown';
+  return confirm(`Download ${t.count} issue${t.count === 1 ? '' : 's'} (${size})?`);
+}
+document.querySelectorAll('form[data-download]').forEach(f =>
+  f.addEventListener('submit', e => { if (!confirmDownload(JSON.parse(f.dataset.download))) e.preventDefault(); }));
+
 const form = document.getElementById('gapsearch'), box = document.getElementById('gapstatus');
 if (!form || !box) return;
 const own = +form.dataset.series || null;   // on /available: only this magazine
 const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const issues = n => `${n} new issue${n === 1 ? '' : 's'}`;
 let following = false, timer = null;
+
+function downloadButton(t) {
+  if (!t || !t.count) return '';
+  const field = (name, value) => el('input', {type: 'hidden', name, value});
+  const f = el('form', {method: 'post', action: '/gaps/download', className: 'inline'}, field('what', 'new'),
+               el('button', {textContent: t.count === 1 ? 'Download it' : `Download all ${t.count}`}));
+  if (own) f.append(field('series', own));
+  f.addEventListener('submit', e => { if (!confirmDownload(t)) e.preventDefault(); });
+  return f;
+}
 
 function show(s) {
   const mine = own && s.waiting.includes(own);
@@ -19,7 +39,8 @@ function show(s) {
     if (!own) row.append(el('button', {className: 'mini', type: 'button', textContent: 'Stop', onclick: () => post('/gaps/search/stop')}));
   } else {
     row.append(el('strong', {textContent: s.stopped ? 'Search stopped' : 'Search done'}),
-               el('span', {className: 'muted small', textContent: `${s.done} magazine${s.done === 1 ? '' : 's'} looked up`}));
+               el('span', {className: 'muted small', textContent: `${s.done} magazine${s.done === 1 ? '' : 's'} looked up`}),
+               own ? '' : downloadButton(s.found));
   }
   box.replaceChildren(row);
   if (!own) {
@@ -42,7 +63,7 @@ function show(s) {
     following = false;
     const n = s.new.find(m => m.id === own)?.count || 0;
     const p = el('p', {}, n ? `${issues(n)} found. ` : 'Nothing new found. ');
-    if (n) p.append(el('a', {href: location.href, textContent: 'Show', className: 'btn'}));
+    if (n) p.append(el('a', {href: location.href, textContent: 'Show', className: 'btn'}), ' ', downloadButton(s.found));
     box.replaceChildren(p, ...[...box.children].slice(1));
   } else if (mine) {
     following = true;
@@ -54,7 +75,7 @@ async function poll() {
   let again = true;
   if (!document.hidden) {
     try {
-      const r = await fetch('/api/gaps/search');
+      const r = await fetch('/api/gaps/search' + (own ? `?series=${own}` : ''));
       if (r.ok) { const s = await r.json(); show(s); again = own ? following : s.running; }
     } catch { /* app restarting: try again next time */ }
   }

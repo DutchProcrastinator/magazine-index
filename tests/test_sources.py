@@ -187,3 +187,47 @@ def test_gap_search_pages(con, gap, monkeypatch):  # noqa: F811
     assert c.post("/gaps/search", data={"series": "1"}).status_code == 200
     assert c.get("/api/gaps/search").json()["done"] == 1
     assert c.post("/gaps/search/stop").status_code == 200
+
+
+def test_download_all_found(con, gap, monkeypatch):  # noqa: F811
+    TestClient = pytest.importorskip("fastapi.testclient").TestClient
+    monkeypatch.setenv("MAGINDEX_NO_RUNNER", "1")
+    from magindex import app, download
+    monkeypatch.setattr(app, "con", lambda: con)
+    c = TestClient(app.app, follow_redirects=False)
+    queued = lambda: [r[0] for r in con.execute("SELECT title FROM download WHERE status='queued' ORDER BY id")]
+    look_only = FakeSite("look", edge("Edge Issue 60"))
+    look_only.downloads = False
+    site = FakeSite("archive.org", edge("Edge Issue 43"))
+    gap(site, series_id=1)
+    site.offers = edge("Edge Issue 43", "Edge Issue 44", "Edge Issue 45")
+    gap(site, look_only, series_id=1)
+    # New are 44, 45 and 60; 60 can't be downloaded here.
+    assert c.get("/api/gaps/search").json()["found"]["count"] == c.get("/api/gaps/search?series=1").json()["found"]["count"] == 2
+    assert "Download all available (3)" in c.get("/gaps").text
+    assert c.post("/gaps/download", data={"what": "new"}, headers={"origin": "http://elsewhere.example"}).status_code == 403
+    assert c.post("/gaps/download", data={"what": "all"}).status_code == 400
+    assert c.post("/gaps/download", data={"what": "new", "series": "1"}).headers["location"].startswith("/jobs")
+    assert queued() == ["Edge Issue 44", "Edge Issue 45"]
+    assert c.get("/api/gaps/search").json()["found"]["count"] == 0
+    c.post("/gaps/download", data={"what": "all", "lib": "1"})
+    c.post("/gaps/download", data={"what": "all", "lib": "1"})
+    assert queued() == ["Edge Issue 44", "Edge Issue 45", "Edge Issue 43"]
+    assert "Cancel all queued" in c.get("/jobs").text and "Download all available" not in c.get("/gaps").text
+    con.execute("UPDATE download SET status='running' WHERE title='Edge Issue 44'")
+    c.post("/downloads/cancel-queued")
+    assert not queued() and download.overview(con)["running"]
+
+
+def test_download_all_skips_what_was_deleted(con):  # noqa: F811
+    from magindex import download
+    sources.store(con, "archive.org", 1, edge("Edge Issue 43", "Edge Issue 44", "Edge Issue 45")("EDGE"))
+    take = lambda: [o["title"] for o in download.takeable(con, 1)]
+    i = con.execute("INSERT INTO item (library_id, series_id, relpath, title, issue, size, mtime, phash, missing)"
+                    " VALUES (1, 1, 'x43.pdf', 'EDGE 43', '43', 1, 1, 'x', 1)").lastrowid
+    assert len(take()) == 3     # only gone from the disk
+    con.execute("INSERT INTO deletion (item_id, library_id, relpath, size, status) VALUES (?, 1, 'x43.pdf', 1, 'trashed')", (i,))
+    assert take() == ["Edge Issue 44", "Edge Issue 45"]
+    download.enqueue(con, 1, [("archive.org", o["ident"], o["file"]) for o in download.takeable(con, 1)][:1])
+    con.execute("UPDATE download SET status='done'")
+    assert take() == ["Edge Issue 45"]

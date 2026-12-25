@@ -7,13 +7,14 @@ a time; the state is kept in memory, so a restart of the app ends a search (what
 import threading
 from collections import deque
 
-from .. import db, meta
+from .. import db, download, meta
 from . import archive_org, compare, find, library_series, look_up
 
 MAX_FAILURES = 3        # in a row: then the site is left alone for the rest of the search
 
 _lock = threading.Lock()
 _queue = deque()        # series ids
+_found = {}             # series id -> the offers (source, ident, file) of its new issues
 _state = {"running": False, "total": 0, "done": 0, "current": None, "new": [], "counts": {}, "errors": [], "stopped": False}
 
 
@@ -35,6 +36,7 @@ def start(con, library_id: int | None = None, series_id: int | None = None) -> N
     with _lock:
         if not _state["running"]:
             _queue.clear()
+            _found.clear()
             _state.update(total=0, done=0, current=None, new=[], counts={}, errors=[], stopped=False)
         current = (_state["current"] or {}).get("id")
         added = [i for i in ids if i not in _queue and i != current]
@@ -63,6 +65,16 @@ def status() -> dict:
         waiting = list(_queue) + ([_state["current"]["id"]] if _state["current"] else [])
         return {**_state, "new": list(_state["new"]), "counts": dict(_state["counts"]), "errors": list(_state["errors"]),
                 "waiting": waiting}
+
+
+def found(con, series_id: int | None = None) -> dict:
+    """What can be downloaded of the new issues of the last search: {series id: [offers]}. Looked up again each time,
+    so issues that were queued since are left out."""
+    with _lock:
+        new = {i: set(keys) for i, keys in _found.items() if series_id in (None, i)}
+    out = {i: download.takeable(con, i, only=keys) for i, keys in new.items()
+           if con.execute("SELECT 1 FROM series WHERE id=?", (i,)).fetchone()}
+    return {i: offers for i, offers in out.items() if offers}
 
 
 def _run() -> None:
@@ -115,13 +127,14 @@ def _one(con, series_id: int, failures: dict) -> None:
     with _lock:
         _state["counts"][series_id] = len(after)
         if fresh:
-            _state["new"].append({"id": series_id, "name": s["name"], "count": fresh})
+            _state["new"].append({"id": series_id, "name": s["name"], "count": len(fresh)})
+            _found.setdefault(series_id, set()).update((o["source"], o["ident"], o["file"]) for offers in fresh for o in offers)
 
 
-def _fresh(before, after) -> int:
-    """How many issues weren't offered before. A label can change when another site adds the date, so also look at
+def _fresh(before, after) -> list:
+    """The issues (their offers) that weren't offered before. A label can change when another site adds the date, so also look at
     the offers themselves."""
     labels = {label for label, _ in before}
     known = {(o["source"], o["ident"], o["file"]) for _, offers in before for o in offers}
-    return sum(label not in labels and not any((o["source"], o["ident"], o["file"]) in known for o in offers)
-               for label, offers in after)
+    return [offers for label, offers in after
+            if label not in labels and not any((o["source"], o["ident"], o["file"]) in known for o in offers)]

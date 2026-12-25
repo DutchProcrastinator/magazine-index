@@ -610,17 +610,19 @@ def series_dates(request: Request, series_id: int, anchor_issue: int = Form(...)
 def gaps(request: Request, lib: int | None = None):
     libs = libraries()
     lib_row = next((l for l in libs if l["id"] == lib), libs[0])
-    out = []
+    out, offers = [], []
     for s in con().execute("SELECT * FROM series WHERE library_id=? ORDER BY language, name COLLATE NOCASE",
                            (lib_row["id"],)).fetchall():
         items = con().execute("SELECT issue, volume, year, kind FROM item WHERE series_id=? AND missing=0",
                               (s["id"],)).fetchall()
         if items:
-            out.append((s, len(items), meta.series_gaps(items), len(sources.compare(con(), s["id"])["missing"])))
+            missing = sources.compare(con(), s["id"])["missing"]
+            out.append((s, len(items), meta.series_gaps(items), len(missing)))
+            offers += download.takeable(con(), s["id"], missing)
     checked = con().execute(   # the magazine that was looked up longest ago
         "SELECT MIN(at) FROM (SELECT MAX(seen_at) AS at FROM source_item JOIN series ON series.id=series_id"
         " WHERE library_id=? GROUP BY series_id)", (lib_row["id"],)).fetchone()[0]
-    return render(request, "gaps.html", lib=lib_row, rows=out, checked=checked,
+    return render(request, "gaps.html", lib=lib_row, rows=out, checked=checked, every=download.totals(offers),
                   can_search=lib_row["kind"] == "magazines" and bool(source_search.enabled(con())))
 
 
@@ -638,8 +640,27 @@ def gaps_search_stop(request: Request):
 
 
 @app.get("/api/gaps/search")
-def gaps_search_status():
-    return gapsearch.status()
+def gaps_search_status(series: int | None = None):
+    """`found`: what can be downloaded of the new issues (of one magazine), once the search is over."""
+    s = gapsearch.status()
+    if s["new"] and (series not in s["waiting"] if series else not s["running"]):
+        s["found"] = download.totals([o for offers in gapsearch.found(con(), series).values() for o in offers])
+    return s
+
+
+@app.post("/gaps/download", dependencies=[Depends(same_site)])
+def gaps_download(what: str = Form(...), lib: int | None = Form(None), series: int | None = Form(None)):
+    """Queue the best copy of every issue the last search found (`what`=new), or of all that is available for the
+    magazines of a library (`what`=all)."""
+    if what == "new":
+        wanted = gapsearch.found(con(), series)
+    elif what == "all" and lib:
+        wanted = {s["id"]: download.takeable(con(), s["id"]) for s in sources.library_series(con()) if s["library_id"] == lib}
+    else:
+        raise HTTPException(400, "nothing to download")
+    for series_id, offers in wanted.items():
+        download.enqueue(con(), series_id, [(o["source"], o["ident"], o["file"]) for o in offers])
+    return RedirectResponse("/jobs#downloads", status_code=303)
 
 
 @app.get("/available/{series_id}")
@@ -696,6 +717,12 @@ async def downloads_add(request: Request):
             con(), picks, str(form.get("name") or ""), str(form.get("language") or "")))
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+@app.post("/downloads/cancel-queued", dependencies=[Depends(same_site)])
+def downloads_cancel_queued(request: Request):
+    download.cancel_queued(con())
+    return back(request, "/jobs")
 
 
 @app.post("/downloads/{download_id}/cancel")
@@ -951,7 +978,7 @@ def jobs_status():
 def jobs_page(request: Request):
     jobs.fail_orphan_summaries(con())
     return render(request, "jobs.html", jobs=jobs.listing(con(), 200), left=jobs.remaining(con()), downloads=download.listing(con()),
-                  schedule=schedule.overview())
+                  waiting=download.overview(con())["queued"], schedule=schedule.overview())
 
 
 @app.get("/jobs/log/{name}")

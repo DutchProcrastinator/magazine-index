@@ -159,6 +159,44 @@ def best_offer(offers):
     return max((o for o in offers if can_download(o["source"])), key=rank, default=None)
 
 
+def takeable(con, series_id: int, missing=None, only=None) -> list:
+    """The copies to download when everything a series lacks is wanted: the best one of each issue. Leaves out what is
+    on its way, what was downloaded before (also when it couldn't be matched afterwards) and what was deleted.
+    `missing`: from sources.compare(), if that was done already; `only`: just the issues with one of these offers."""
+    if missing is None:
+        missing = sources.compare(con, series_id)["missing"]
+    if not missing:
+        return []
+    known = states(con, series_id)
+    gone = con.execute("SELECT title, issue, volume, year, month FROM item WHERE series_id=? AND missing=1 AND ("
+                       "id IN (SELECT item_id FROM deletion) OR id IN (SELECT item_id FROM item_language WHERE trashed=1))",
+                       (series_id,)).fetchall()
+    out = []
+    for _, offers in missing:
+        keys = [(o["source"], o["ident"], o["file"]) for o in offers]
+        if only is not None and not any(k in only for k in keys):
+            continue
+        if any(k in known and known[k]["status"] in ("queued", "running", "done", "deleted") for k in keys):
+            continue
+        if gone and any(sources._status(o, gone, None, False) == "have" for o in offers):
+            continue
+        if best := best_offer(offers):
+            out.append(best)
+    return out
+
+
+def totals(offers) -> dict:
+    """Of what takeable() returned: 'unknown' is the number of issues without a size."""
+    return {"count": len(offers), "size": sum(o["size"] or 0 for o in offers), "unknown": sum(not o["size"] for o in offers)}
+
+
+def cancel_queued(con) -> int:
+    """Everything that hasn't started yet."""
+    cur = con.execute("UPDATE download SET status='cancelled', finished_at=datetime('now') WHERE status='queued'")
+    con.commit()
+    return cur.rowcount
+
+
 def _date(row) -> str:
     """The day only matters without an issue number: that is how weeklies are told apart."""
     day = day_of(row["title"]) if row["month"] and not row["issue"] else None

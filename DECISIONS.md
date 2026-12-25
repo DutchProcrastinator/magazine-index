@@ -83,3 +83,4 @@
 - 2026-12-25: The importer of archive.org's OCR text runs weekly (Sundays 12:00) after all, at the user's request. An issue on which Tesseract hangs counts as not usable, so it doesn't cost 5 minutes every week.
 - 2026-12-25: The importer of archive.org's OCR text now runs every night, straight after the archive.org index, instead of weekly (user's request): new issues get their text the next night.
 - 2026-12-25: The gap search on request asks archive.org live, but searches the smaller sites in their stored listings: reading those again can take hours and strains small sites.
+- 2026-12-25: Downloading everything at once skips issues that were deleted or downloaded before, otherwise deleted issues (such as those in another language) would come back each time. They can still be picked one by one. It asks first, with the total size.

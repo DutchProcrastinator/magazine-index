@@ -7,14 +7,13 @@
 - `/review` is empty: 10 corrections, 327 wrong cover reads dismissed. inCite Video Gaming #9 moved to its own folder.
 - Cleanup (only `HANDOFF.md` changed): old sources branch, its worktree and the crawl folders deleted, on the PC and on LXC 305. All its commits are on `main`.
 
-- Started a one-off OCR + summary run on Claude, with agy as takeover (no code changed).
+- One-off EDGE run (night of 2026-12-25): 127 of 187 issues OCRed, 55 summarised (49 Claude, 6 agy), no failures; the takeover by agy worked. The rest was cancelled at the usage limits.
+- Grok for summaries: `worker/summarize.py` sends it the text on stdin (`SUMMARY_ORDER=grok`), deployed. Tried on EDGE #54-#57 (items 1664-1667), saved.
 
 ## Current State
-- **Check on resume:** the run covers the EDGE issues without OCR, oldest first (item IDs in `/tmp/claude-run-ids` on LXC 305), and runs entirely on the LXCs. At 00:58 on 2026-12-25: 10 OCRed and summarised, no failures (8 by Claude Sonnet, then Opus to use the limit faster).
-  - Until 01:59: transient units `claude-summary-1` and `-2` on 192.168.0.42 (Claude only).
-  - `claude-then-agy` on 192.168.0.42 (`/root/claude-then-agy.sh`): only if Claude hits its limit before 01:59, agy goes on with `gemini-4-carbon-high` for one session only: until its 5-hour limit or 02:55 (before the Drive backup). Then it cancels what is left. The takeover itself is untested; a short agy call with that model worked.
-  - `claude-run-failsafe.timer` on LXC 305 cancels leftovers at 02:55:30.
-- `main`: 268 tests passed at the last code change (not rerun for the cleanup); everything deployed, committed and pushed.
+- **EDGE, still to do:** 68 issues have OCR but no summary; 60 more (#125, July 2003, and later) need both. Nothing is queued or running. Item IDs: `/tmp/claude-run-ids` on LXC 305 (lost at a reboot).
+- Grok (Cursor `agent` CLI on 192.168.0.42, 2-week trial from 2026-12-25): `grok-4.7-medium` takes 70-100 s and about 75k input + 12k output tokens per issue. Low effort was no faster or cheaper. It lists more entries than Claude (80-90 against 45-60); titles and scores match the OCR text about as well. How many issues the trial's limit allows is unknown: the CLI doesn't show it.
+- `main`: 271 tests passed at the last code change; everything deployed, committed and pushed.
 - DB from before the review work: `/var/lib/magazine-index/magindex.before-review.sqlite` on LXC 305. Delete it, and the older `magindex.before-idfix.sqlite`, once everything looks right.
 - PU #58 and #59 are corrected in the metadata; the files are still named `058.PDF` (is #59) and `059.PDF` (is #58).
 - The new listings were read on the PC, so the catalog timer only re-reads each once it is older than its `Site.days`. 4,878 fanac.org issues have no language label.
@@ -24,7 +23,6 @@
 - `magazine-summary` on 192.168.0.42 is stopped and disabled: don't re-enable it or start bulk summary runs without asking. codex is out until 2027-01-13, so `magazine-vision` backs off until then. The 93 `error` jobs are old attempts; those issues have a summary.
 
 ## Next Step
-1. Check the run: `/jobs` in the app, `journalctl -u 'claude-summary-*' -u claude-then-agy` on 192.168.0.42 and `journalctl -u claude-run-failsafe` on LXC 305. All of these should be gone and no EDGE job left queued or running. Read a few summaries; requeue cancelled issues only if the user asks.
+1. If the user agrees: summarise the remaining EDGE issues with Grok, the 68 with OCR first (`SUMMARY_ORDER=grok`, `SUMMARY_STOP_AFTER=3`, `SUMMARY_EXIT_EMPTY=1`, as a transient unit). Ask before any bulk run.
 2. Check the first automatic catalog run on or after 2026-12-26 (`journalctl -u magazine-source-catalog`; code: `magindex/sources/catalog.py`, `sites.py`).
 3. For the user: choose on `/duplicates`, pick between the 2 guide duplicates (sizes in `TASKS.md`), try OPDS in a reader app.
-4. Grok for summaries: the user plans to add a 2-week trial (said in the night of 2026-12-25: "tomorrow"). Try it on a few issues first (`SUMMARY_ORDER=grok`, `GROK_MODEL`). `llm.py` passes the text to it as one argument, which Linux caps at 128 KiB, so `worker/summarize.py` needs another way in, as it has for agy.

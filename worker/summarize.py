@@ -9,8 +9,9 @@ Env: MAGINDEX_URL (http://192.168.0.44:8080), LLM_DIR (/opt/homelab-bot/bin), SU
      SUMMARY_BACKOFF (3600 s wait when no model answers; a job fails after 3 such tries),
      SUMMARY_STOP_AFTER (0 = off; exit after that many unanswered tries in a row, for a one-off run
      that ends at the usage limit), SUMMARY_EXIT_EMPTY (set: exit once nothing is queued). Stdlib only.
-"agy" in SUMMARY_ORDER is run here, not through llm.py: llm.py passes the text as one argument, which
-Linux caps at 128 KiB, so it goes to agy's stdin instead (AGY_BIN, AGY_MODEL).
+"agy" and "grok" in SUMMARY_ORDER are run here, not through llm.py: llm.py passes the text as one argument,
+which Linux caps at 128 KiB, so it goes to their stdin instead (AGY_BIN, AGY_MODEL; GROK_BIN = the Cursor
+`agent` CLI, GROK_MODEL).
 """
 import json
 import os
@@ -80,6 +81,36 @@ def agy(prompt, data, timeout):
     return ""
 
 
+def grok(prompt, data, timeout):
+    """One read-only turn of the Cursor agent CLI with a Grok model, all on stdin; "" on any failure."""
+    cmd = [os.environ.get("GROK_BIN", "/root/.local/bin/agent"), "-p", "--mode", "ask", "--trust",
+           "--output-format", "json", "--model", os.environ.get("GROK_MODEL", "grok-4.7-medium")]
+    # Without this it goes looking through the (empty) workspace first, which costs minutes and tokens.
+    text = f"{prompt}\nEverything you need is in this message: use no tools and don't look at the workspace.\n\n{data}"
+    try:
+        with tempfile.TemporaryDirectory() as cwd:
+            p = subprocess.run(cmd, input=text, capture_output=True, text=True, timeout=timeout, cwd=cwd)
+    except (subprocess.TimeoutExpired, OSError) as e:
+        print(f"grok failed: {e!r}"[:300], flush=True)
+        return ""
+    for line in p.stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "result":
+            if event.get("is_error"):
+                print(f"grok: {str(event.get('result'))[:300]}", flush=True)
+                return ""
+            print(f"grok: usage {json.dumps(event.get('usage'))}", flush=True)
+            return (event.get("result") or "").strip()
+    print(f"grok: no result (exit {p.returncode}): {(p.stderr or p.stdout).strip()[-300:]}", flush=True)
+    return ""
+
+
+STDIN_BACKENDS = {"agy": agy, "grok": grok}
+
+
 def parse(text):
     text = re.sub(r"```(?:json)?", "", text)
     start, end = text.find("{"), text.rfind("}")
@@ -104,7 +135,8 @@ def summarize(item_id, force=False):
     t0 = time.time()
     for model in ORDER.split(","):  # one at a time, to record which model wrote the summary
         prompt = PROMPT.format(title=info["title"])
-        answer = agy(prompt, text, TIMEOUT) if model == "agy" else llm(prompt, text, timeout=TIMEOUT, order=model)
+        run = STDIN_BACKENDS.get(model)
+        answer = run(prompt, text, TIMEOUT) if run else llm(prompt, text, timeout=TIMEOUT, order=model)
         if answer:
             break
     else:

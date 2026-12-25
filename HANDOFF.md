@@ -1,7 +1,7 @@
 # Handoff
 
 ## Completed (2026-12-25)
-- Deleting in the app (issue, selection, whole magazine) with `/trash`; tested live with a throwaway magazine. Not possible yet in most Guides/RPG folders (permissions, see `TASKS.md`).
+- Deleting in the app (issue, selection, whole magazine) with `/trash`; tested live with a throwaway magazine. Works in all library folders since the permissions were fixed.
 - Reading progress on the server with `/reading` (continue, up next, read later, finished) and marking in bulk.
 - `/duplicates`: shows which pages one scan has and the other lacks. All 37 scans were read; 16 issues wait for a choice.
 - EPUB reader; the 87 game books are indexed.

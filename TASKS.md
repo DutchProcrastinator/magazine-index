@@ -88,7 +88,7 @@
 
 ## Deleting
 - [x] Delete issues and whole magazines in the app, with a trash (`/trash`, 2026-12-25)
-- [ ] Folders the LXC can't write to (24 of 26 in Guides, 10 of 15 in RPG, 9 of 480 in Magazines): deleting there says "no permission". Needs a chmod on the Proxmox host (ask first)
+- [x] 43 folders the LXC could not write to (Guides, RPG, a few in Magazines) made writable on the Proxmox host (2026-12-25, `chmod 777`, list in `/root/magazine-dirs-755-20261225.lst` there). Folders made from the PC seem to get 755 again: deleting in those says "no permission"
 
 ## Later
 - [ ] Downloader: compare the library against sites like retromags.com, archive.org and the Video Game History Foundation archive (https://archive.gamehistory.org/folder/9a193e8c-67e0-45ff-98d2-a33e85721cc4), Gaming Alexandria magazine sets (https://www.gamingalexandria.com/wp/magazine-sets/) to find missing issues, download them and sort them into the library

@@ -47,7 +47,8 @@
 - [x] OCR queue (`job` table, `magindex/jobs.py`): one OCR at a time in the app; OCR / OCR + summary from the series page selection or the issue page; `/jobs` page with cancel
 - [x] Trial OCR + summary on a Dutch issue (PU #58, `nld+eng`) and a CBR issue (GMR #6), 2026-12-20
 - [ ] Review scores: printed as graphics (PU score boxes, GMR grade badges), so OCR and summaries miss them. Option: high-res vision read of the review pages the summary lists
-- [ ] Check whether archive.org already has the OCR text for the magazines in the library (its items often come with files like `_djvu.txt` or `_hocr`), so it could be used instead of running Tesseract. To check: how many issues have it, the quality, and whether the pages line up with our scans
+- [x] Check whether archive.org already has the OCR text (2026-12-25, random sample of 100 matched issues): 93 have it. 3,677 library issues have a match there; about 3,200 of those have no OCR here yet, so roughly 2,900 have text. About 30% of the unOCRed sample (21 of 70) has the same file size as ours, so probably the same scan (~950 issues). Same file: pages line up 1:1 (8 of 8 compared), quality equal to our Tesseract. Other scan: usually shifted or different pages (3 of 3 EDGE issues), so not usable by page number. Per-page text: `*_hocr_searchtext.txt.gz` + `*_hocr_pageindex.json.gz` (`[text start, text end, …]` per page; 39 of those 70), older ABBYY items only `_djvu.xml`/`_djvu.txt`
+- [ ] Option: import archive.org's text for issues whose file is identical (size, then MD5), through `clean()` into `page_text`; Tesseract for the rest
 - [x] OPDS 1.2 + PSE feed at `/opds` (`magindex/opds.py`), OpenSearch, `/file/{id}` download
 - [x] Per-issue LLM summary from the OCR text (`worker/summarize.py`, trial on EDGE #6)
 - [x] Summaries from the app: summary jobs claimed by `magazine-summary.service` on 192.168.0.42 (`summarize.py --queue`) once OCR is done

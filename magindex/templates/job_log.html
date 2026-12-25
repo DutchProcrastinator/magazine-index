@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Jobs · magazine-index{% endblock %}
+{% block content %}
+<p><a href="/jobs">← Jobs</a></p>
+<div class="bar"><h1>{{ title }}</h1> <span class="muted">{{ often }}</span></div>
+<p class="muted small">{{ about }}</p>
+{% if run %}
+<nav class="runs" aria-label="Runs">
+  {% for r in runs %}<a href="?run={{ r.id }}"{% if r.id == run.id %} class="on" aria-current="page"{% endif %}>{{ r.started|day }} <span class="st-{{ r.state }}">{{ r.state }}</span></a>
+  {% endfor %}
+</nav>
+<p>Started {{ run.started|day }}{% if run.ended %}, took {{ (run.ended - run.started)|duration }}{% endif %} · <span class="st-{{ run.state }}">{{ run.state }}</span></p>
+<p class="muted small">Newest lines first{% if lines|length >= max_lines %}; only the last {{ '{:,}'.format(max_lines) }} are shown{% endif %}.</p>
+<pre class="joblog">{% for l in lines|reverse %}<span class="muted">{{ l.at|clock }}</span> {{ l.MESSAGE }}
+{% endfor %}</pre>
+{% else %}<p class="muted">No log yet: this job hasn't run, or its log is no longer kept.</p>{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if run and run.state == 'running' %}<script>setTimeout(() => location.reload(), 30000);</script>{% endif %}
+{% endblock %}

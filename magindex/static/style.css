@@ -215,3 +215,17 @@ body.epub #hud.hidden { opacity:.25; pointer-events:auto; }
   .itemmain { min-width:0; }
   .rv, .scan { flex-wrap:wrap; }
 }
+.st-failed { color:#ff8a80; }
+.st-stopped, .st-interrupted { color:var(--accent); }
+table.schedule { width:100%; max-width:70rem; }
+table.schedule td:not(:first-child) { white-space:nowrap; }
+nav.runs { display:flex; flex-wrap:wrap; gap:.3rem; }
+nav.runs a { padding:.2rem .5rem; background:var(--panel); border-radius:3px; font-size:.85rem; }
+nav.runs a.on { outline:1px solid var(--accent); }
+pre.joblog { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--panel); border-radius:4px; padding:.6rem .8rem; font-size:.8rem; line-height:1.5; }
+@media (max-width:40rem) {
+  table.schedule tr { display:block; padding:.5rem 0; border-bottom:1px solid #2a2d33; }
+  table.schedule tr:first-child { display:none; }
+  table.schedule td { display:block; border:0; padding:.1rem 0; }
+  table.schedule td[data-label]::before { content:attr(data-label) ": "; color:var(--muted); }
+}

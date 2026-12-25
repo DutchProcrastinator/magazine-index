@@ -20,6 +20,21 @@ Queue several issues with Select on a series page. Downloads are fetched one at 
 </div>
 {% endif %}
 <div id="jobs-live"></div>
+{% if schedule %}
+<h2>Scheduled</h2>
+<table class="gaps schedule">
+  <tr><th>Job</th><th>Runs</th><th>Next run</th><th>Last run</th><th></th></tr>
+  {% for s in schedule %}
+  <tr>
+    <td>{{ s.title }}<br><span class="muted small">{{ s.about }}</span></td>
+    <td class="muted">{{ s.often }}</td>
+    <td data-label="Next">{% if not s.on %}<span class="muted">switched off</span>{% elif s.next %}{{ s.next|day }}{% else %}<span class="muted">after this run</span>{% endif %}</td>
+    <td data-label="Last">{% if s.last %}{{ s.last.started|day }} <span class="st-{{ s.last.state }}">{{ s.last.state }}</span>{% if s.last.ended %} <span class="muted small">{{ (s.last.ended - s.last.started)|duration }}</span>{% endif %}{% else %}<span class="muted">not yet</span>{% endif %}</td>
+    <td>{% if s.last %}<a href="/jobs/log/{{ s.name }}">Log</a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
 {% if downloads %}
 <h2>Downloads</h2>
 <table class="gaps">
@@ -40,8 +55,8 @@ Queue several issues with Select on a series page. Downloads are fetched one at 
   </tr>
   {% endfor %}
 </table>
-<h2>OCR and summaries</h2>
 {% endif %}
+{% if downloads or schedule %}<h2>OCR and summaries</h2>{% endif %}
 {% if jobs %}
 <table class="gaps">
   <tr><th>Issue</th><th>Job</th><th>Status</th><th>Queued</th><th>Finished</th><th></th></tr>

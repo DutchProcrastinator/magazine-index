@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db, download, duplicates, epub, jobs, languages, meta, ocr, pages, reading, scan, sources, trash, wiki
+from . import db, download, duplicates, epub, jobs, languages, meta, ocr, pages, reading, scan, schedule, sources, trash, wiki
 from .parse import natural_key
 from .sources import archive_org, browse, find as source_search
 
@@ -69,6 +69,10 @@ def human_size(n):
 
 
 templates.env.filters["size"] = human_size
+templates.env.filters["day"] = lambda t: time.strftime("%a %-d %b %H:%M", time.localtime(t))
+templates.env.filters["clock"] = lambda t: time.strftime("%H:%M:%S", time.localtime(t))
+templates.env.filters["duration"] = lambda s: (f"{s:.0f} s" if s < 60 else f"{s / 60:.0f} min" if s < 3600
+                                               else f"{int(s // 3600)} h {int(s % 3600 // 60)} min")
 templates.env.filters["when"] = lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
 
 db.init()
@@ -920,7 +924,22 @@ def jobs_status():
 @app.get("/jobs")
 def jobs_page(request: Request):
     jobs.fail_orphan_summaries(con())
-    return render(request, "jobs.html", jobs=jobs.listing(con(), 200), left=jobs.remaining(con()), downloads=download.listing(con()))
+    return render(request, "jobs.html", jobs=jobs.listing(con(), 200), left=jobs.remaining(con()), downloads=download.listing(con()),
+                  schedule=schedule.overview())
+
+
+@app.get("/jobs/log/{name}")
+def job_log(request: Request, name: str, run: str = ""):
+    """The log of one run of a scheduled job, the last one unless `run` says otherwise."""
+    if name not in schedule.JOBS:
+        raise HTTPException(404)
+    title, often, about, _ = schedule.JOBS[name]
+    runs = schedule.runs(name)
+    chosen = next((r for r in runs if r["id"] == run), None) if run else next(iter(runs), None)
+    if run and not chosen:
+        raise HTTPException(404)
+    return render(request, "job_log.html", title=title, often=often, about=about, runs=runs, run=chosen,
+                  lines=schedule.log(chosen["id"]) if chosen else [], max_lines=schedule.MAX_LINES)
 
 
 @app.post("/jobs/{job_id}/cancel")

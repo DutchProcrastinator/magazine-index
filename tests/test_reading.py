@@ -56,6 +56,13 @@ def test_routes(con, monkeypatch):  # noqa: F811
     assert "Page 5 of 100" in c.get("/reading").text and "Continue reading" in c.get("/").text
     assert "Continue (page 5/100)" in c.get("/item/1").text
     assert "width:5%" in c.get("/series/1").text
+    # Reset from the front page: back to unread, and still on the Read later list
+    c.post("/item/1/mark", data={"what": "later"})
+    assert "Reset progress" in c.get("/").text and "Reset progress" in c.get("/item/1").text
+    r = c.post("/item/1/mark", data={"what": "unread"}, headers={"referer": "http://testserver/"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("/")
+    assert "Continue reading" not in c.get("/").text and "Reset progress" not in c.get("/item/1").text
+    assert [r["id"] for r in reading.shelf(con, "later")] == [1]
     c.post("/item/1/mark", data={"what": "read"})
     assert "Read again" in c.get("/item/1").text and 'class="card read"' in c.get("/series/1").text
     page = c.get("/reading").text

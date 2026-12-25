@@ -177,6 +177,14 @@ h2[id] { scroll-margin-top:4rem; }
 
 /* reading state */
 .reading-row h2 a:hover { text-decoration:underline; }
+.cardbox { position:relative; min-width:0; }
+.cardbox .reset { position:absolute; top:.3rem; right:.3rem; margin:0; }
+.cardbox .reset button { width:1.9rem; height:1.9rem; padding:0; line-height:1; border-radius:50%; background:#000b; color:#fff; border-color:#fff5; }
+.cardbox .reset button:hover { background:#4a2a24; }
+@media (hover:hover) {
+  .cardbox .reset { opacity:0; }
+  .cardbox:hover .reset, .cardbox:focus-within .reset { opacity:1; }
+}
 .grid.row { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:130px; overflow-x:auto; padding:.3rem 0 .6rem; }
 
 /* duplicate scans */

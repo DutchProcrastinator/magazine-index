@@ -51,7 +51,7 @@
 
     <form method="post" action="/item/{{ item.id }}/mark" class="inline">
       {% if rd and rd.done %}<span class="muted">✓ Read</span>{% else %}<button name="what" value="read">Mark read</button>{% endif %}
-      {% if rd and (rd.done or started) %}<button name="what" value="unread" title="Also forgets the page you were on">Mark unread</button>{% endif %}
+      {% if rd and (rd.done or started) %}<button name="what" value="unread" title="Forgets the page you were on">{{ 'Mark unread' if rd.done else 'Reset progress' }}</button>{% endif %}
       {% if rd and rd.later %}<button name="what" value="notlater">Remove from Read later</button>{% else %}<button name="what" value="later">Read later</button>{% endif %}
     </form>
     {% if item.missing %}<p class="warn">This file isn’t in the library (any more).{% if trashed %} See the <a href="/trash"><u>trash</u></a>.{% endif %}</p>

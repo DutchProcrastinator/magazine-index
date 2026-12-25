@@ -1,6 +1,7 @@
 # Handoff
 
 ## Completed (2026-12-25)
+- Reading progress can be reset: ✕ on the cards of "Continue reading" (front page, `/reading`) and "Reset progress" on the issue page; tested live.
 - `/jobs` shows how many magazine issues still need OCR and a summary (`jobs.remaining()`; books not counted), worked out when the page loads.
 - `/browse`: adult toggle and A–Z list. Settings: more languages, and auto-delete of issues in other languages (on). Live check of the 570 issues with text: none found. Not tried yet: adding a language for real (full crawl the night after).
 - Deleting in the app (issue, selection, whole magazine) with `/trash`; tested live with a throwaway magazine. Works in all library folders since the permissions were fixed.
@@ -20,7 +21,7 @@
 ## Current State
 - **EDGE, still to do:** 58 issues have OCR but no summary; 60 more (#125, July 2003, and later) need both. The Grok run below is working through the 58. Item IDs: `/tmp/claude-run-ids` on LXC 305 (lost at a reboot).
 - Grok (Cursor `agent` CLI on 192.168.0.42, 2-week trial from 2026-12-25): `grok-4.7-medium` takes 60-100 s and about 76k input + 11k output tokens per issue. Low effort was no faster or cheaper. It lists more entries than Claude (80-90 against 45-60); titles and scores match the OCR text about as well. The CLI doesn't show the limit; the user reads it: 1% of the week after the first 4 issues, still 1% while the 13th was done, 4% after about 51 (2026-12-25 11:17), 6% after 79 (11:44): about 13 issues per percent, may lag.
-- `main`: 288 tests passed at the last code change; everything deployed, committed and pushed.
+- `main`: 305 tests passed at the last code change; everything deployed, committed and pushed.
 - DB from before the review work: `/var/lib/magazine-index/magindex.before-review.sqlite` on LXC 305. Delete it, and the older `magindex.before-idfix.sqlite`, once everything looks right.
 - PU #58 and #59 are corrected in the metadata; the files are still named `058.PDF` (is #59) and `059.PDF` (is #58).
 - The new listings were read on the PC, so the catalog timer only re-reads each once it is older than its `Site.days`. 4,878 fanac.org issues have no language label.

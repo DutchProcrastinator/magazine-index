@@ -1,8 +1,13 @@
 {# Opens the reader where you left off. No data-id: these cards can't be selected for bulk edits. #}
 {% set rd = reading.get(it.id) %}
+<div class="cardbox">
 <a class="card" href="/read/{{ it.id }}" title="{{ it.title }}">
   <img loading="lazy" src="{{ cover_url(it.id) }}" alt="">
   <span class="t">{{ it.series_name if it.issue else it.title }}{% if it.issue %} #{{ it.issue }}{% endif %}</span>
   <span class="s">{% if rd and rd.total and not rd.done and (rd.page or rd.pos) %}{{ 'Chapter' if it.format == 'epub' else 'Page' }} {{ rd.page + 1 }} of {{ rd.total }}{% else %}{{ it.date_label or '' }}{% endif %}</span>
   <span class="progress"{% if rd and rd.total and not rd.done %} style="width:{{ (100 * rd.share)|round|int }}%"{% endif %}></span>
 </a>
+{% if rd and (rd.done or rd.page or rd.pos) %}<form method="post" action="/item/{{ it.id }}/mark" class="reset">
+  {% set ask = ('Mark “' ~ it.title ~ '” unread?') if rd.done else ('Reset progress of “' ~ it.title ~ '”? This forgets the page you were on.') %}
+  <button name="what" value="unread" title="{{ 'Mark unread' if rd.done else 'Reset progress' }}" aria-label="{{ 'Mark unread' if rd.done else 'Reset progress' }}: {{ it.title }}" onclick="return confirm({{ ask|tojson|forceescape }})">✕</button></form>{% endif %}
+</div>

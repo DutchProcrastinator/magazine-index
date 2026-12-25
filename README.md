@@ -19,7 +19,7 @@ magazines and books (CBZ, CBR, CB7, PDF and EPUB), organised by series and year.
   and reading progress. Arrow keys move through cover grids (Enter opens) and between issues on
   the issue page (Esc back to the series).
 - Reading progress on the server, so every device continues where you left off: a Reading page with
-  what you are reading, what comes next, a read-later list and what you finished.
+  what you are reading, what comes next, a read-later list and what you finished. Progress can be reset there, on the front page and per issue.
 - EPUB reader with chapters, text size and dark, sepia and light themes.
 - Duplicate scans side by side, with the pages that one has and the other lacks.
 - Metadata per issue (issue, volume, year, month, type, cover story, cover lines, tags, notes)

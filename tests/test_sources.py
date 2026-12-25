@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from magindex import sources
@@ -107,8 +109,8 @@ def gap(con, monkeypatch):  # noqa: F811
     class Shared:   # the search closes its connection
         def __getattr__(self, k):
             return (lambda: None) if k == "close" else getattr(con, k)
-    monkeypatch.setattr(gapsearch.threading, "Thread", Now)
     monkeypatch.setattr(gapsearch, "_lock", gapsearch.threading.RLock())
+    monkeypatch.setattr(gapsearch, "threading", SimpleNamespace(Thread=Now))   # not in the real module: others use it
     monkeypatch.setattr(gapsearch.db, "connect", lambda: Shared())
 
     def run(*sites, **kw):

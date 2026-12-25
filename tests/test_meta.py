@@ -149,3 +149,13 @@ def test_cover_misreads_that_are_no_conflict():
 def meta_conflicts(eff, sugg, series=None, magazine=None):
     from magindex import meta
     return meta.conflicts(eff, sugg, set(), series, magazine)
+
+
+def test_years_before_1950(con):
+    from magindex import meta
+    con.execute("UPDATE item SET relpath='! English/Radio News/Radio News Issue 003 (March 1923).pdf' WHERE id=1")
+    meta.apply(con, 1)
+    assert (row(con, 1)["year"], row(con, 1)["month"], row(con, 1)["date_label"]) == (1923, 3, "March 1923")
+    meta.set_fields(con, 2, {"year": "1899"})
+    assert row(con, 2)["year"] == 1899
+    assert meta.norm("year", 23) is None and meta.norm("year", 9999) is None

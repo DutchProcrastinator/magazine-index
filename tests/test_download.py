@@ -303,3 +303,36 @@ def test_added_language_gets_its_folder(lib, listed, monkeypatch):
     serve(monkeypatch, lambda off: Response(PDF))
     download.run_next(lib.con)
     assert last(lib)["relpath"].startswith("! German/Kijk/") and (lib.root / "! German").is_dir()
+
+
+def ends():
+    import struct
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("001.jpg", b"x" * 9000)
+    seven = b"7z\xbc\xaf\x27\x1c\x00\x04" + b"\0" * 4 + struct.pack("<QQ", 9000, 100) + b"\0" * 4 + b"x" * 9100
+    return {"pdf": b"%PDF-1.4\n" + b"x" * 9000 + b"\n%%EOF\n", "cbz": buf.getvalue(), "cb7": seven,
+            "cbr": b"Rar!\x1a\x07\x00" + b"x" * 9000 + b"\xc4\x3d\x7b\x00\x40\x07\x00"}
+
+
+@pytest.mark.parametrize("ext", ["pdf", "cbz", "cb7", "cbr"])
+def test_cut_off_without_a_known_size(lib, monkeypatch, ext):
+    data = ends()[ext]
+
+    def unsized(cut):
+        def respond(off):
+            r = Response(data, cut=cut)
+            r.headers = {}
+            return r
+        return respond
+    download.enqueue(lib.con, lib.sid, offer(lib, "Edge Issue 43 (March 1997)"))
+    for cut, status in ((len(data) - 50, "error"), (None, "done")):
+        serve(monkeypatch, unsized(cut))
+        monkeypatch.setattr(archive_org, "pick_file", lambda *a: {"name": f"scan.{ext}", "size": None, "md5": None})
+        download.run_next(lib.con)
+        assert last(lib)["status"] == status, last(lib)["error"]
+        if status == "error":
+            assert "cut off" in last(lib)["error"] and not list(download.part_dir().iterdir())
+            download.retry(lib.con, last(lib)["id"])
+    assert (lib.root / last(lib)["relpath"]).read_bytes() == data

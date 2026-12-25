@@ -85,3 +85,43 @@ def test_move_keeps_live_item_not_a_deleted_copy(tmp_path, monkeypatch):
         assert stats["moved"] == 1 and stats["missing"] == 0
         row = con.execute("SELECT id, missing FROM item WHERE relpath LIKE ?", (f"%{order} moved.cbz",)).fetchone()
         assert (row["id"], row["missing"]) == (ids[live.name], 0)
+
+
+def test_replaced_file_drops_cover_and_text(tmp_path, monkeypatch):
+    from magindex import pages
+    con, scan, lib, root = _scan_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(pages, "CACHE_DIR", tmp_path / "cache")
+    names = [root / "! English" / "EDGE" / f"EDGE Issue 00{n}.cbz" for n in (1, 2, 3)]
+    for f in names:
+        f.write_bytes(f.name.encode())
+    scan.scan_library(con, lib)
+
+    def fill():
+        for r in con.execute("SELECT id FROM item").fetchall():
+            for kind in ("raw", "pdf"):
+                (tmp_path / "cache" / kind / str(r["id"])).mkdir(parents=True, exist_ok=True)
+            pages.thumb_path(r["id"]).parent.mkdir(exist_ok=True)
+            pages.thumb_path(r["id"]).write_bytes(b"old")
+            con.execute("DELETE FROM page_text WHERE item_id=?", (r["id"],))
+            con.execute("INSERT INTO page_text (item_id, page, text) VALUES (?, 0, 'oldtext')", (r["id"],))
+            con.execute("INSERT OR REPLACE INTO item_ocr (item_id, status) VALUES (?, 'done')", (r["id"],))
+        con.commit()
+
+    def left():
+        found = {r[0] for r in con.execute("SELECT item_id FROM page_text JOIN page_fts ON page_fts.rowid=page_text.id"
+                                           " WHERE page_fts MATCH 'oldtext'")}
+        assert found == {r[0] for r in con.execute("SELECT item_id FROM item_ocr")}
+        assert found == {int(p.stem) for p in (tmp_path / "cache/thumbs").iterdir()}
+        assert found == {int(p.name) for k in ("raw", "pdf") for p in (tmp_path / "cache" / k).iterdir()}
+        return found
+    fill()
+    ids = {r["relpath"][-5]: r["id"] for r in con.execute("SELECT id, relpath FROM item")}
+    names[0].write_bytes(b"quite another scan of it")
+    names[1].touch()
+    import os
+    os.utime(names[1], (1, 1))                                                    # touched, but the same file
+    assert scan.scan_library(con, lib)["updated"] == 2
+    assert left() == {ids["2"], ids["3"]}
+    names[2].write_bytes(b"and another one")
+    assert scan.add_file(con, lib, "! English/EDGE/EDGE Issue 003.cbz") == ids["3"]
+    assert left() == {ids["2"]}

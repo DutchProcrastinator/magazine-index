@@ -80,3 +80,13 @@ def test_routes(con, monkeypatch):  # noqa: F811
     assert c.get("/opds/reading/x").status_code == 404
     from xml.etree import ElementTree
     ElementTree.fromstring(feed)
+
+
+def test_single_page(con):  # noqa: F811
+    reading.save(con, 1, 0, 1)
+    assert get(con)["done"]
+    con.execute("UPDATE item SET format='epub' WHERE id=2")                       # one chapter: has to be scrolled
+    reading.save(con, 2, 0, 1, pos=0.2)
+    assert not get(con, 2)["done"]
+    reading.save(con, 2, 0, 1, pos=1)
+    assert get(con, 2)["done"]

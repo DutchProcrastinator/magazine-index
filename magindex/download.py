@@ -12,9 +12,11 @@ import os
 import re
 import shutil
 import sqlite3
+import struct
 import sys
 import time
 import urllib.error
+import zipfile
 from collections import Counter
 from dataclasses import asdict
 
@@ -178,7 +180,7 @@ def takeable(con, series_id: int, missing=None, only=None) -> list:
             continue
         if any(k in known and known[k]["status"] in ("queued", "running", "done", "deleted") for k in keys):
             continue
-        if gone and any(sources._status(o, gone, None, False) == "have" for o in offers):
+        if gone and any(sources._status(o, gone, None, False, undated="have") == "have" for o in offers):
             continue
         if best := best_offer(offers):
             out.append(best)
@@ -313,7 +315,7 @@ def folder(con, series_id: int, year: int | None) -> str | None:
     for d, n in dirs.items():
         tops[d[:2]] += n
     top = tops.most_common(1)[0][0]
-    by_year = sum(n for d, n in dirs.items() if len(d) > 2 and re.fullmatch(r"(?:19|20)\d\d", d[2]))
+    by_year = sum(n for d, n in dirs.items() if len(d) > 2 and re.fullmatch(r"(?:18|19|20)\d\d", d[2]))
     return "/".join(top + ((str(year),) if year and by_year * 2 > sum(dirs.values()) else ()))
 
 
@@ -353,7 +355,7 @@ def _need_space(path, size: int):
 
 def fetch(con, src, row, remote: dict, part) -> None:
     """Download into `part`, continuing where an earlier attempt stopped, and check it."""
-    size, failures = remote["size"], 0
+    size, failures, expected = remote["size"], 0, None
     _need_space(part.parent, max(0, (size or 0) - (part.stat().st_size if part.exists() else 0)))
     while True:
         have = part.stat().st_size if part.exists() else 0
@@ -398,10 +400,27 @@ def fetch(con, src, row, remote: dict, part) -> None:
             _progress(con, row["id"], have)
             time.sleep(min(PROGRESS_SECONDS, max(0, until - time.monotonic())))
     _progress(con, row["id"], have)
-    check(part, remote)
+    check(part, remote, sized=bool(size or expected))
 
 
-def check(part, remote: dict):
+def has_end(part, ext: str) -> bool:
+    """Whether the file has the end its format should have: a download that was cut off lacks it."""
+    size = os.path.getsize(part)
+    with open(part, "rb") as f:
+        head = f.read(32)
+        f.seek(max(0, size - 4096))
+        tail = f.read()
+    if head.startswith(b"PK"):
+        return zipfile.is_zipfile(part)
+    if head.startswith(b"7z"):    # the start header says where the end header is and how long
+        return len(head) == 32 and size >= 32 + sum(struct.unpack("<QQ", head[12:28]))
+    if head.startswith(b"Rar!"):  # the end-of-archive block, RAR 5 or older
+        return b"\x1d\x77\x56\x51\x03\x05\x04\x00" in tail or b"\xc4\x3d\x7b\x00\x40\x07\x00" in tail
+    return ext != "pdf" or b"%%EOF" in tail
+
+
+def check(part, remote: dict, sized: bool = True):
+    """`sized`: the length was checked already. Without a length or checksum the end of the file has to be there."""
     with open(part, "rb") as f:
         head = f.read(1024)
         f.seek(0)
@@ -411,6 +430,9 @@ def check(part, remote: dict):
     if md5 != remote["md5"] or not ok:
         part.unlink()   # don't resume from a bad file
         raise Failed("the file is damaged (checksum differs)" if md5 != remote["md5"] else f"not a real {ext} file")
+    if not sized and not md5 and not has_end(part, ext):
+        part.unlink()
+        raise Failed("the file seems to be cut off (the site doesn't say how long it should be)")
 
 
 def place(part, root: str, rel: str) -> None:

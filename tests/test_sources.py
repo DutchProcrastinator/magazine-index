@@ -80,6 +80,10 @@ def test_status_of_weeklies_and_yearly_numbers():
     assert (status(n2, n1), status(row("z", "5", None, 1984, 5), n1)) == ("missing", "have")
     assert status(row("Kijk 2010 9", "9", None, 2010), row("k", "9", None, 2009)) == "unsure"
     assert status(row("Edge 90", "90", None, 2001), row("e", "90", None, 2000)) == "have"
+    undated, late = row("e", "9"), row("Edge 9", "9", None, 2010)       # may be another run of numbers
+    assert (status(late, undated), status(row("Edge 9", "9"), undated)) == ("unsure", "have")
+    assert status(late, undated, row("e", "9", None, 2010)) == "have"
+    assert sources._status(late, [undated], None, False, undated="have") == "have"
 
 
 # ---------- search on request ----------

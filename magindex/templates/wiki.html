@@ -7,7 +7,7 @@
 </div>
 <form class="scanform" method="get">
   <input name="q" value="{{ q }}" size="40">
-  <select name="lang">{% for l in ['en', 'nl'] %}<option {% if l == lang %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <select name="lang">{% for l in langs %}<option {% if l == lang %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
   <button>Search</button>
 </form>
 {% if error %}<p class="warn">{{ error }}</p>{% endif %}

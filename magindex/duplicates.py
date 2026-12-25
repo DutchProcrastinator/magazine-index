@@ -48,7 +48,8 @@ def _pdf_pages(path):
     import pypdfium2 as pdfium
     i, n = 0, 1
     while i < n:
-        with pages._pdfium(False):   # per page, so the reader can go in between
+        batch = []
+        with pages._pdfium(False):   # a few pages at a time, and handed over without the lock, so the reader can go in between
             doc = pdfium.PdfDocument(path)
             try:
                 n = len(doc)
@@ -56,10 +57,14 @@ def _pdf_pages(path):
                     page = doc[i]
                     img = page.render(scale=WIDTH / (page.get_width() or WIDTH)).to_pil()
                     page.close()
-                    yield i, img.convert("L"), None
+                    batch.append((i, img))
+                    if pages._urgent:   # the reader is waiting
+                        break
             finally:
                 doc.close()
         i += 1
+        for k, img in batch:
+            yield k, img.convert("L"), None
 
 
 def _archive_pages(item, path):

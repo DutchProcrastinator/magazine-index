@@ -24,9 +24,21 @@ MONTHS = {
 MONTH_ALT = "|".join(sorted(MONTHS, key=len, reverse=True))
 MONTH_RE = re.compile(r"\b(" + MONTH_ALT + r")\b", re.I)
 YEAR_RE = re.compile(r"\b(19[6-9]\d|20[0-4]\d)\b")
-# Between brackets a year can also be an older one; elsewhere 1942 may be anything.
+# Between brackets a year can also be an older one; elsewhere 1942 may be anything, so there it only counts
+# next to a month, right after the number, or when it would be the issue number otherwise (parse_path).
 OLD_YEAR_RE = re.compile(r"\b(1[89]\d\d|20[0-4]\d)\b")
+BARE_OLD_YEAR_RE = re.compile(r"19[0-5]\d")
 OLD_DATE_RE = re.compile(r"\b(?:" + MONTH_ALT + r")\b\.?,?\s+(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?(1[89]\d\d)\b", re.I)
+# A month without a year next to it only counts when it stands on its own ("Foo 12 March", "Foo May"), not as a word
+# of a title ("Devil May Cry", "Before the Fall", "Winter Games").
+_MONTH_WORD = r"(?<![^\W_])(?:" + MONTH_ALT + r")(?![^\W_])\.?"
+_MONTHS_RUN = rf"({_MONTH_WORD}(?:[\s\-–/&+_,]*{_MONTH_WORD})*)"
+_SEP = r"[\s\-–_.,/]*"
+_DAY = r"(?:(?:[12]?\d|3[01])(?:st|nd|rd|th)?(?!\d))"
+MONTH_YEAR_RE = re.compile(rf"{_MONTHS_RUN}{_SEP}(?:{_DAY}{_SEP})?(?:(?:18|19|20)\d\d(?!\d)|['’‘`]\d\d(?!\d))"
+                           rf"|(?<!\d)(?:18|19|20)\d\d{_SEP}(?:{_DAY}{_SEP})?{_MONTHS_RUN}", re.I)
+LONE_MONTH_RE = re.compile(rf"\d[\s\-–_.,/(]*{_MONTHS_RUN}"
+                           rf"|(?:^|[(\[])[\s\-–_.,]*{_MONTHS_RUN}(?=[\s\-–_.,]*(?:\d|$|[()\[\]]|issue|vol))", re.I)
 SHORT_YEAR_RE = re.compile(r"['’‘`](\d\d)\b")
 ISSUE_RE = re.compile(r"(?:\bIssue|\bIss\.|\bNo\.?|\bNumber|#)\s*0*(\d+[A-Za-z]?)\b", re.I)
 # "XBox Nation 08 (June 2003)": a bare number right before the date group
@@ -71,7 +83,15 @@ def title_from_filename(stem: str) -> str:
     return t.strip(" -_") or stem
 
 
-def parse_date(text: str):
+def month_in(text: str, series: str | None = None) -> int | None:
+    """The month in a name without a date between brackets. `series` (magazines only) allows a month without a year."""
+    m = MONTH_YEAR_RE.search(text)
+    if not m and series is not None:
+        m = LONE_MONTH_RE.search(re.sub(r"^\s*" + re.escape(series) + r"(?!\w)", "", text, flags=re.I))
+    return MONTHS[MONTH_RE.search(next(filter(None, m.groups())).replace("_", " "))[1].lower()] if m else None
+
+
+def parse_date(text: str, series: str | None = None):
     """Find (year, month, label) in a filename stem. Prefers the last (...) group with a year."""
     groups = [g for g in re.findall(r"\(([^()]*)\)", text) if OLD_YEAR_RE.search(g)]
     label = groups[-1].strip() if groups else None
@@ -87,8 +107,11 @@ def parse_date(text: str):
             year = 1900 + yy if yy >= 50 else 2000 + yy
             m = MONTH_RE.search(label)
             return year, MONTHS[m.group(1).lower()], f"{MONTH_NAMES[MONTHS[m.group(1).lower()]]} {year}"
-    m = MONTH_RE.search(hay)
-    month = MONTHS[m.group(1).lower()] if m else None
+    if label:
+        m = MONTH_RE.search(hay)
+        month = MONTHS[m.group(1).lower()] if m else None
+    else:
+        month = month_in(text, series)
     if label is None and year:
         # e.g. "Total Gamer (Canada) April 2002": label = "<Month> <Year>" if adjacent
         mm = re.search(r"(?:\b(" + MONTH_ALT + r")\b[\s,-]*)?\b" + str(year) + r"\b", text, re.I)
@@ -127,7 +150,7 @@ def parse_path(relpath: str) -> Parsed:
     folder_volume = None
     named = []
     for i, d in enumerate(dirs):
-        if re.fullmatch(r"(19|20)\d\d", d.strip()):
+        if re.fullmatch(r"(18|19|20)\d\d", d.strip()):
             folder_year = int(d)
         elif m := re.fullmatch(r"(?:jaargang|volume|vol\.?)\s*0*(\d+)", d.strip(), re.I):
             folder_volume = int(m.group(1))
@@ -141,23 +164,34 @@ def parse_path(relpath: str) -> Parsed:
     vol_m = VOLUME_RE.search(stem)
     # "cgw_2.3": volume 2, number 3
     vn = re.search(r"(?:^|[\s_-])0*(\d{1,2})\.0*(\d{1,2})$", stem)
-    year, month, label = parse_date(stem)
+    year, month, label = parse_date(stem, series if language else None)
     ym = YM_RE.search(stem)
     if ym and month is None:
         year, month = int(ym.group(1)), int(ym.group(2))
         label = f"{MONTH_NAMES[month]} {year}"
     issue = issue_m.group(1) if issue_m else None
+    issue_end = issue_m.end() if issue_m else None
     volume = int(vol_m.group(1)) if vol_m else folder_volume
     if issue is None and vn and volume is None:
         volume, issue = int(vn.group(1)), vn.group(2)
     if issue is None and not ym:
         day = str(day_of(stem, sure=True))   # "January 4, 1960" is not number 4
-        for n in LOOSE_NUM_RE.findall(stem):
+        for m in LOOSE_NUM_RE.finditer(stem):
+            n = m[1]
             if n == day:
                 continue
+            if language and year is None and BARE_OLD_YEAR_RE.fullmatch(n) and folder_year in (None, int(n)):
+                year = int(n)   # "Foo 1955"
+                continue
             if not (len(n) == 4 and (YEAR_RE.fullmatch(n) or n == str(year))) and not (vol_m and n == vol_m.group(1)):
-                issue = n
+                issue, issue_end = n, m.end()
                 break
+    if language and year is None and issue_end:   # "Foo 12 1955"
+        if (m := re.match(r"[\s\-–_.,(]*(\d{4})(?!\d)", stem[issue_end:])) and BARE_OLD_YEAR_RE.fullmatch(m[1]) \
+                and folder_year in (None, int(m[1])):
+            year = int(m[1])
+    if year and label is None:
+        label = f"{MONTH_NAMES[month]} {year}" if month else str(year)
     if year is None:
         year = folder_year
     # Specials/Supplements subfolders count always; title words only for files without an

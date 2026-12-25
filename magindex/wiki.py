@@ -16,7 +16,12 @@ KEYS = {
 }
 
 
+LANGS = ("en", "nl")
+
+
 def _get(lang, params):
+    if lang not in LANGS:   # it becomes part of the host name
+        raise ValueError(f"no such Wikipedia: {lang}")
     url = f"https://{lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode({**params, "format": "json",
                                                                               "formatversion": 2})
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=15) as r:

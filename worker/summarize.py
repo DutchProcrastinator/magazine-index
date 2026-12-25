@@ -160,7 +160,7 @@ def queue_loop():
             print(f"queue: {tried} issues tried, stopping", flush=True)
             return
         try:
-            job = json.loads(http("/api/jobs/summary/next"))
+            job = json.loads(http("/api/jobs/summary/next", {}))
         except (urllib.error.URLError, OSError, ValueError) as e:
             print(f"queue: {e}", flush=True)
             time.sleep(POLL)

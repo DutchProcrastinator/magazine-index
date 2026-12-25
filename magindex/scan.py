@@ -11,7 +11,7 @@ import os
 import sys
 import time
 
-from . import db, meta
+from . import db, meta, pages
 from .parse import BOOK_EXTS, parse_path
 
 CHUNK = 64 * 1024
@@ -60,6 +60,14 @@ def series_id(con, cache, library_id, name, language):
     return cache[key]
 
 
+def _replaced(con, item_id):
+    """The file of an item has other content now: its page list and text no longer apply. The caller also has to
+    call pages.forget() after the commit; before it, a cover could still be made with the old page list."""
+    con.execute("UPDATE item SET format=NULL, pages=NULL, page_count=NULL WHERE id=?", (item_id,))
+    con.execute("DELETE FROM page_text WHERE item_id=?", (item_id,))
+    con.execute("DELETE FROM item_ocr WHERE item_id=?", (item_id,))
+
+
 # A scan that would flag more than this many items AND this share of a library as missing
 # is treated as a mount problem and flags nothing.
 MAX_MISSING = 200
@@ -75,7 +83,7 @@ def scan_library(con, lib, progress=None) -> dict:
     existing = {r["relpath"]: r for r in con.execute(
         "SELECT id, relpath, size, mtime, phash, missing FROM item WHERE library_id=?", (lib["id"],))}
     seen = set()
-    new_files = []
+    new_files, replaced = [], []
     cache = {}
 
     for full, rel in walk(root):
@@ -95,10 +103,11 @@ def scan_library(con, lib, progress=None) -> dict:
             stats["errors"] += 1
             continue
         if row:
-            if ph != row["phash"]:  # content changed: forget cached page list
-                con.execute("UPDATE item SET phash=?, format=NULL, pages=NULL, page_count=NULL WHERE id=?",
-                            (ph, row["id"]))
-            con.execute("UPDATE item SET size=?, mtime=?, missing=0 WHERE id=?", (st.st_size, st.st_mtime, row["id"]))
+            if ph != row["phash"]:
+                _replaced(con, row["id"])
+                replaced.append(row["id"])
+            con.execute("UPDATE item SET size=?, mtime=?, phash=?, missing=0 WHERE id=?",
+                        (st.st_size, st.st_mtime, ph, row["id"]))
             stats["updated"] += 1
         else:
             new_files.append((rel, st, ph))
@@ -140,6 +149,8 @@ def scan_library(con, lib, progress=None) -> dict:
     con.execute(db.DROP_EMPTY_SERIES + " AND library_id=?", (lib["id"],))
     con.execute("UPDATE scan_log SET finished_at=datetime('now'), summary=? WHERE id=?", (repr(stats), log_id))
     con.commit()
+    for i in replaced:
+        pages.forget(i)
     return stats
 
 
@@ -148,13 +159,16 @@ def add_file(con, lib, rel: str) -> int:
     full = os.path.join(lib["root"], *rel.split("/"))
     st, ph, p = os.stat(full), partial_hash(full, os.path.getsize(full)), parse_path(rel)
     con.commit()
+    changed = False
     con.execute("BEGIN IMMEDIATE")   # waits for a running scan, which may have added it already
     try:
-        row = con.execute("SELECT id FROM item WHERE library_id=? AND relpath=?", (lib["id"], rel)).fetchone()
+        row = con.execute("SELECT id, phash FROM item WHERE library_id=? AND relpath=?", (lib["id"], rel)).fetchone()
         if row:
-            con.execute("UPDATE item SET size=?, mtime=?, phash=?, missing=0, format=NULL, pages=NULL, page_count=NULL"
-                        " WHERE id=?", (st.st_size, st.st_mtime, ph, row["id"]))
-            item_id = row["id"]
+            item_id, changed = row["id"], ph != row["phash"]
+            con.execute("UPDATE item SET size=?, mtime=?, phash=?, missing=0 WHERE id=?",
+                        (st.st_size, st.st_mtime, ph, item_id))
+            if changed:
+                _replaced(con, item_id)
         else:
             item_id = con.execute(
                 "INSERT INTO item (library_id, series_id, relpath, title, size, mtime, phash) VALUES (?,?,?,?,?,?,?)",
@@ -165,6 +179,8 @@ def add_file(con, lib, rel: str) -> int:
     except BaseException:
         con.rollback()
         raise
+    if changed:
+        pages.forget(item_id)
     return item_id
 
 
@@ -204,7 +220,6 @@ def reparse_all() -> int:
 
 def make_thumbs() -> dict:
     """Pregenerate missing cover thumbnails (also fills page counts)."""
-    from . import pages
     db.init()
     con = db.connect()
     stats = {"done": 0, "failed": 0}

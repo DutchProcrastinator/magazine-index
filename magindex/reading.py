@@ -21,7 +21,7 @@ def save(con, item_id: int, page: int, total: int, pos: float = 0, at: int | Non
     page, pos = max(0, min(page, total - 1)), max(0.0, min(pos, 1.0))
     # A page on screen counts as read; an EPUB chapter counts for as far as it was scrolled.
     share = (page + (pos if item["format"] == "epub" else 1)) / total
-    done = share >= DONE_SHARE and (total > 1 or pos > 0)
+    done = share >= DONE_SHARE
     cur = con.execute(
         "INSERT INTO reading (item_id, page, total, pos, share, done, updated_at) VALUES (?,?,?,?,?,?,?)"
         " ON CONFLICT (item_id) DO UPDATE SET page=excluded.page, total=excluded.total, pos=excluded.pos,"

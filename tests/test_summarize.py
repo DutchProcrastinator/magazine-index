@@ -43,6 +43,15 @@ def test_words_before_the_json_are_ignored(worker):
     assert worker.parse("Let me read it." + json.dumps({"summary": "s"}))["summary"] == "s"
 
 
+def test_jobs_are_claimed_with_a_post(worker, monkeypatch):
+    bodies = []
+    monkeypatch.setattr(worker, "MAX", 1)
+    monkeypatch.setattr(worker, "http", lambda path, body=None: bodies.append((path, body)) or b'{"job": 1, "item_id": 7}')
+    monkeypatch.setattr(worker, "summarize", lambda i, force=False: None)
+    worker.queue_loop()
+    assert bodies[0] == ("/api/jobs/summary/next", {})
+
+
 def test_queue_stops_at_the_cap(worker, monkeypatch):
     calls = []
     monkeypatch.setattr(worker, "MAX", 2)

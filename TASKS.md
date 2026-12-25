@@ -94,6 +94,10 @@
 - [x] Delete issues and whole magazines in the app, with a trash (`/trash`, 2026-12-25)
 - [x] 43 folders the LXC could not write to (Guides, RPG, a few in Magazines) made writable on the Proxmox host (2026-12-25, `chmod 777`, list in `/root/magazine-dirs-755-20261225.lst` there). Folders made from the PC seem to get 755 again: deleting in those says "no permission"
 
+## Maintenance
+- [x] Review findings fixed (2026-12-25): years before 1950, bare years 1900–1959, month names in titles, stale cover/OCR of replaced files, undated issues hiding offers, cut-off downloads, empty delete, Wikipedia host, cross-site writes, job claim by GET, PDF lock in the duplicate reader, one-page issues
+- [ ] Remove `summary_next_old` (GET) from `app.py` once the Grok run that started on 2026-12-25 has ended
+
 ## Later
 - [ ] Downloader: compare the library against sites like retromags.com, archive.org and the Video Game History Foundation archive (https://archive.gamehistory.org/folder/9a193e8c-67e0-45ff-98d2-a33e85721cc4), Gaming Alexandria magazine sets (https://www.gamingalexandria.com/wp/magazine-sets/) to find missing issues, download them and sort them into the library
   - More candidates (unverified): archive.org "Game and Gamer Magazines" + computer magazine collections, Amiga Magazine Rack (https://amr.abime.net), 8+bit Magazine Rack directory (https://sites.google.com/view/retromagz/northern), oldgamemags.com, Pix's Origin Adventures PC Zone/PC Review scans (https://www.pixsoriginadventures.co.uk/pc-review-scans), Spectrum Computing / RetroPDF, Atarimania

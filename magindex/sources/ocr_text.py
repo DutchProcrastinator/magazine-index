@@ -60,7 +60,7 @@ def candidates(con, items) -> dict[str, str]:
                 match = [i for i in own if i["size"] == o["size"]] if o["size"] in sizes else []
             else:
                 match = [i for i in own if (not o["size"] or o["size"] >= i["size"])
-                         and _status(o, [i], region, False) == "have"]
+                         and _status(o, [i], region, False, undated="have") == "have"]
             if match:
                 hits[o["ident"]] += 1
                 newest[o["ident"]] = max(newest.get(o["ident"], ""), *(i["added_at"] for i in match))

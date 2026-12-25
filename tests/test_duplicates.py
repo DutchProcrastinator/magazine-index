@@ -92,3 +92,19 @@ def test_page(scans, monkeypatch):
     assert c.get("/api/duplicates/remove").json() == []
     assert c.post("/duplicates/choose", data={"id": ["1", "3"]}).status_code == 400
     assert c.get("/gaps").status_code == 200
+
+
+def test_pdf_pages_are_handed_over_without_the_lock(tmp_path, monkeypatch):
+    pdfium = pytest.importorskip("pypdfium2")
+    from magindex import pages
+    doc = pdfium.PdfDocument.new()
+    for _ in range(12):
+        doc.new_page(200, 300)
+    path = str(tmp_path / "a.pdf")
+    doc.save(path)
+    doc.close()
+    seen = []
+    for i, img, _ in duplicates._pdf_pages(path):
+        assert not pages._pdf_lock.locked()
+        seen.append(i)
+    assert seen == list(range(12))

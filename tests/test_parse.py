@@ -83,3 +83,32 @@ def test_full_dates():
     assert (p.issue, p.year, p.month) == (None, 1960, 1)
     p = parse_path("! English/Radio News/Radio News Issue 003 (March 1923).pdf")
     assert (p.issue, p.year, p.month) == ("3", 1923, 3)
+
+
+def ymi(name, folder="! English/Foo"):
+    r = p(name, folder)
+    return r.issue, r.year, r.month
+
+
+def test_bare_years_before_1960():
+    assert ymi("Foo 1955.pdf") == (None, 1955, None) and ymi("Foo 1960.pdf") == (None, 1960, None)
+    assert p("Foo 1955.pdf", "! English/Foo").date_label == "1955"
+    assert ymi("Foo 12 1955.pdf") == ("12", 1955, None) and ymi("Foo Issue 12 - 1955.pdf") == ("12", 1955, None)
+    assert ymi("Foo 1955 March.pdf") == (None, 1955, 3)
+    assert ymi("Foo 1955.pdf", "! English/Foo/1955") == (None, 1955, None)
+    assert ymi("Foo 1955.pdf", "! English/Foo/1998") == ("1955", 1998, None)      # number 1955 of a weekly
+    assert ymi("Foo 110 Battlefield 1942 demo.pdf") == ("110", None, None)
+    assert ymi("Foo Issue 3.pdf", "! English/Foo/1899") == ("3", 1899, None)
+    assert parse_path("Battlefield 1942 - Prima.pdf").year is None                # a game guide
+
+
+def test_month_names_in_titles():
+    for name in ("Devil May Cry 3 - Prima.pdf", "Before the Fall.pdf", "Cold Winter - Prima.pdf", "March Madness 2007.pdf"):
+        assert parse_path(name).month is None and p(name, "! English/Foo").month is None, name
+    assert ymi("Winter Games 12.pdf", "! English/Winter Games") == ("12", None, None)
+    assert ymi("Winter Games 1985.pdf", "! English/Winter Games") == (None, 1985, None)
+    assert ymi("Winter Games 12 (May 1985).pdf", "! English/Winter Games") == ("12", 1985, 5)
+    # Real months without a date between brackets
+    assert ymi("Foo March.pdf", "! English/Foo/1999") == (None, 1999, 3)
+    assert ymi("Foo 12 June-July.pdf") == ("12", None, 6) and ymi("foo_12_aug_text.pdf") == ("12", None, 8)
+    assert ymi("Foo Dec 24 1998.pdf") == (None, 1998, 12) and ymi("Foo 1998-Autumn.pdf") == (None, 1998, 9)

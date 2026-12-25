@@ -142,8 +142,8 @@ def test_look_only(con, site):  # noqa: F811
 
 def test_find_knows_other_spelling(con, site):  # noqa: F811
     s = con.execute("INSERT INTO series (library_id, name, language) VALUES (1, 'Tips & Tricks', 'English')").lastrowid
-    con.execute("INSERT INTO item (library_id, series_id, relpath, title, issue, size, mtime, phash)"
-                " VALUES (1, ?, 'tt5', 'x', '5', 1, 1, 'h')", (s,))
+    con.execute("INSERT INTO item (library_id, series_id, relpath, title, issue, year, size, mtime, phash)"
+                " VALUES (1, ?, 'tt5', 'x', '5', 1995, 1, 1, 'h')", (s,))
     con.commit()
     site.crawl = entries("Tips Tricks Issue 5 (June 1995)", "Tips Tricks Issue 6 (July 1995)")
     site.refresh()

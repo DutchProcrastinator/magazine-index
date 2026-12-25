@@ -417,6 +417,13 @@ def _write_thumb(item_id, img):
     tmp.rename(out)
 
 
+def forget(item_id) -> None:
+    """Drop the cover and the cached pages of an item whose file was replaced."""
+    thumb_path(item_id).unlink(missing_ok=True)
+    for kind in ("raw", "pdf"):
+        shutil.rmtree(CACHE_DIR / kind / str(item_id), ignore_errors=True)
+
+
 def get_thumb(con, item, path) -> Path:
     out = thumb_path(item["id"])
     if out.exists():

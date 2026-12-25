@@ -37,7 +37,31 @@ SORTS = {
     "title": ("Title", "title COLLATE NOCASE, " + ITEM_ORDER, "title COLLATE NOCASE DESC, " + ITEM_ORDER),
 }
 
-app = FastAPI(title="magazine-index")
+def _host(url: str) -> str | None:
+    try:
+        return urllib.parse.urlsplit(url).hostname
+    except ValueError:
+        return None
+
+
+def same_site(request: Request):
+    """Refuse a write that another website sends through the user's browser (there is no login to protect this).
+    Holds for every route. Browsers send Origin with each POST; for one that doesn't, Sec-Fetch-Site or Referer tells.
+    A request with none of the three doesn't come from a web page: the workers and scripts."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    h = request.headers
+    if "origin" in h:
+        ok = _host(h["origin"]) == request.url.hostname   # "null" has no host: refused
+    elif "sec-fetch-site" in h:
+        ok = h["sec-fetch-site"] in ("same-origin", "none")
+    else:
+        ok = _host(h.get("referer", "")) in (None, request.url.hostname)
+    if not ok:
+        raise HTTPException(403, "this form was sent by another site")
+
+
+app = FastAPI(title="magazine-index", dependencies=[Depends(same_site)])
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["month_name"] = lambda m: MONTH_NAMES[m] if m else ""
@@ -380,13 +404,6 @@ def search(request: Request, q: str = ""):
 
 # ---------- deleting ----------
 
-def same_site(request: Request):
-    """Refuse a form that another website sends through the user's browser (there is no login to protect this)."""
-    origin = request.headers.get("origin")
-    if origin and urllib.parse.urlsplit(origin).hostname != request.url.hostname:
-        raise HTTPException(403, "this form was sent by another site")
-
-
 async def _settle(seconds=4) -> bool:
     """Give the trash worker a moment, so the next page shows the result. False when it needs longer."""
     until = time.monotonic() + seconds
@@ -399,6 +416,8 @@ async def _settle(seconds=4) -> bool:
 
 async def _delete(request, item_ids, to: str | None = None):
     """Move items to the trash, then go to `to` (default: the page this came from)."""
+    if not item_ids:
+        return RedirectResponse(to, status_code=303) if to else back(request)
     marks = ",".join("?" * len(item_ids))
     series = con().execute(f"SELECT DISTINCT series_id, library_id FROM item WHERE id IN ({marks})", item_ids).fetchall()
     trash.enqueue(con(), item_ids)
@@ -411,7 +430,7 @@ async def _delete(request, item_ids, to: str | None = None):
     return RedirectResponse(to, status_code=303) if to else back(request)
 
 
-@app.post("/item/{item_id}/delete", dependencies=[Depends(same_site)])
+@app.post("/item/{item_id}/delete")
 async def item_delete(request: Request, item_id: int):
     item = item_or_404(item_id)
     folder = _neighbours(item)[0]
@@ -421,7 +440,7 @@ async def item_delete(request: Request, item_id: int):
                          + (f"?dir={urllib.parse.quote(folder)}" if folder else ""))
 
 
-@app.post("/series/delete", dependencies=[Depends(same_site)])
+@app.post("/series/delete")
 async def series_delete(request: Request):
     """Whole magazines. Not for books: there a "series" is a folder with hundreds of different books."""
     ids = [int(i) for i in (await request.form()).getlist("id")]
@@ -442,7 +461,7 @@ def trash_page(request: Request):
                   busy=trash.pending(con()))
 
 
-@app.post("/trash", dependencies=[Depends(same_site)])
+@app.post("/trash")
 async def trash_action(request: Request):
     """One button: restore, purge or dismiss = the ids it stands for, comma-separated."""
     form = await request.form()
@@ -456,7 +475,9 @@ async def trash_action(request: Request):
 # ---------- metadata ----------
 
 def back(request, default="/"):
-    return RedirectResponse(request.headers.get("referer") or default, status_code=303)
+    """To the page the form was on, never to another site."""
+    referer = request.headers.get("referer") or ""
+    return RedirectResponse(referer if _host(referer) == request.url.hostname else default, status_code=303)
 
 
 @app.post("/item/{item_id}/edit")
@@ -498,7 +519,6 @@ async def items_bulk(request: Request):
             jobs.enqueue(con(), ids, "summary")
         return RedirectResponse("/jobs", status_code=303)
     if form.get("delete"):
-        same_site(request)
         return await _delete(request, ids)
     if form.get("mark") in ("read", "unread", "later"):
         reading.mark(con(), ids, form["mark"])
@@ -560,18 +580,22 @@ def _series(series_id):
 def series_wiki_search(request: Request, series_id: int, q: str = "", lang: str = ""):
     s = _series(series_id)
     lang = lang or ("nl" if (s["language"] or "").lower() == "dutch" else "en")
+    if lang not in wiki.LANGS:
+        raise HTTPException(400, "no such Wikipedia")
     q = q or s["name"]
     try:
         hits, error = wiki.search(q, lang), None
     except (urllib.error.URLError, OSError, ValueError) as e:
         hits, error = [], f"Wikipedia lookup failed: {e}"
-    return render(request, "wiki.html", series=s, hits=hits, q=q, lang=lang, error=error)
+    return render(request, "wiki.html", series=s, hits=hits, q=q, lang=lang, langs=wiki.LANGS, error=error)
 
 
 @app.post("/series/{series_id}/wiki")
 def series_wiki_apply(series_id: int, title: str = Form(...), lang: str = Form("en"),
                       overwrite: str = Form("")):
     s = _series(series_id)
+    if lang not in wiki.LANGS:
+        raise HTTPException(400, "no such Wikipedia")
     try:
         data = wiki.fetch(title, lang)
     except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
@@ -627,14 +651,14 @@ def gaps(request: Request, lib: int | None = None):
                   can_search=lib_row["kind"] == "magazines" and bool(source_search.enabled(con())))
 
 
-@app.post("/gaps/search", dependencies=[Depends(same_site)])
+@app.post("/gaps/search")
 def gaps_search(request: Request, lib: int | None = Form(None), series: int | None = Form(None)):
     """Look for missing issues of one magazine, or of all in a library, at the sources now."""
     gapsearch.start(con(), library_id=lib, series_id=series)
     return back(request, f"/available/{series}" if series else "/gaps")
 
 
-@app.post("/gaps/search/stop", dependencies=[Depends(same_site)])
+@app.post("/gaps/search/stop")
 def gaps_search_stop(request: Request):
     gapsearch.stop()
     return back(request, "/gaps")
@@ -649,7 +673,7 @@ def gaps_search_status(series: int | None = None):
     return s
 
 
-@app.post("/gaps/download", dependencies=[Depends(same_site)])
+@app.post("/gaps/download")
 def gaps_download(what: str = Form(...), lib: int | None = Form(None), series: int | None = Form(None)):
     """Queue the best copy of every issue the last search found (`what`=new), or of all that is available for one
     magazine or for those of a library (`what`=all)."""
@@ -721,7 +745,7 @@ async def downloads_add(request: Request):
         raise HTTPException(400, str(e))
 
 
-@app.post("/downloads/cancel-queued", dependencies=[Depends(same_site)])
+@app.post("/downloads/cancel-queued")
 def downloads_cancel_queued(request: Request):
     download.cancel_queued(con())
     return back(request, "/jobs")
@@ -790,7 +814,7 @@ def browse_page(request: Request, genre: str = "", language: str = "", q: str = 
     return render(request, "browse.html", **ctx)
 
 
-@app.post("/browse/adult", dependencies=[Depends(same_site)])
+@app.post("/browse/adult")
 def browse_adult(request: Request, on: int = Form(0)):
     """Show or hide adult magazines in the browser (remembered)."""
     db.set_setting(con(), "adult", bool(on))
@@ -1003,7 +1027,15 @@ def job_cancel(request: Request, job_id: int):
     return back(request, "/jobs")
 
 
-@app.get("/api/jobs/summary/next")
+@app.get("/api/jobs/summary/next", include_in_schema=False)
+def summary_next_old(request: Request):
+    """For a worker started before 2026-12-26, which claims with GET. Remove once none runs any more."""
+    if not request.headers.get("user-agent", "").startswith("Python-urllib/"):
+        raise HTTPException(405, "claiming a job takes a POST", {"Allow": "POST"})
+    return summary_next()
+
+
+@app.post("/api/jobs/summary/next")
 def summary_next():
     """Claim the next summary job (worker/summarize.py --queue); {} when there is none."""
     jobs.fail_orphan_summaries(con())
@@ -1169,7 +1201,7 @@ def settings(request: Request):
                   auto_delete=languages.auto_delete(con()), keep_days=trash.KEEP_DAYS)
 
 
-@app.post("/settings/languages", dependencies=[Depends(same_site)])
+@app.post("/settings/languages")
 async def save_languages(request: Request):
     form = await request.form()
     languages.enable(con(), form.getlist("language"))

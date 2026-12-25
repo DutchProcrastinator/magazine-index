@@ -164,8 +164,9 @@ def _same_issue(offer, item) -> bool:
     return True
 
 
-def _status(offer, items, own_region, siblings) -> str:
-    """have | missing | unsure. Only says 'missing' when neither number nor date is in the library."""
+def _status(offer, items, own_region, siblings, undated: str = "unsure") -> str:
+    """have | missing | unsure. Only says 'missing' when neither number nor date is in the library.
+    `undated`: the answer for a dated offer when the library has that number without a year."""
     if own_region and offer["region"] and offer["region"] != own_region:
         return "other"
     nums = {_number(i["issue"]) for i in items}
@@ -186,7 +187,7 @@ def _status(offer, items, own_region, siblings) -> str:
         slack = 0 if num.isdigit() and int(num) <= 13 else 1
         if offer["year"] and years and all(abs(y - offer["year"]) > slack for y in years):
             return "unsure"
-        return "have"
+        return undated if offer["year"] and not years else "have"
     if not num and not date:
         return "unsure"
     if siblings and not offer["region"]:   # PC Gamer without US/UK

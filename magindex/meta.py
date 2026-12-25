@@ -39,7 +39,7 @@ def norm(field, value):
         n = int(m.group())
         if field == "month" and not 1 <= n <= 12:
             return None
-        if field == "year" and not 1950 <= n <= 2100:
+        if field == "year" and not 1800 <= n <= 2100:
             return None
         return n
     if field == "issue":

@@ -95,6 +95,7 @@
 - [x] 43 folders the LXC could not write to (Guides, RPG, a few in Magazines) made writable on the Proxmox host (2026-12-25, `chmod 777`, list in `/root/magazine-dirs-755-20261225.lst` there). Folders made from the PC seem to get 755 again: deleting in those says "no permission"
 
 ## Maintenance
+- [ ] Correct the page numbers in the Grok summaries of 2026-12-25/26 from the OCR text (`page_text`; about 1 in 5 is off, mostly by 1 to 6 pages)
 - [x] Review findings fixed (2026-12-25): years before 1950, bare years 1900–1959, month names in titles, stale cover/OCR of replaced files, undated issues hiding offers, cut-off downloads, empty delete, Wikipedia host, cross-site writes, job claim by GET, PDF lock in the duplicate reader, one-page issues
 - [ ] Remove `summary_next_old` (GET) from `app.py` once the Grok run that started on 2026-12-25 has ended
 

@@ -96,3 +96,19 @@ def test_feeder_order_depth_and_cap(tmp_path, monkeypatch):
     for i in (6, 7):
         jobs.finish(con, jobs.pending(con, i)["summary"]["id"], "failed")
     assert feeder.feed(con, 6, ["EDGE"], seen) == [3]  # up to the cap; failed ones don't come back
+    assert not feeder.done(con, seen)  # issues left and jobs waiting
+    con.execute("UPDATE job SET status='done'")
+    con.commit()
+    assert not feeder.done(con, seen)  # 4 and 5 were never queued
+    assert feeder.done(con, seen | {4, 5})
+
+
+def test_queue_exits_when_empty(worker, monkeypatch):
+    monkeypatch.setenv("SUMMARY_EXIT_EMPTY", "1")
+    monkeypatch.setattr(worker, "http", lambda path, body=None: b"{}")
+    worker.queue_loop()  # returns
+
+
+def test_prompt_asks_for_the_marker_number(worker):
+    prompt = worker.PROMPT.format(title="T")
+    assert '=== Page N ===' in prompt and "Never use the\npage number printed" in prompt

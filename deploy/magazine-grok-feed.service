@@ -1,0 +1,20 @@
+# Keeps the summary queue filled for magazine-grok-run, on LXC 305; stops once every issue with text has a summary.
+[Unit]
+Description=magazine-index feeder for the Grok summary run (one-off)
+# Takes over from the feeder that was started by hand on 2026-12-25.
+Conflicts=magazine-summary-feed.service
+After=magazine-summary-feed.service magazine-index.service
+
+[Service]
+User=magindex
+Group=magindex
+WorkingDirectory=/opt/magazine-index
+Environment=MAGINDEX_DATA=/var/lib/magazine-index
+Environment=MAGINDEX_CACHE=/var/cache/magazine-index
+Environment=PYTHONPATH=/opt/magazine-index
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/magazine-index/.venv/bin/python /opt/magazine-feed/feed_summaries.py 100000 --until-done EDGE
+ProtectSystem=strict
+ReadWritePaths=/var/lib/magazine-index
+PrivateTmp=yes
+Nice=10

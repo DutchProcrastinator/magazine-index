@@ -1,10 +1,11 @@
 """Keep a few summary jobs queued, for a one-off run that also takes issues whose text is still coming in.
 
 Usage (on the app host, as magindex, with MAGINDEX_DATA set and PYTHONPATH=/opt/magazine-index):
-  python feed_summaries.py MAX [SERIES ...]
+  python feed_summaries.py MAX [--until-done] [SERIES ...]
 Queues issues with stored text and no summary, those of the named series first, and stops after MAX.
 Each issue is queued at most once per run, so a cancelled or failed one isn't tried again. Start the worker
-with the same SUMMARY_MAX."""
+with the same SUMMARY_MAX. With --until-done it also stops once no issue is left to queue and no summary job
+is waiting or running."""
 import sys
 import time
 
@@ -35,7 +36,15 @@ def feed(con, limit, first, seen):
     return ids
 
 
+def done(con, seen):
+    """Nothing left to queue, and no summary job waiting or running."""
+    return not candidates(con, skip=seen) and not con.execute(
+        "SELECT 1 FROM job WHERE kind='summary' AND status IN ('queued','running')").fetchone()
+
+
 def main(argv):
+    until_done = "--until-done" in argv
+    argv = [a for a in argv if a != "--until-done"]
     if not argv or not argv[0].isdigit():
         sys.exit(__doc__)
     limit, seen = int(argv[0]), set()
@@ -44,6 +53,9 @@ def main(argv):
         ids = feed(con, limit, argv[1:], seen)
         if ids:
             print(f"queued {ids} ({len(seen)}/{limit})", flush=True)
+        elif until_done and done(con, seen):
+            print("nothing left, stopping", flush=True)
+            return
         time.sleep(PAUSE)
 
 

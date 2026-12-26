@@ -1,0 +1,10 @@
+[Unit]
+Description=Start the feeder just before the Grok summary run
+
+[Timer]
+OnCalendar=2027-01-01 10:18:00 Europe/Amsterdam
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

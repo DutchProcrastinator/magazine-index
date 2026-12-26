@@ -38,10 +38,12 @@ NO_ANSWER = "no answer from any model"
 
 PROMPT = """The input (stdin) is the OCR text of one magazine issue: {title}.
 Pages are marked "=== Page N ===" (N = page number in the scan). OCR errors and ad copy are expected.
+For every page number you give, use N from the last "=== Page N ===" marker above the start of the article. Never use the
+page number printed in the magazine (in the contents list, a header or a footer): it is often a few pages off from N.
 Answer with exactly one JSON object and nothing else:
 {{"summary": "<4-6 sentences in English: what this issue covers, its main stories and its era/context>",
 "cover_story": "<the main feature, or null>",
-"contents": [{{"page": <N of the first page of the article>, "kind": "feature|review|preview|news|interview|tips|letters|column|other",
+"contents": [{{"page": <N from the marker of the first page of the article>, "kind": "feature|review|preview|news|interview|tips|letters|column|other",
   "title": "<title of the article, or of the game, product, book etc. reviewed>", "score": "<review score as printed, or null>", "note": "<one short line>"}}]}}
 List every review and preview and the main features, news stories and interviews, in page order.
 Skip adverts, the contents page, subscription offers and small news items. Only use what is in the text."""

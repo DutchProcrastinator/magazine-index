@@ -1,0 +1,18 @@
+# One-off run on the small scripts host (192.168.0.42): Grok summaries until the queue is empty or the limit is hit.
+[Unit]
+Description=magazine-index summaries by Grok (one-off run)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Environment=HOME=/root
+Environment=PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=MAGINDEX_URL=http://192.168.0.44:8080
+Environment=LLM_DIR=/opt/homelab-bot/bin
+Environment=SUMMARY_ORDER=grok
+Environment=SUMMARY_EXIT_EMPTY=1
+Environment=SUMMARY_STOP_AFTER=3
+Environment=SUMMARY_BACKOFF=900
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/magazine-vision/summarize.py --queue
+Nice=10

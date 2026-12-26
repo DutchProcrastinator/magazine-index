@@ -1,4 +1,4 @@
-from magindex import db, jobs, ocr
+from magindex import db, download, jobs, ocr
 
 
 def setup(tmp_path, monkeypatch, n=2):
@@ -97,5 +97,22 @@ def test_finished_jobs_leave_the_list(tmp_path, monkeypatch):
                                        ("held", None)], 1):
         con.execute("INSERT INTO job (item_id, kind, status, created_at, finished_at)"
                     " VALUES (?, 'ocr', ?, datetime('now', '-30 days'), datetime('now', ?))", (i, status, ago))
-    assert {r["item_id"] for r in jobs.listing(con)} == {1, 4, 6, 7}
+    assert {r["item_id"] for r in jobs.listing(con)} == {1, 4, 5, 6, 7}
+    [old] = [r["id"] for r in jobs.listing(con) if r["item_id"] == 5]
+    assert jobs.retry(con, old) and not jobs.retry(con, old)
+    assert [r["status"] for r in jobs.listing(con) if r["item_id"] == 5] == ["queued"]
+    con.execute("DELETE FROM job WHERE item_id=5 AND status='queued'")
+    assert download.remove_failed(con, "job") == 1
+    assert {r["item_id"] for r in jobs.listing(con)} == {1, 6, 7}
     assert con.execute("SELECT COUNT(*) FROM job").fetchone()[0] == 7
+
+
+def test_retry_summary_queues_failed_ocr(tmp_path, monkeypatch):
+    con = setup(tmp_path, monkeypatch)
+    con.execute("INSERT INTO item_ocr (item_id, status) VALUES (1, 'error')")
+    jobs.enqueue(con, [1], "summary")
+    jobs.fail_orphan_summaries(con)
+    [row] = jobs.listing(con)
+    assert row["status"] == "error" and jobs.retry(con, row["id"])
+    jobs.fail_orphan_summaries(con)
+    assert {(r["kind"], r["status"]) for r in jobs.listing(con)} == {("ocr", "queued"), ("summary", "queued")}

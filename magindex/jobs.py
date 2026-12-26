@@ -42,6 +42,20 @@ def cancel(con, job_id) -> bool:
     return cur.rowcount > 0
 
 
+def retry(con, job_id) -> bool:
+    """Queue a failed job again; a summary whose OCR failed gets that queued too. Off the list without a new job when
+    the issue already has one waiting."""
+    job = con.execute("SELECT * FROM job WHERE id=? AND status='error'", (job_id,)).fetchone()
+    if not job:
+        return False
+    if job["kind"] == "summary" and con.execute("SELECT 1 FROM item_ocr WHERE item_id=? AND status='error'",
+                                                (job["item_id"],)).fetchone():
+        enqueue(con, [job["item_id"]], "ocr")
+    enqueue(con, [job["item_id"]], job["kind"], job["force"])
+    download.remove_failed(con, "job", job_id)
+    return True
+
+
 def pending(con, item_id) -> dict:
     """{kind: job row} of queued/running jobs for one item, with queue position for queued ones."""
     out = {}
@@ -213,6 +227,6 @@ def listing(con, limit=100):
         FROM job j JOIN item i ON i.id=j.item_id JOIN series s ON s.id=i.series_id
         LEFT JOIN item_ocr o ON o.item_id=j.item_id
         WHERE {download.on_list('j')}
-        ORDER BY j.status='running' DESC, j.status='queued' DESC,
+        ORDER BY j.status='running' DESC, j.status='queued' DESC, j.status='error' DESC,
                  CASE WHEN j.status='queued' THEN j.id END, j.finished_at DESC, j.id DESC
         LIMIT ?""", (limit,)).fetchall()

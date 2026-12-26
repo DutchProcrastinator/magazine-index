@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS job (
     item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
     kind TEXT NOT NULL,             -- ocr | summary
     force INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL DEFAULT 'queued',  -- queued | running | done | error | cancelled
+    status TEXT NOT NULL DEFAULT 'queued',  -- queued | running | done | error | cancelled | removed
     error TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     started_at TEXT,
@@ -152,7 +152,7 @@ CREATE TABLE IF NOT EXISTS download (
     year INTEGER,
     month INTEGER,
     region TEXT,
-    status TEXT NOT NULL DEFAULT 'queued',  -- queued | running | done | error | cancelled | deleted
+    status TEXT NOT NULL DEFAULT 'queued',  -- queued | running | done | error | cancelled | deleted | removed (failed, taken off the list)
     bytes_done INTEGER NOT NULL DEFAULT 0,
     size INTEGER,                   -- of the file itself, known once it starts
     error TEXT,

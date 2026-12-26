@@ -1,7 +1,7 @@
 """Protection of the routes that change something."""
 import pytest
 
-from magindex import jobs, wiki
+from magindex import jobs, wiki, schedule
 from tests.test_meta import con  # noqa: F401
 
 EVIL = {"origin": "https://evil.example"}
@@ -102,3 +102,25 @@ def test_series_addresses(client):
     assert client.get("/series/99").status_code == client.get("/series/nope").status_code == 404
     for ref in ("edge", "1"):       # a form on a page from before
         assert client.post(f"/series/{ref}/edit", data={"publisher": "Future"}).headers["location"] == "/series/edge"
+
+
+def test_failed_rows_can_be_retried_or_removed(client, con, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(schedule, "overview", lambda: [])
+    jobs.enqueue(con, [1], "ocr")
+    con.execute("INSERT INTO download (source, ident, title, url, name, language, status)"
+                " VALUES ('archive.org', 'x', 'X', 'https://example.com', 'X', 'English', 'error')")
+
+    def fail():
+        con.execute("UPDATE job SET status='error' WHERE status='queued'")
+        con.commit()
+    fail()
+    page = client.get("/jobs").text
+    job = con.execute("SELECT id FROM job").fetchone()[0]
+    for path in (f"/jobs/{job}/retry", f"/jobs/{job}/remove", "/jobs/remove-failed", "/downloads/1/retry",
+                 "/downloads/1/remove", "/downloads/remove-failed"):
+        assert f'action="{path}"' in page
+    client.post(f"/jobs/{job}/retry")
+    fail()
+    for path in ("/jobs/remove-failed", "/downloads/1/remove"):
+        assert client.post(path).status_code == 303
+    assert "st-error" not in client.get("/jobs").text

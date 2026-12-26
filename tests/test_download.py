@@ -344,5 +344,6 @@ def test_finished_downloads_leave_the_list_but_are_remembered(lib):
         lib.con.execute("UPDATE download SET status=?, finished_at=datetime('now', ?)", (status, ago))
         return len(download.listing(lib.con))
     assert [ended("done", "-2 hours"), ended("done", "-2 days"), ended("deleted", "-2 days"),
-            ended("error", "-2 days"), ended("error", "-8 days")] == [1, 0, 0, 1, 0]
-    assert last(lib)
+            ended("error", "-2 days"), ended("error", "-90 days")] == [1, 0, 0, 1, 1]
+    assert download.remove_failed(lib.con, "download", last(lib)["id"]) == 1
+    assert download.listing(lib.con) == [] and last(lib)["status"] == "removed"

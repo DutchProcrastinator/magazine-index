@@ -33,8 +33,7 @@ ERROR_PART_DAYS = 7         # how long a failed download's partial file waits fo
 LOG_NAME = "sort-downloads.tsv"   # in the library root: url<TAB>path
 # The Google Drive backup starts at 03:00 and has priority on the library disk.
 QUIET = os.environ.get("MAGINDEX_DOWNLOAD_QUIET", "03:00-06:00")
-SHOW_FINISHED = "-1 day"   # how long finished, cancelled and deleted rows stay on /jobs
-SHOW_FAILED = "-7 days"   # failed ones: longer, there is a Retry button
+SHOW_FINISHED = "-1 day"   # how long finished, cancelled and deleted rows stay on /jobs; failed ones stay until retried or removed
 MAGIC = {"pdf": (b"%PDF",), "cbz": (b"PK", b"Rar!", b"7z"), "cbr": (b"Rar!", b"PK", b"7z"), "cb7": (b"7z", b"PK", b"Rar!")}
 
 
@@ -227,9 +226,20 @@ def quiet_until(now=None) -> str | None:
 
 def on_list(t: str) -> str:
     """SQL: whether a row of table alias `t` (download or job) is still shown on /jobs. Finished rows go off the
-    list by themselves, failed ones later. They stay in the table: what was downloaded before is looked up there."""
-    return (f"({t}.finished_at IS NULL OR {t}.status IN ('queued','running') OR {t}.finished_at >"
-            f" datetime('now', CASE WHEN {t}.status='error' THEN '{SHOW_FAILED}' ELSE '{SHOW_FINISHED}' END))")
+    list by themselves, failed ones only when removed by hand. All stay in the table: what was downloaded before is
+    looked up there."""
+    return (f"({t}.status!='removed' AND ({t}.status='error' OR {t}.finished_at IS NULL"
+            f" OR {t}.finished_at > datetime('now', '{SHOW_FINISHED}')))")
+
+
+def remove_failed(con, table: str, row_id: int | None = None) -> int:
+    """Take one failed row of `download` or `job` off the list, or all of them."""
+    if table not in ("download", "job"):
+        raise ValueError(table)
+    cur = con.execute(f"UPDATE {table} SET status='removed' WHERE status='error' AND (? IS NULL OR id=?)",
+                      (row_id, row_id))
+    con.commit()
+    return cur.rowcount
 
 
 def listing(con, limit=200) -> list[dict]:
@@ -239,7 +249,7 @@ def listing(con, limit=200) -> list[dict]:
         FROM download d LEFT JOIN series s ON s.id=d.series_id
         LEFT JOIN item i ON i.relpath=d.relpath AND i.library_id=s.library_id AND i.missing=0
         WHERE {on_list('d')}
-        ORDER BY d.status='running' DESC, d.status='queued' DESC,
+        ORDER BY d.status='running' DESC, d.status='queued' DESC, d.status='error' DESC,
                  CASE WHEN d.status='queued' THEN d.id END, d.finished_at DESC, d.id DESC LIMIT ?""", (limit,))
     return [dict(r, label=label(r, r["series"])) for r in rows]
 

@@ -786,6 +786,18 @@ def downloads_cancel_queued(request: Request):
     return back(request, "/jobs")
 
 
+@app.post("/downloads/remove-failed")
+def downloads_remove_failed(request: Request):
+    download.remove_failed(con(), "download")
+    return back(request, "/jobs")
+
+
+@app.post("/downloads/{download_id}/remove")
+def download_remove(request: Request, download_id: int):
+    download.remove_failed(con(), "download", download_id)
+    return back(request, "/jobs")
+
+
 @app.post("/downloads/{download_id}/cancel")
 def download_cancel(request: Request, download_id: int):
     download.cancel(con(), download_id)
@@ -1054,6 +1066,24 @@ def job_log(request: Request, name: str, run: str = ""):
         raise HTTPException(404)
     return render(request, "job_log.html", title=title, often=often, about=about, runs=runs, run=chosen,
                   lines=schedule.log(chosen["id"]) if chosen else [], max_lines=schedule.MAX_LINES)
+
+
+@app.post("/jobs/remove-failed")
+def jobs_remove_failed(request: Request):
+    download.remove_failed(con(), "job")
+    return back(request, "/jobs")
+
+
+@app.post("/jobs/{job_id}/remove")
+def job_remove(request: Request, job_id: int):
+    download.remove_failed(con(), "job", job_id)
+    return back(request, "/jobs")
+
+
+@app.post("/jobs/{job_id}/retry")
+def job_retry(request: Request, job_id: int):
+    jobs.retry(con(), job_id)
+    return back(request, "/jobs")
 
 
 @app.post("/jobs/{job_id}/cancel")

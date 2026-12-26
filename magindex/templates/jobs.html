@@ -8,7 +8,7 @@
 </div>
 <p class="muted small">OCR runs in the app, one issue at a time. Summaries are written by the worker on the small scripts host once an issue's OCR is done.
 Queue several issues with Select on a series page. Downloads are fetched one at a time; start them from <a href="/gaps">Gaps</a>, <a href="/find">Find</a> or <a href="/browse">Browse</a>.
-Finished items leave these lists after a day, failed ones after a week.</p>
+Finished items leave these lists after a day, failed ones stay until you retry or remove them.</p>
 {% if left.total %}
 <div class="live">
   <strong>Left to do</strong> <span class="muted">all magazine issues, queued or not (guides and RPG books not counted)</span>
@@ -39,7 +39,8 @@ Finished items leave these lists after a day, failed ones after a week.</p>
 {% if downloads %}
 <div class="bar" id="downloads"><h2>Downloads</h2>
 {% if waiting %}<span class="muted">{{ '{:,}'.format(waiting) }} queued</span>
-<form method="post" action="/downloads/cancel-queued" class="inline"><button onclick="return confirm('Cancel the {{ waiting }} downloads that haven’t started yet?')">Cancel all queued</button></form>{% endif %}</div>
+<form method="post" action="/downloads/cancel-queued" class="inline"><button onclick="return confirm('Cancel the {{ waiting }} downloads that haven’t started yet?')">Cancel all queued</button></form>{% endif %}
+{% if downloads|selectattr('status', 'equalto', 'error')|list %}<form method="post" action="/downloads/remove-failed" class="inline"><button onclick="return confirm('Remove all failed downloads from this list?')">Remove all failed</button></form>{% endif %}</div>
 <table class="gaps">
   <tr><th>Issue</th><th>Status</th><th>Size</th><th>Queued</th><th>Finished</th><th></th></tr>
   {% for d in downloads %}
@@ -54,12 +55,15 @@ Finished items leave these lists after a day, failed ones after a week.</p>
     <td class="muted">{{ (d.finished_local or '')[5:16] }}</td>
     <td>{% if d.status in ('queued', 'running') %}<form method="post" action="/downloads/{{ d.id }}/cancel" class="inline"><button>Cancel</button></form>
       {%- elif d.status in ('error', 'cancelled') and (d.series_id or d.name) %}<form method="post" action="/downloads/{{ d.id }}/retry" class="inline"><button>Retry</button></form>
-      {%- elif d.item_id %}<form method="post" action="/item/{{ d.item_id }}/delete?back=jobs" class="inline"><button class="danger" onclick="return confirm({{ ('Delete “' ~ d.label ~ '”? It goes to the trash and can be restored from there.')|tojson|forceescape }})">Delete</button></form>{% endif %}</td>
+      {%- endif %}
+      {%- if d.status == 'error' %} <form method="post" action="/downloads/{{ d.id }}/remove" class="inline"><button title="Take it off this list">Remove</button></form>
+      {%- elif d.item_id and d.status == 'done' %}<form method="post" action="/item/{{ d.item_id }}/delete?back=jobs" class="inline"><button class="danger" onclick="return confirm({{ ('Delete “' ~ d.label ~ '”? It goes to the trash and can be restored from there.')|tojson|forceescape }})">Delete</button></form>{% endif %}</td>
   </tr>
   {% endfor %}
 </table>
 {% endif %}
-{% if downloads or schedule %}<h2>OCR and summaries</h2>{% endif %}
+<div class="bar"><h2>OCR and summaries</h2>
+{% if jobs|selectattr('status', 'equalto', 'error')|list %}<form method="post" action="/jobs/remove-failed" class="inline"><button onclick="return confirm('Remove all failed OCR and summary jobs from this list?')">Remove all failed</button></form>{% endif %}</div>
 {% if jobs %}
 <table class="gaps">
   <tr><th>Issue</th><th>Job</th><th>Status</th><th>Queued</th><th>Finished</th><th></th></tr>
@@ -72,7 +76,9 @@ Finished items leave these lists after a day, failed ones after a week.</p>
       {%- if j.error %} <span class="muted small">{{ j.error }}</span>{% endif %}</td>
     <td class="muted">{{ j.created_local[5:16] }}</td>
     <td class="muted">{{ (j.finished_local or '')[5:16] }}</td>
-    <td>{% if j.status == 'queued' %}<form method="post" action="/jobs/{{ j.id }}/cancel" class="inline"><button>Cancel</button></form>{% endif %}</td>
+    <td>{% if j.status == 'queued' %}<form method="post" action="/jobs/{{ j.id }}/cancel" class="inline"><button>Cancel</button></form>
+      {%- elif j.status == 'error' %}<form method="post" action="/jobs/{{ j.id }}/retry" class="inline"><button>Retry</button></form>
+      <form method="post" action="/jobs/{{ j.id }}/remove" class="inline"><button title="Take it off this list">Remove</button></form>{% endif %}</td>
   </tr>
   {% endfor %}
 </table>

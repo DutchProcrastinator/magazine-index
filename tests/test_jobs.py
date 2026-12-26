@@ -88,3 +88,14 @@ def test_remaining(tmp_path, monkeypatch):
     # 3 has no text to summarise, 4 failed and 5 was never read; 6 is gone from the disk
     assert jobs.remaining(con) == {"total": 5, "ocr_done": 3, "ocr_left": 2, "summary_done": 1,
                                    "summary_left": 3, "summary_ready": 1}
+
+
+def test_finished_jobs_leave_the_list(tmp_path, monkeypatch):
+    con = setup(tmp_path, monkeypatch, 7)
+    for i, (status, ago) in enumerate([("done", "-2 hours"), ("done", "-2 days"), ("cancelled", "-2 days"),
+                                       ("error", "-2 days"), ("error", "-8 days"), ("queued", None),
+                                       ("held", None)], 1):
+        con.execute("INSERT INTO job (item_id, kind, status, created_at, finished_at)"
+                    " VALUES (?, 'ocr', ?, datetime('now', '-30 days'), datetime('now', ?))", (i, status, ago))
+    assert {r["item_id"] for r in jobs.listing(con)} == {1, 4, 6, 7}
+    assert con.execute("SELECT COUNT(*) FROM job").fetchone()[0] == 7

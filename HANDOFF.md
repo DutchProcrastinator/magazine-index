@@ -1,11 +1,12 @@
 # Handoff
 
 ## Completed (2026-12-26)
+- `/jobs`: finished, cancelled and deleted rows leave the lists after a day, failed ones after a week (`download.on_list`, `SHOW_FINISHED`, `SHOW_FAILED`). Copied to LXC 305 by hand and checked there.
 - Guides and RPG books checked: all 2,662 guides and 193 RPG books in the app have pages and covers, last scan without errors. The 2 duplicate guides were compared page by page and the smaller scans deleted (logged in `sort-deletes.tsv`). Only `TASKS.md` and this file changed.
 - Series addresses use the name (`/series/edge`), old numbers redirect: `magindex/slugs.py`, `series_url` and `series_ref` in `app.py`. Copied to LXC 305 by hand and checked there.
 
 ## Current State
-- `main`: 359 tests pass, all pushed, nothing uncommitted. App files were copied to LXC 305 by hand (auto mode blocks `rsync --delete` in `deploy.sh` unless the user asks for it); docs and tests there lag until the next deploy.
+- `main`: 361 tests pass, all pushed, nothing uncommitted. App files were copied to LXC 305 by hand (auto mode blocks `rsync --delete` in `deploy.sh` unless the user asks for it); docs and tests there lag until the next deploy.
 - The bulk download buttons (`/gaps`, `/available/{id}`, `/series/{id}`) were tested live only up to the confirmation: no real bulk download has been queued yet.
 - `/jobs` lists the scheduled jobs with next and last run and a log per run (`magindex/schedule.py`), deployed by hand 2026-12-25. `magazine-ocr-import` has ended: its name can go from `schedule.JOBS` once its log no longer matters.
 - **OCR text import** finished 2026-12-25 21:38 (3,754 archive.org items): 1,410 issues imported, 212 not usable (need Tesseract), 57 failed: 54 HTTP 500 at archive.org, 2 DNS, 1 Tesseract hang (CD-ROM Today #4, item 1061).

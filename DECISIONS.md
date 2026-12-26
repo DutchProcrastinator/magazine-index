@@ -91,3 +91,4 @@
 - 2026-12-25: Writes without `Origin`, `Sec-Fetch-Site` and `Referer` stay allowed: browsers always send `Origin` with a POST, and the workers and scripts send none of them.
 - 2026-12-25: Replacing a file keeps the summary and the cover reading: it is nearly always a better scan of the same issue, and making them again costs LLM use.
 - 2026-12-26: Series pages have the name in their address instead of a number (user's request). With the same name, the one with the most issues has the plain name, across all libraries, and the others get `-2`, `-3`. Not stored, so an address can change hands when another one gets more issues. OPDS keeps the numbers, because reader apps remember those.
+- 2026-12-26: Finished jobs and downloads leave the lists on `/jobs` by themselves (user's request): after a day, failed ones after a week because of the Retry button. Only hidden, not deleted: the download history keeps deleted or downloaded issues from being fetched again.

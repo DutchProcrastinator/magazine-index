@@ -336,3 +336,13 @@ def test_cut_off_without_a_known_size(lib, monkeypatch, ext):
             assert "cut off" in last(lib)["error"] and not list(download.part_dir().iterdir())
             download.retry(lib.con, last(lib)["id"])
     assert (lib.root / last(lib)["relpath"]).read_bytes() == data
+
+
+def test_finished_downloads_leave_the_list_but_are_remembered(lib):
+    download.enqueue(lib.con, lib.sid, offer(lib, "Edge Issue 43 (March 1997)"))
+    def ended(status, ago):
+        lib.con.execute("UPDATE download SET status=?, finished_at=datetime('now', ?)", (status, ago))
+        return len(download.listing(lib.con))
+    assert [ended("done", "-2 hours"), ended("done", "-2 days"), ended("deleted", "-2 days"),
+            ended("error", "-2 days"), ended("error", "-8 days")] == [1, 0, 0, 1, 0]
+    assert last(lib)

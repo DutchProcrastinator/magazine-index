@@ -33,6 +33,8 @@ ERROR_PART_DAYS = 7         # how long a failed download's partial file waits fo
 LOG_NAME = "sort-downloads.tsv"   # in the library root: url<TAB>path
 # The Google Drive backup starts at 03:00 and has priority on the library disk.
 QUIET = os.environ.get("MAGINDEX_DOWNLOAD_QUIET", "03:00-06:00")
+SHOW_FINISHED = "-1 day"   # how long finished, cancelled and deleted rows stay on /jobs
+SHOW_FAILED = "-7 days"   # failed ones: longer, there is a Retry button
 MAGIC = {"pdf": (b"%PDF",), "cbz": (b"PK", b"Rar!", b"7z"), "cbr": (b"Rar!", b"PK", b"7z"), "cb7": (b"7z", b"PK", b"Rar!")}
 
 
@@ -223,12 +225,20 @@ def quiet_until(now=None) -> str | None:
     return end if inside else None
 
 
+def on_list(t: str) -> str:
+    """SQL: whether a row of table alias `t` (download or job) is still shown on /jobs. Finished rows go off the
+    list by themselves, failed ones later. They stay in the table: what was downloaded before is looked up there."""
+    return (f"({t}.finished_at IS NULL OR {t}.status IN ('queued','running') OR {t}.finished_at >"
+            f" datetime('now', CASE WHEN {t}.status='error' THEN '{SHOW_FAILED}' ELSE '{SHOW_FINISHED}' END))")
+
+
 def listing(con, limit=200) -> list[dict]:
-    rows = con.execute("""
+    rows = con.execute(f"""
         SELECT d.*, COALESCE(s.name, d.name) AS series, i.id AS item_id, datetime(d.created_at, 'localtime') AS created_local,
                datetime(d.finished_at, 'localtime') AS finished_local
         FROM download d LEFT JOIN series s ON s.id=d.series_id
         LEFT JOIN item i ON i.relpath=d.relpath AND i.library_id=s.library_id AND i.missing=0
+        WHERE {on_list('d')}
         ORDER BY d.status='running' DESC, d.status='queued' DESC,
                  CASE WHEN d.status='queued' THEN d.id END, d.finished_at DESC, d.id DESC LIMIT ?""", (limit,))
     return [dict(r, label=label(r, r["series"])) for r in rows]

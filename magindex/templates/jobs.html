@@ -7,7 +7,8 @@
   <span class="muted">{{ q|selectattr('kind', 'equalto', 'ocr')|list|length }} OCR and {{ q|selectattr('kind', 'equalto', 'summary')|list|length }} summaries queued</span>
 </div>
 <p class="muted small">OCR runs in the app, one issue at a time. Summaries are written by the worker on the small scripts host once an issue's OCR is done.
-Queue several issues with Select on a series page. Downloads are fetched one at a time; start them from <a href="/gaps">Gaps</a>, <a href="/find">Find</a> or <a href="/browse">Browse</a>.</p>
+Queue several issues with Select on a series page. Downloads are fetched one at a time; start them from <a href="/gaps">Gaps</a>, <a href="/find">Find</a> or <a href="/browse">Browse</a>.
+Finished items leave these lists after a day, failed ones after a week.</p>
 {% if left.total %}
 <div class="live">
   <strong>Left to do</strong> <span class="muted">all magazine issues, queued or not (guides and RPG books not counted)</span>
@@ -75,7 +76,7 @@ Queue several issues with Select on a series page. Downloads are fetched one at 
   </tr>
   {% endfor %}
 </table>
-{% else %}<p class="muted">No jobs yet.</p>{% endif %}
+{% else %}<p class="muted">Nothing queued, and nothing finished lately.</p>{% endif %}
 {% endblock %}
 {% block scripts %}
 {% if (jobs|list + downloads)|selectattr('status', 'in', ['queued', 'running'])|list %}<script>setTimeout(() => location.reload(), 30000);</script>{% endif %}

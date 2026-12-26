@@ -207,11 +207,12 @@ def remaining(con) -> dict:
 
 
 def listing(con, limit=100):
-    return con.execute("""
+    return con.execute(f"""
         SELECT j.*, datetime(j.created_at, 'localtime') AS created_local,
                datetime(j.finished_at, 'localtime') AS finished_local, i.title, i.issue, i.date_label, s.name AS series, o.pages_done, o.page_count
         FROM job j JOIN item i ON i.id=j.item_id JOIN series s ON s.id=i.series_id
         LEFT JOIN item_ocr o ON o.item_id=j.item_id
+        WHERE {download.on_list('j')}
         ORDER BY j.status='running' DESC, j.status='queued' DESC,
                  CASE WHEN j.status='queued' THEN j.id END, j.finished_at DESC, j.id DESC
         LIMIT ?""", (limit,)).fetchall()

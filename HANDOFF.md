@@ -30,4 +30,4 @@
 1. After 2027-01-01: check the Grok run (`journalctl -u magazine-grok-run` on 192.168.0.42) and whether the page numbers are right now. Then remove the four `magazine-grok-*` units (hosts and `deploy/`) and `summary_next_old`. Files: `worker/summarize.py`, `scripts/feed_summaries.py`.
 2. Check the log of the first nightly OCR text run (2026-12-26): did the 57 failures go through? File: `magindex/sources/ocr_text.py`.
 3. On or after 2026-12-26, check the first weekly catalog run (`journalctl -u magazine-source-catalog`). Files: `magindex/sources/catalog.py`, `sites.py`.
-4. For the user: choose on `/duplicates` (16 issues), pick between the 2 guide duplicates (`TASKS.md`), try OPDS in a reader app.
+4. For the user: choose on `/duplicates` (16 issues), try OPDS in a reader app.

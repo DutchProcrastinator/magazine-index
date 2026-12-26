@@ -106,7 +106,7 @@
   - Dutch: no source found yet for Power Unlimited / Computer Idee scans; check VOGONS threads and archive.org
 - [x] Sort `! Guides/` and `! RPG/` (2026-12-22, `scripts/sort_books.py`): 2,861 files moved, logged in `sort-moves.tsv`
 - [x] The 7 guides named `… - Prima (2)` are other editions, not duplicates: named after their platform (2026-12-22)
-- [ ] 2 real duplicates among the guides, pick by hand: Game Player's Strategy Guide to Game Boy Games Vol. 1 #1 (262 MB, 101 p. / 157 MB, 106 p.) and to Nintendo Games Vol. 2 #3 (330 MB, 134 p. / 196 MB, 135 p.)
+- [x] 2 real duplicates among the guides (Game Player's Strategy Guide to Game Boy Games Vol. 1 #1 and to Nintendo Games Vol. 2 #3): compared page by page, the smaller, lower-resolution scans deleted (2026-12-26, logged in `sort-deletes.tsv`)
 - [x] EPUB support (2026-12-25): 87 game books in the app, with their own reader
 - [x] Reading progress on the server, continue reading, read later (2026-12-25)
 - [x] Not English or Dutch, deleted (2026-12-25): Game Play 128 #3 and #6 (French), Super Power #21 and #66 (Finnish), Nintendo Fun Vision #30 (German)

@@ -1,12 +1,8 @@
 # Handoff
 
 ## Completed (2026-12-26)
+- Guides and RPG books checked: all 2,662 guides and 193 RPG books in the app have pages and covers, last scan without errors. The 2 duplicate guides were compared page by page and the smaller scans deleted (logged in `sort-deletes.tsv`). Only `TASKS.md` and this file changed.
 - Series addresses use the name (`/series/edge`), old numbers redirect: `magindex/slugs.py`, `series_url` and `series_ref` in `app.py`. Copied to LXC 305 by hand and checked there.
-
-## Completed (2026-12-25)
-- 12 review findings fixed, see `TASKS.md` (Maintenance) and `DECISIONS.md`; new `tests/test_app.py` for the protection of the routes. `summary_next_old` in `app.py` (claim by GET) can go: the worker that needed it has ended.
-- "Download missing (N)" on the magazine pages (`/series/{id}`): queues the best copy of every issue that can be downloaded, after a confirmation with the size, then goes to `/jobs`. Leaves out look-only sites (RetroMags) and what was deleted or downloaded before. Files: `magindex/app.py` (`/gaps/download`, `what=all` with `series`), `series.html`, `tests/test_sources.py`.
-- The downloader takes over archive.org's OCR text right after filing an issue (`download.take_text`, `ocr_text.take_one`). Seen working live: PC Gamer UK #58, 184 pages, 14 s. Files copied to LXC 305 by hand.
 
 ## Current State
 - `main`: 359 tests pass, all pushed, nothing uncommitted. App files were copied to LXC 305 by hand (auto mode blocks `rsync --delete` in `deploy.sh` unless the user asks for it); docs and tests there lag until the next deploy.
@@ -31,3 +27,4 @@
 2. Check the log of the first nightly OCR text run (2026-12-26): did the 57 failures go through? File: `magindex/sources/ocr_text.py`.
 3. On or after 2026-12-26, check the first weekly catalog run (`journalctl -u magazine-source-catalog`). Files: `magindex/sources/catalog.py`, `sites.py`.
 4. For the user: choose on `/duplicates` (16 issues), try OPDS in a reader app.
+5. Optional, not decided by the user: the leftovers in the Guides library (`TASKS.md`, Later).

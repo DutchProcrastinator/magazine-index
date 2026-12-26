@@ -213,7 +213,7 @@ def test_download_all_found(con, gap, monkeypatch):  # noqa: F811
     # New are 44, 45 and 60; 60 can't be downloaded here.
     assert c.get("/api/gaps/search").json()["found"]["count"] == c.get("/api/gaps/search?series=1").json()["found"]["count"] == 2
     assert "Download all available (3)" in c.get("/gaps").text
-    assert "Download missing (3)" in c.get("/series/1").text
+    assert "Download missing (3)" in c.get("/series/1", follow_redirects=True).text
     assert c.post("/gaps/download", data={"what": "new"}, headers={"origin": "http://elsewhere.example"}).status_code == 403
     assert c.post("/gaps/download", data={"what": "all"}).status_code == 400
     assert c.post("/gaps/download", data={"what": "new", "series": "1"}).headers["location"].startswith("/jobs")
@@ -225,7 +225,7 @@ def test_download_all_found(con, gap, monkeypatch):  # noqa: F811
     c.post("/gaps/download", data={"what": "all", "lib": "1"})
     assert queued() == ["Edge Issue 44", "Edge Issue 45", "Edge Issue 43"]
     assert "Cancel all queued" in c.get("/jobs").text and "Download all available" not in c.get("/gaps").text
-    assert "Download missing" not in c.get("/series/1").text
+    assert "Download missing" not in c.get("/series/1", follow_redirects=True).text
     con.execute("UPDATE download SET status='running' WHERE title='Edge Issue 44'")
     c.post("/downloads/cancel-queued")
     assert not queued() and download.overview(con)["running"]

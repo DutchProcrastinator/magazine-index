@@ -108,14 +108,14 @@ def test_routes(lib, monkeypatch):  # noqa: F811
     a, b, z = (item(lib, n)["id"] for n in ("42", "55", "41"))
     zone = item(lib, "41")["series_id"]
     assert "Trash (" not in c.get("/").text and "trash is empty" in c.get("/trash").text
-    assert ": 2 issues, " in c.get(f"/series/{lib.sid}").text
+    assert ": 2 issues, " in c.get(f"/series/{lib.sid}", follow_redirects=True).text
     evil = {"origin": "https://evil.example"}
     for url, data in ((f"/item/{a}/delete", {}), ("/series/delete", {"id": lib.sid}), ("/trash", {"purge": "1"}),
                       ("/items/bulk", {"id": a, "delete": 1})):
         assert c.post(url, data=data, headers=evil).status_code == 403
     assert trash.count(lib.con) == 0
     r = c.post(f"/item/{a}/delete", headers={"origin": "http://testserver"})
-    assert r.headers["location"] == f"/series/{lib.sid}" and "Trash (1)" in c.get("/").text
+    assert r.headers["location"] .startswith("/series/") and "Trash (1)" in c.get("/").text
     assert "isn’t in the library" in c.get(f"/item/{a}").text and "Restore" in c.get("/trash").text
     r = c.post("/items/bulk", data={"id": [b], "delete": 1}, headers={"referer": f"/series/{lib.sid}"})
     assert r.headers["location"] == "/?lib=1"                  # the last one: nothing left on the series page

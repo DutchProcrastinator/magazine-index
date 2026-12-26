@@ -40,11 +40,11 @@
     {%- if gaps.unknown_year %}, {{ gaps.unknown_year }} without year{% endif %}.
     <span class="small">(specials, annuals and supplements not counted)</span></p>
   {% endif %}
-  {% if available %}<p><a href="/available/{{ series.id }}">{{ available }} issue{{ "" if available == 1 else "s" }} you don’t have, found elsewhere</a></p>{% elif gaps.missing and can_search %}<p><a href="/available/{{ series.id }}">Search for the missing issues elsewhere</a></p>{% endif %}
+  {% if available %}<p><a href="{{ series_url(series.id, 'available') }}">{{ available }} issue{{ "" if available == 1 else "s" }} you don’t have, found elsewhere</a></p>{% elif gaps.missing and can_search %}<p><a href="{{ series_url(series.id, 'available') }}">Search for the missing issues elsewhere</a></p>{% endif %}
 
   <details class="edit">
     <summary>Edit series details</summary>
-    <form method="post" action="/series/{{ series.id }}/edit" class="editform">
+    <form method="post" action="{{ series_url(series.id) }}/edit" class="editform">
       {% for f, label in [('publisher','Publisher'),('country','Country'),('frequency','Frequency'),('run','Published')] %}
       <label>{{ label }}<input name="{{ f }}" value="{{ series[f] or '' }}"></label>
       {% endfor %}
@@ -58,7 +58,7 @@
       <label class="wide">Description<textarea name="description" rows="4">{{ series.description or '' }}</textarea></label>
       <label class="wide">Not this magazine<input name="not_names" value="{{ series.not_names or '' }}" placeholder="RetroMagazine, Retro Gamer" title="Comma-separated. Issues found on other sites with one of these in their name aren’t offered as missing. Neither are issues from years outside “Published”."></label>
       <label class="wide">Link<input name="url" value="{{ series.url or '' }}"></label>
-      <p class="wide"><button class="btn">Save</button> <a class="btn ghost" href="/series/{{ series.id }}/wiki">Look up on Wikipedia…</a></p>
+      <p class="wide"><button class="btn">Save</button> <a class="btn ghost" href="{{ series_url(series.id) }}/wiki">Look up on Wikipedia…</a></p>
     </form>
   </details>
 
@@ -66,7 +66,7 @@
     <summary>Derive dates from issue numbers</summary>
     <p class="muted small">For series without dates in their filenames. Give one issue whose date you know (from its cover) and how many issues appeared per year; the rest are spread from there. Use first/last to cover one stretch at a time if the frequency changed.</p>
     {% set fm = form or {} %}
-    <form method="post" action="/series/{{ series.id }}/dates" class="editform">
+    <form method="post" action="{{ series_url(series.id) }}/dates" class="editform">
       <label>Known issue<input name="anchor_issue" type="number" required value="{{ fm.anchor_issue or '' }}"></label>
       <label>Its year<input name="anchor_year" type="number" required value="{{ fm.anchor_year or '' }}"></label>
       <label>Its month<select name="anchor_month">{% for m in range(1, 13) %}<option value="{{ m }}" {% if fm.anchor_month == m %}selected{% endif %}>{{ month_name(m) }}</option>{% endfor %}</select></label>
@@ -87,7 +87,7 @@
 
 {% include "_bulk_form.html" %}
 
-<form class="viewbar" method="get" action="/series/{{ series.id }}">
+<form class="viewbar" method="get" action="{{ series_url(series.id) }}">
   <input type="search" name="q" value="{{ view.q }}" placeholder="Filter issues…">
   <select name="year"><option value="">All years</option>
     {% for y in all_years %}<option {% if view.year == y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}
@@ -97,7 +97,7 @@
   <label class="muted">Sort <select name="sort">{% for k, v in SORTS.items() %}<option value="{{ k }}" {% if view.sort == k %}selected{% endif %}>{{ v[0] }}</option>{% endfor %}</select></label>
   <select name="desc"><option value="0">↑ ascending</option><option value="1" {% if view.desc %}selected{% endif %}>↓ descending</option></select>
   <noscript><button>Apply</button></noscript>
-  {% if view.filtered or view.sort != 'date' or view.desc %}<a class="muted" href="/series/{{ series.id }}">Reset</a>{% endif %}
+  {% if view.filtered or view.sort != 'date' or view.desc %}<a class="muted" href="{{ series_url(series.id) }}">Reset</a>{% endif %}
   {% if view.filtered %}<span class="muted">{{ shown }} of {{ count }} shown</span>{% endif %}
 </form>
 

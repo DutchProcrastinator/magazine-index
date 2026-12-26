@@ -1,12 +1,15 @@
 # Handoff
 
+## Completed (2026-12-26)
+- Series addresses use the name (`/series/edge`), old numbers redirect: `magindex/slugs.py`, `series_url` and `series_ref` in `app.py`. Copied to LXC 305 by hand and checked there.
+
 ## Completed (2026-12-25)
 - 12 review findings fixed, see `TASKS.md` (Maintenance) and `DECISIONS.md`; new `tests/test_app.py` for the protection of the routes. `summary_next_old` in `app.py` (claim by GET) can go: the worker that needed it has ended.
 - "Download missing (N)" on the magazine pages (`/series/{id}`): queues the best copy of every issue that can be downloaded, after a confirmation with the size, then goes to `/jobs`. Leaves out look-only sites (RetroMags) and what was deleted or downloaded before. Files: `magindex/app.py` (`/gaps/download`, `what=all` with `series`), `series.html`, `tests/test_sources.py`.
 - The downloader takes over archive.org's OCR text right after filing an issue (`download.take_text`, `ocr_text.take_one`). Seen working live: PC Gamer UK #58, 184 pages, 14 s. Files copied to LXC 305 by hand.
 
 ## Current State
-- `main`: 357 tests pass, all pushed, nothing uncommitted. App files were copied to LXC 305 by hand (auto mode blocks `rsync --delete` in `deploy.sh` unless the user asks for it); docs and tests there lag until the next deploy.
+- `main`: 359 tests pass, all pushed, nothing uncommitted. App files were copied to LXC 305 by hand (auto mode blocks `rsync --delete` in `deploy.sh` unless the user asks for it); docs and tests there lag until the next deploy.
 - The bulk download buttons (`/gaps`, `/available/{id}`, `/series/{id}`) were tested live only up to the confirmation: no real bulk download has been queued yet.
 - `/jobs` lists the scheduled jobs with next and last run and a log per run (`magindex/schedule.py`), deployed by hand 2026-12-25. `magazine-ocr-import` has ended: its name can go from `schedule.JOBS` once its log no longer matters.
 - **OCR text import** finished 2026-12-25 21:38 (3,754 archive.org items): 1,410 issues imported, 212 not usable (need Tesseract), 57 failed: 54 HTTP 500 at archive.org, 2 DNS, 1 Tesseract hang (CD-ROM Today #4, item 1061).

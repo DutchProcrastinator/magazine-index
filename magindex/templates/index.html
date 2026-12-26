@@ -35,7 +35,7 @@
   {% if lang %}<h2>{{ lang }}</h2>{% endif %}
   <div class="grid">
   {% for s in series %}
-    <a class="card" href="/series/{{ s.id }}" data-id="{{ s.id }}" data-name="{{ s.name|lower }}"
+    <a class="card" href="{{ series_url(s.id) }}" data-id="{{ s.id }}" data-name="{{ s.name|lower }}"
        data-genres="{{ s.genres or '' }}" data-n="{{ s.n }}" data-y0="{{ s.y0 or 9999 }}" data-y1="{{ s.y1 or 0 }}">
       <img loading="lazy" src="{{ cover_url(s.cover) }}" alt="">
       <span class="t">{{ s.name }}</span>

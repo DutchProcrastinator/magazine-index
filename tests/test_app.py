@@ -53,7 +53,7 @@ def test_delete_with_nothing_selected(client, con):  # noqa: F811
 def test_wikipedia_host(client, monkeypatch):
     asked = []
     monkeypatch.setattr(wiki.urllib.request, "urlopen", lambda *a, **k: asked.append(a) or 1 / 0)
-    assert client.get("/series/1/wiki", params={"lang": "evil.example?"}).status_code == 400
+    assert client.get("/series/edge/wiki", params={"lang": "evil.example?"}).status_code == 400
     assert client.post("/series/1/wiki", data={"title": "x", "lang": "evil.example?"}).status_code == 400
     with pytest.raises(ValueError):
         wiki.search("x", "evil.example/")
@@ -70,3 +70,35 @@ def test_only_a_post_claims_a_job(client, con):  # noqa: F811
     assert client.post("/api/jobs/summary/next", json={}).json()["item_id"] == 1 and status() == "running"
     jobs.release(con, 1)
     assert client.get("/api/jobs/summary/next", headers={"user-agent": "Python-urllib/3.14"}).json()["item_id"] == 1
+
+
+def test_slugs(con):  # noqa: F811
+    from magindex import slugs
+    for name, slug in (("EDGE", "edge"), ("Tips & Tricks", "tips-and-tricks"), ("Élan", "elan"), ("A+", "a-plus"), ("S.W.A.T.Pro", "s-w-a-t-pro"),
+                       ("Pix's Origin Adventures", "pixs-origin-adventures"), ("ログイン", "ログイン"), ("!", "untitled")):
+        assert slugs.slugify(name) == slugs.slugify(slug) == slug
+
+    def add(name, language, n):
+        sid = con.execute("INSERT INTO series (library_id, name, language) VALUES (1,?,?)", (name, language)).lastrowid
+        for i in range(n):
+            con.execute("INSERT INTO item (library_id, series_id, relpath, title, size, mtime, phash)"
+                        " VALUES (1,?,?,'x',1,1,'x')", (sid, f"{sid}/{i}"))
+        return sid
+    s = slugs.Slugs(con)
+    assert s.slug(1) == "edge" and s.find("edge") == 1
+    real, big, small = add("Edge 2", "English", 1), add("Edge", "Dutch", 3), add("Edge", "German", 0)
+    assert [s.slug(i) for i in (big, real, 1, small)] == ["edge", "edge-2", "edge-3", "edge-4"]
+    assert s.find("edge") == big and s.find("nope") is None
+
+
+def test_series_addresses(client):
+    assert client.get("/series/edge").status_code == client.get("/available/edge").status_code == 200
+    assert 'href="/series/edge"' in client.get("/").text and 'action="/series/edge/edit"' in client.get("/series/edge").text
+    assert client.get("/item/1").text.count('href="/series/edge"')
+    for old, new in (("/series/1", "/series/edge"), ("/series/1?sort=size&desc=1", "/series/edge?sort=size&desc=1"),
+                     ("/available/1", "/available/edge"), ("/series/1/wiki?q=1", "/series/edge/wiki?q=1")):
+        r = client.get(old)
+        assert r.status_code == 307 and r.headers["location"] == new
+    assert client.get("/series/99").status_code == client.get("/series/nope").status_code == 404
+    for ref in ("edge", "1"):       # a form on a page from before
+        assert client.post(f"/series/{ref}/edit", data={"publisher": "Future"}).headers["location"] == "/series/edge"

@@ -12,13 +12,13 @@
   {{ state(o) }}</div>{% endmacro %}
 {% block content %}
 <div class="bar">
-  <h1>Available elsewhere · <a href="/series/{{ series.id }}">{{ series.name }}</a></h1>
+  <h1>Available elsewhere · <a href="{{ series_url(series.id) }}">{{ series.name }}</a></h1>
   <span class="muted">{{ missing|length }} issues you don’t have</span>
   {% if can_search %}<form method="post" action="/gaps/search" id="gapsearch" data-series="{{ series.id }}"><input type="hidden" name="series" value="{{ series.id }}"><button title="Asks archive.org now and looks in the stored listings of the smaller sites">Search again now</button></form>{% endif %}
 </div>
 {% if can_search %}<div id="gapstatus" class="live" role="status" hidden></div>{% endif %}
-<p class="muted small">{% if checked %}Last looked up {{ checked[:10] }}. {% endif %}Matched by issue number and date. If another magazine with this name turns up, fill in “Published” or “Not this magazine” under <a href="/series/{{ series.id }}">Edit series details</a>. Archive.org’s size for a single issue is the whole item, including its derived files, so the download is usually smaller. The checkbox takes the largest copy up to 1 GB (sites that don’t list sizes come last); use a Download button to choose another one. Downloads are filed in the series’ folder and listed under <a href="/jobs">Jobs</a>.</p>
-<form method="post" action="/available/{{ series.id }}/download" id="dl">
+<p class="muted small">{% if checked %}Last looked up {{ checked[:10] }}. {% endif %}Matched by issue number and date. If another magazine with this name turns up, fill in “Published” or “Not this magazine” under <a href="{{ series_url(series.id) }}">Edit series details</a>. Archive.org’s size for a single issue is the whole item, including its derived files, so the download is usually smaller. The checkbox takes the largest copy up to 1 GB (sites that don’t list sizes come last); use a Download button to choose another one. Downloads are filed in the series’ folder and listed under <a href="/jobs">Jobs</a>.</p>
+<form method="post" action="{{ series_url(series.id, 'available') }}/download" id="dl">
 {% if missing %}
 <div class="bar dlbar">
   <label><input type="checkbox" id="all"> all</label>

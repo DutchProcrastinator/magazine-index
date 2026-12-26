@@ -2,7 +2,7 @@
 {% block title %}Wikipedia · {{ series.name }}{% endblock %}
 {% block content %}
 <div class="bar">
-  <a href="/series/{{ series.id }}" class="muted">← {{ series.name }}</a>
+  <a href="{{ series_url(series.id) }}" class="muted">← {{ series.name }}</a>
   <h1>Wikipedia lookup</h1>
 </div>
 <form class="scanform" method="get">

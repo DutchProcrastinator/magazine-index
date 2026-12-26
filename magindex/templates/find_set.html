@@ -5,7 +5,7 @@
 {% block content %}
 <div class="bar"><h1>{{ title }}</h1><span class="muted">{{ rows|length }} file{{ '' if rows|length == 1 else 's' }}</span></div>
 <p><a class="btn ghost" href="https://archive.org/details/{{ ident|urlencode }}" target="_blank" rel="noopener noreferrer">Open at archive.org</a></p>
-{% if series %}<p class="small muted">Your library: {% for s in series %}<a href="/series/{{ s.id }}"><u>{{ s.name }}</u></a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+{% if series %}<p class="small muted">Your library: {% for s in series %}<a href="{{ series_url(s.id) }}"><u>{{ s.name }}</u></a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 {% if error %}<p class="warn">archive.org didn’t answer: {{ error }}</p>
 {% else %}
 <form class="picks">

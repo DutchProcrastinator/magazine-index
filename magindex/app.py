@@ -7,6 +7,7 @@ import urllib.error
 import urllib.parse
 import time
 from pathlib import Path
+from typing import Annotated
 
 import anyio
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
@@ -14,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import db, download, duplicates, epub, jobs, languages, meta, ocr, pages, reading, scan, schedule, sources, trash, wiki
+from . import db, download, duplicates, epub, jobs, languages, meta, ocr, pages, reading, scan, schedule, slugs, sources, trash, wiki
 from .parse import natural_key
 from .sources import archive_org, browse, find as source_search, gapsearch
 
@@ -114,6 +115,39 @@ def con():
     if c is None:
         c = _local.con = db.connect()
     return c
+
+
+def _slugs() -> slugs.Slugs:
+    s = getattr(_local, "slugs", None)
+    if s is None or s.con is not con():
+        s = _local.slugs = slugs.Slugs(con())
+    return s
+
+
+def series_url(series_id, page="series") -> str:
+    """/series/edge, or /available/edge with page="available"."""
+    return f"/{page}/{urllib.parse.quote(_slugs().slug(series_id))}"
+
+
+templates.env.globals["series_url"] = series_url
+
+
+def series_ref(request: Request, series_id: str) -> int:
+    """The series an address names. Numbers, as in old bookmarks, still work: a page moves on to its name."""
+    found = _slugs().find(series_id)
+    if found is not None:
+        return found
+    if not (series_id.isascii() and series_id.isdigit() and len(series_id) < 19
+            and con().execute("SELECT 1 FROM series WHERE id=?", (int(series_id),)).fetchone()):
+        raise HTTPException(404, "no such series")
+    if request.method == "GET":
+        page, rest = request.url.path.lstrip("/").split("/", 1)
+        to = series_url(int(series_id), page) + rest[len(series_id):]
+        raise HTTPException(307, headers={"location": to + (f"?{request.url.query}" if request.url.query else "")})
+    return int(series_id)
+
+
+SeriesRef = Annotated[int, Depends(series_ref)]
 
 
 def libraries():
@@ -224,7 +258,7 @@ def item_mark(request: Request, item_id: int, what: str = Form(...)):
 
 
 @app.get("/series/{series_id}")
-def series_page(request: Request, series_id: int, sort: str = "date", desc: int = 0,
+def series_page(request: Request, series_id: SeriesRef, sort: str = "date", desc: int = 0,
                 q: str = "", kind: str = "", year: str = "", dir: str = ""):
     lib_kind = con().execute("SELECT library.kind FROM series JOIN library ON library.id=series.library_id"
                              " WHERE series.id=?", (series_id,)).fetchone()
@@ -255,7 +289,7 @@ def _folder_view(request, series_id, dir, q="", sort="title", desc=0):
     inside = [(it, item_folder(it["relpath"])) for it in rows]
     inside = [(it, f) for it, f in inside if f[:len(cur)] == cur]
     if not inside and cur:
-        return RedirectResponse(f"/series/{series_id}", status_code=303)
+        return RedirectResponse(series_url(series_id), status_code=303)
     sort = sort if sort in BOOK_SORTS else "title"
     folders = {}
     if q.strip():  # search the whole subtree, no folders
@@ -272,7 +306,7 @@ def _folder_view(request, series_id, dir, q="", sort="title", desc=0):
                     d["cover"], d["key"] = it["id"], k
     if not files and len(folders) == 1 and not q.strip():  # a lone subfolder: open it directly
         sub = "/".join(cur + [next(iter(folders))])
-        return RedirectResponse(f"/series/{series_id}?dir={urllib.parse.quote(sub)}", status_code=302)
+        return RedirectResponse(f"{series_url(series_id)}?dir={urllib.parse.quote(sub)}", status_code=302)
     files.sort(key=BOOK_SORTS[sort][1], reverse=bool(desc))
     letters = {}
     if sort == "title" and not desc and len(files) > 60:
@@ -350,7 +384,7 @@ def item_page(request: Request, item_id: int):
     eff, auto, manual = meta.edit_state(con(), item_id)
     sugg = con().execute("SELECT * FROM suggestion WHERE item_id=? AND source='cover'", (item_id,)).fetchone()
     summ = con().execute("SELECT * FROM item_summary WHERE item_id=?", (item_id,)).fetchone()
-    back_url = f"/series/{s['id']}" + (f"?dir={urllib.parse.quote(folder)}" if folder else "")
+    back_url = series_url(s["id"]) + (f"?dir={urllib.parse.quote(folder)}" if folder else "")
     return render(request, "item.html", item=item, series=s, prev_id=prev_id, next_id=next_id, back_url=back_url,
                   folder=folder,
                   eff=eff, auto=auto, manual=manual, sugg=sugg, ocr=ocr.status(con(), item_id),
@@ -436,7 +470,7 @@ async def item_delete(request: Request, item_id: int):
     folder = _neighbours(item)[0]
     if request.query_params.get("back") == "jobs":
         return await _delete(request, [item_id], "/jobs")
-    return await _delete(request, [item_id], f"/series/{item['series_id']}"
+    return await _delete(request, [item_id], series_url(item["series_id"])
                          + (f"?dir={urllib.parse.quote(folder)}" if folder else ""))
 
 
@@ -557,7 +591,7 @@ async def series_bulk(request: Request):
 
 
 @app.post("/series/{series_id}/edit")
-async def series_edit(request: Request, series_id: int):
+async def series_edit(request: Request, series_id: SeriesRef):
     form = await request.form()
     genres = [g.strip() for g in form.getlist("genre") + form.get("genres_extra", "").split(",") if g.strip()]
     form = {**{f: form.get(f, "") for f in db.SERIES_META}, "genres": ", ".join(dict.fromkeys(genres))}
@@ -565,7 +599,7 @@ async def series_edit(request: Request, series_id: int):
     con().execute(f"UPDATE series SET {', '.join(f + '=?' for f in db.SERIES_META)} WHERE id=?",
                   vals + [series_id])
     con().commit()
-    return RedirectResponse(f"/series/{series_id}", status_code=303)
+    return RedirectResponse(series_url(series_id), status_code=303)
 
 
 def _series(series_id):
@@ -577,7 +611,7 @@ def _series(series_id):
 
 
 @app.get("/series/{series_id}/wiki")
-def series_wiki_search(request: Request, series_id: int, q: str = "", lang: str = ""):
+def series_wiki_search(request: Request, series_id: SeriesRef, q: str = "", lang: str = ""):
     s = _series(series_id)
     lang = lang or ("nl" if (s["language"] or "").lower() == "dutch" else "en")
     if lang not in wiki.LANGS:
@@ -591,7 +625,7 @@ def series_wiki_search(request: Request, series_id: int, q: str = "", lang: str 
 
 
 @app.post("/series/{series_id}/wiki")
-def series_wiki_apply(series_id: int, title: str = Form(...), lang: str = Form("en"),
+def series_wiki_apply(series_id: SeriesRef, title: str = Form(...), lang: str = Form("en"),
                       overwrite: str = Form("")):
     s = _series(series_id)
     if lang not in wiki.LANGS:
@@ -605,11 +639,11 @@ def series_wiki_apply(series_id: int, title: str = Form(...), lang: str = Form("
         con().execute(f"UPDATE series SET {', '.join(f + '=?' for f in sets)} WHERE id=?",
                       list(sets.values()) + [series_id])
         con().commit()
-    return RedirectResponse(f"/series/{series_id}", status_code=303)
+    return RedirectResponse(series_url(series_id), status_code=303)
 
 
 @app.post("/series/{series_id}/dates")
-def series_dates(request: Request, series_id: int, anchor_issue: int = Form(...), anchor_year: int = Form(...),
+def series_dates(request: Request, series_id: SeriesRef, anchor_issue: int = Form(...), anchor_year: int = Form(...),
                  anchor_month: int = Form(...), per_year: float = Form(12), first: str = Form(""),
                  last: str = Form(""), only_empty: str = Form(""), apply: str = Form("")):
     s = _series(series_id)
@@ -625,7 +659,7 @@ def series_dates(request: Request, series_id: int, anchor_issue: int = Form(...)
         for it, y, m in rows:
             meta.set_fields(con(), it["id"], {"year": y, "month": m}, keep_auto=False)
         con().commit()
-        return RedirectResponse(f"/series/{series_id}", status_code=303)
+        return RedirectResponse(series_url(series_id), status_code=303)
     form = {"anchor_issue": anchor_issue, "anchor_year": anchor_year, "anchor_month": anchor_month,
             "per_year": per_year, "first": first, "last": last, "only_empty": only_empty}
     return _series_view(request, series_id, derived=rows, form=form)
@@ -655,7 +689,7 @@ def gaps(request: Request, lib: int | None = None):
 def gaps_search(request: Request, lib: int | None = Form(None), series: int | None = Form(None)):
     """Look for missing issues of one magazine, or of all in a library, at the sources now."""
     gapsearch.start(con(), library_id=lib, series_id=series)
-    return back(request, f"/available/{series}" if series else "/gaps")
+    return back(request, series_url(series, "available") if series else "/gaps")
 
 
 @app.post("/gaps/search/stop")
@@ -668,6 +702,7 @@ def gaps_search_stop(request: Request):
 def gaps_search_status(series: int | None = None):
     """`found`: what can be downloaded of the new issues (of one magazine), once the search is over."""
     s = gapsearch.status()
+    s["new"] = [{**m, "url": series_url(m["id"], "available")} for m in s["new"]]
     if s["new"] and (series not in s["waiting"] if series else not s["running"]):
         s["found"] = download.totals([o for offers in gapsearch.found(con(), series).values() for o in offers])
     return s
@@ -690,7 +725,7 @@ def gaps_download(what: str = Form(...), lib: int | None = Form(None), series: i
 
 
 @app.get("/available/{series_id}")
-def available(request: Request, series_id: int):
+def available(request: Request, series_id: SeriesRef):
     """Issues other sites offer that the library lacks."""
     series = con().execute("SELECT * FROM series WHERE id=?", (series_id,)).fetchone()
     if not series:
@@ -709,11 +744,11 @@ def available(request: Request, series_id: int):
 
 
 @app.post("/available/{series_id}/download")
-async def available_download(request: Request, series_id: int):
+async def available_download(request: Request, series_id: SeriesRef):
     """Queue the chosen offers: `one` (a Download button) or else every checked `pick`."""
     form = await request.form()
     download.enqueue(con(), series_id, _picks(form.getlist("one") or form.getlist("pick")))
-    return back(request, f"/available/{series_id}")
+    return back(request, series_url(series_id, "available"))
 
 
 def _picks(values) -> list:

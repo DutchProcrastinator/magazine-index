@@ -90,3 +90,4 @@
 - 2026-12-25: A download without a known length or checksum is refused when the file lacks its normal end (`download.has_end`). Tried on 250 PDFs, 250 CBZ, 250 CBR and all ZIPs of the library: no false alarms.
 - 2026-12-25: Writes without `Origin`, `Sec-Fetch-Site` and `Referer` stay allowed: browsers always send `Origin` with a POST, and the workers and scripts send none of them.
 - 2026-12-25: Replacing a file keeps the summary and the cover reading: it is nearly always a better scan of the same issue, and making them again costs LLM use.
+- 2026-12-26: Series pages have the name in their address instead of a number (user's request). With the same name, the one with the most issues has the plain name, across all libraries, and the others get `-2`, `-3`. Not stored, so an address can change hands when another one gets more issues. OPDS keeps the numbers, because reader apps remember those.

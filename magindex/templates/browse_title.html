@@ -5,7 +5,7 @@
 {% block content %}
 <div class="bar"><h1><a href="/browse">Browse</a> · <a href="/browse?{{ {"genre": mag.genre}|urlencode }}">{{ mag.genre }}</a> · {{ mag.name }}</h1>
   <span class="muted">{{ '{:,}'.format(mag.n) }} issue{{ 's' if mag.n != 1 }}{% if mag.y0 %} · {{ mag.y0 }}{% if mag.y1 != mag.y0 %}–{{ mag.y1 }}{% endif %}{% endif %}</span></div>
-{% if series %}<p class="small muted">Your library: {% for s in series %}<a href="/series/{{ s.id }}"><u>{{ s.name }}</u></a> (<a href="/available/{{ s.id }}"><u>download missing issues</u></a>){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+{% if series %}<p class="small muted">Your library: {% for s in series %}<a href="{{ series_url(s.id) }}"><u>{{ s.name }}</u></a> (<a href="{{ series_url(s.id, 'available') }}"><u>download missing issues</u></a>){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 {% if years|length > 1 %}<nav class="years">
   <a href="?year=all" {% if year == 'all' %}class="on"{% endif %}>All</a>
   {% for y, n in years %}<a href="?year={{ y or 'none' }}" {% if year == (y or 'none')|string %}class="on"{% endif %} title="{{ n }} issue{{ 's' if n != 1 }}">{{ y or 'no date' }}</a>{% endfor %}

@@ -3,27 +3,27 @@
 {% block content %}
 <div class="bar">
   <a href="/?lib={{ series.library_id }}" class="muted">{{ series.lib_name }}</a>
-  <h1 class="crumbs">{% if crumbs %}<a href="/series/{{ series.id }}">{{ series.name }}</a>{% for name, path in crumbs %} / {% if loop.last %}{{ name }}{% else %}<a href="/series/{{ series.id }}?dir={{ path|urlencode }}">{{ name }}</a>{% endif %}{% endfor %}{% else %}{{ series.name }}{% endif %}</h1>
+  <h1 class="crumbs">{% if crumbs %}<a href="{{ series_url(series.id) }}">{{ series.name }}</a>{% for name, path in crumbs %} / {% if loop.last %}{{ name }}{% else %}<a href="{{ series_url(series.id) }}?dir={{ path|urlencode }}">{{ name }}</a>{% endif %}{% endfor %}{% else %}{{ series.name }}{% endif %}</h1>
   <span class="muted">{{ total }} item{{ 's' if total != 1 }}</span>
   <span class="tools"><button type="button" id="selmode">Select</button></span>
 </div>
 
 {% include "_bulk_form.html" %}
 
-<form class="viewbar" method="get" action="/series/{{ series.id }}">
+<form class="viewbar" method="get" action="{{ series_url(series.id) }}">
   {% if dir %}<input type="hidden" name="dir" value="{{ dir }}">{% endif %}
   <input type="search" name="q" value="{{ view.q }}" placeholder="Search this folder and below…">
   <label class="muted">Sort <select name="sort">{% for k, v in SORTS.items() %}<option value="{{ k }}" {% if view.sort == k %}selected{% endif %}>{{ v[0] }}</option>{% endfor %}</select></label>
   <select name="desc"><option value="0">↑ ascending</option><option value="1" {% if view.desc %}selected{% endif %}>↓ descending</option></select>
   <noscript><button>Apply</button></noscript>
-  {% if view.q or view.sort != 'title' or view.desc %}<a class="muted" href="/series/{{ series.id }}{% if dir %}?dir={{ dir|urlencode }}{% endif %}">Reset</a>{% endif %}
+  {% if view.q or view.sort != 'title' or view.desc %}<a class="muted" href="{{ series_url(series.id) }}{% if dir %}?dir={{ dir|urlencode }}{% endif %}">Reset</a>{% endif %}
   {% if view.q %}<span class="muted">{{ files|length }} found</span>{% endif %}
 </form>
 
 {% if folders %}
 <div class="grid folders">
   {% for name, f in folders %}
-  <a class="card folder" href="/series/{{ series.id }}?dir={{ ((dir ~ '/') if dir else '') ~ name|urlencode }}">
+  <a class="card folder" href="{{ series_url(series.id) }}?dir={{ ((dir ~ '/') if dir else '') ~ name|urlencode }}">
     <img loading="lazy" src="{{ cover_url(f.cover) }}" alt="">
     <span class="t">📁 {{ name }}</span>
     <span class="s">{{ f.n }} item{{ 's' if f.n != 1 }}</span>

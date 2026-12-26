@@ -7,7 +7,7 @@
 <h2>Series</h2>
 <div class="grid">
 {% for s in series_hits %}
-  <a class="card" href="/series/{{ s.id }}">
+  <a class="card" href="{{ series_url(s.id) }}">
     <img loading="lazy" src="{{ cover_url(s.cover) }}" alt="">
     <span class="t">{{ s.name }}</span>
     <span class="s">{{ s.n }} · {{ s.genres or '' }}</span>

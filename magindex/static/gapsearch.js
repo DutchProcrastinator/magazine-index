@@ -45,7 +45,7 @@ function show(s) {
   box.replaceChildren(row);
   if (!own) {
     const list = el('p', {}, found ? `${issues(found)}: ` : s.running ? 'Nothing new so far.' : 'Nothing new found.');
-    s.new.forEach((m, i) => list.append(i ? ', ' : '', el('a', {href: `/available/${m.id}`, textContent: m.name}), ` (${m.count})`));
+    s.new.forEach((m, i) => list.append(i ? ', ' : '', el('a', {href: m.url, textContent: m.name}), ` (${m.count})`));
     box.append(list);
     for (const [id, n] of Object.entries(s.counts)) {
       const a = document.querySelector(`[data-available="${id}"]`);

@@ -15,11 +15,11 @@
 <tr><th>Series</th><th>Files</th><th>Range</th><th>Missing</th><th>Available</th><th>Dupes</th><th>No number</th><th>No year</th></tr>
 {% for s, n, g, avail in rows %}
 <tr data-gaps="{{ 1 if g.missing or g.dupes or g.unknown_year or avail else 0 }}">
-  <td><a href="/series/{{ s.id }}">{{ s.name }}</a>{% if s.language %} <span class="muted small">{{ s.language }}</span>{% endif %}</td>
+  <td><a href="{{ series_url(s.id) }}">{{ s.name }}</a>{% if s.language %} <span class="muted small">{{ s.language }}</span>{% endif %}</td>
   <td>{{ n }}</td>
   <td>{% if g.have %}{{ g.first }}–{{ g.last }}{% endif %}</td>
   <td>{% if g.missing %}<span class="warn">{{ g.missing|length }}</span> <span class="muted small">{{ g.missing_text|truncate(120) }}</span>{% elif g.have %}✓{% endif %}</td>
-  <td><a href="/available/{{ s.id }}" data-available="{{ s.id }}">{{ avail or '' }}</a>{% if can_search %} <button class="mini" form="gapsearch" name="series" value="{{ s.id }}" title="Search for missing issues of {{ s.name }}" aria-label="Search for missing issues of {{ s.name }}">↻</button>{% endif %}</td>
+  <td><a href="{{ series_url(s.id, 'available') }}" data-available="{{ s.id }}">{{ avail or '' }}</a>{% if can_search %} <button class="mini" form="gapsearch" name="series" value="{{ s.id }}" title="Search for missing issues of {{ s.name }}" aria-label="Search for missing issues of {{ s.name }}">↻</button>{% endif %}</td>
   <td>{{ g.dupes|join(', ') }}</td>
   <td>{{ g.no_issue or '' }}</td>
   <td>{{ g.unknown_year or '' }}</td>
